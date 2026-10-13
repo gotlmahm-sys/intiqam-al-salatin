@@ -1,0 +1,480 @@
+import 'dart:convert';
+
+/// حدود المستويات القابلة للتعديل ديناميكياً بواسطة المنسق والمالك
+class CoordinatorLevelBounds {
+  final int maxCastleLevel; // الحد الأقصى لمستوى القلعة (افتراضي مؤقت 40)
+  final int maxPrinceLevel; // الحد الأقصى لمستوى الأمير (افتراضي مؤقت 60)
+  final int maxGloryLevel; // الحد الأقصى لمستوى المجد (افتراضي مؤقت 5)
+  final int maxEagleLevel; // الحد الأقصى لمستوى النسر (افتراضي مؤقت 30)
+  final int maxOldTitanLevel; // مستوى المارد القديم (بحد أقصى معتمد 350)
+  final int maxNewTitanLevel; // مستوى المارد الجديد (بحد أقصى معتمد 450)
+  final int maxGlandLevel; // مستوى الغدة (بحد أقصى معتمد 45)
+  final int maxStarLevel; // مستوى النجومية (بحد أقصى معتمد 8)
+
+  const CoordinatorLevelBounds({
+    this.maxCastleLevel = 40,
+    this.maxPrinceLevel = 60,
+    this.maxGloryLevel = 5,
+    this.maxEagleLevel = 30,
+    this.maxOldTitanLevel = 350,
+    this.maxNewTitanLevel = 450,
+    this.maxGlandLevel = 45,
+    this.maxStarLevel = 8,
+  });
+
+  CoordinatorLevelBounds copyWith({
+    int? maxCastleLevel,
+    int? maxPrinceLevel,
+    int? maxGloryLevel,
+    int? maxEagleLevel,
+    int? maxOldTitanLevel,
+    int? maxNewTitanLevel,
+    int? maxGlandLevel,
+    int? maxStarLevel,
+  }) {
+    return CoordinatorLevelBounds(
+      maxCastleLevel: maxCastleLevel ?? this.maxCastleLevel,
+      maxPrinceLevel: maxPrinceLevel ?? this.maxPrinceLevel,
+      maxGloryLevel: maxGloryLevel ?? this.maxGloryLevel,
+      maxEagleLevel: maxEagleLevel ?? this.maxEagleLevel,
+      maxOldTitanLevel: maxOldTitanLevel ?? this.maxOldTitanLevel,
+      maxNewTitanLevel: maxNewTitanLevel ?? this.maxNewTitanLevel,
+      maxGlandLevel: maxGlandLevel ?? this.maxGlandLevel,
+      maxStarLevel: maxStarLevel ?? this.maxStarLevel,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+    'max_castle_level': maxCastleLevel,
+    'max_prince_level': maxPrinceLevel,
+    'max_glory_level': maxGloryLevel,
+    'max_eagle_level': maxEagleLevel,
+    'max_old_titan_level': maxOldTitanLevel,
+    'max_new_titan_level': maxNewTitanLevel,
+    'max_gland_level': maxGlandLevel,
+    'max_star_level': maxStarLevel,
+  };
+
+  factory CoordinatorLevelBounds.fromMap(Map<String, dynamic>? map) {
+    if (map == null) return const CoordinatorLevelBounds();
+    return CoordinatorLevelBounds(
+      maxCastleLevel: (map['max_castle_level'] as num?)?.toInt() ?? 40,
+      maxPrinceLevel: (map['max_prince_level'] as num?)?.toInt() ?? 60,
+      maxGloryLevel: (map['max_glory_level'] as num?)?.toInt() ?? 5,
+      maxEagleLevel: (map['max_eagle_level'] as num?)?.toInt() ?? 30,
+      maxOldTitanLevel: (map['max_old_titan_level'] as num?)?.toInt() ?? 350,
+      maxNewTitanLevel: (map['max_new_titan_level'] as num?)?.toInt() ?? 450,
+      maxGlandLevel: (map['max_gland_level'] as num?)?.toInt() ?? 45,
+      maxStarLevel: (map['max_star_level'] as num?)?.toInt() ?? 8,
+    );
+  }
+
+  String toJson() => jsonEncode(toMap());
+  factory CoordinatorLevelBounds.fromJson(String source) =>
+      CoordinatorLevelBounds.fromMap(
+        jsonDecode(source) as Map<String, dynamic>,
+      );
+}
+
+/// تفصيل رصيد مورد محدد (المباشر في الشريط العلوي + الحقيبة + الصناديق)
+class ResourceBalance {
+  final double direct; // الرصيد المباشر في الشريط العلوي
+  final double bag; // في الحقيبة
+  final double boxes; // رصيد الصناديق (نظام مستقل)
+
+  const ResourceBalance({this.direct = 0.0, this.bag = 0.0, this.boxes = 0.0});
+
+  /// إجمالي الموارد المتاحة فعلياً للاستخدام (الشريط العلوي + الحقيبة) دون خلط الصناديق
+  double get availableTotal => direct + bag;
+
+  /// الإجمالي القديم متوافقاً
+  double get total => direct + bag + boxes;
+
+  Map<String, dynamic> toMap() => {
+    'direct': direct,
+    'bag': bag,
+    'boxes': boxes,
+  };
+
+  factory ResourceBalance.fromMap(Map<String, dynamic>? map) {
+    if (map == null) return const ResourceBalance();
+    return ResourceBalance(
+      direct: (map['direct'] as num?)?.toDouble() ?? 0.0,
+      bag: (map['bag'] as num?)?.toDouble() ?? 0.0,
+      boxes: (map['boxes'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
+}
+
+/// مخزون الموارد السبعة المعتمدة لمشروع «انتقام السلاطين»
+class CastleResourceInventory {
+  final ResourceBalance wheat;
+  final ResourceBalance wood;
+  final ResourceBalance iron;
+  final ResourceBalance silver;
+  final ResourceBalance crystal;
+  final ResourceBalance meteor;
+  final ResourceBalance antidote;
+
+  const CastleResourceInventory({
+    this.wheat = const ResourceBalance(),
+    this.wood = const ResourceBalance(),
+    this.iron = const ResourceBalance(),
+    this.silver = const ResourceBalance(),
+    this.crystal = const ResourceBalance(),
+    this.meteor = const ResourceBalance(),
+    this.antidote = const ResourceBalance(),
+  });
+
+  Map<String, dynamic> toMap() => {
+    'wheat': wheat.toMap(),
+    'wood': wood.toMap(),
+    'iron': iron.toMap(),
+    'silver': silver.toMap(),
+    'crystal': crystal.toMap(),
+    'meteor': meteor.toMap(),
+    'antidote': antidote.toMap(),
+  };
+
+  factory CastleResourceInventory.fromMap(Map<String, dynamic>? map) {
+    if (map == null) return const CastleResourceInventory();
+    return CastleResourceInventory(
+      wheat: ResourceBalance.fromMap(map['wheat'] as Map<String, dynamic>?),
+      wood: ResourceBalance.fromMap(map['wood'] as Map<String, dynamic>?),
+      iron: ResourceBalance.fromMap(map['iron'] as Map<String, dynamic>?),
+      silver: ResourceBalance.fromMap(map['silver'] as Map<String, dynamic>?),
+      crystal: ResourceBalance.fromMap(map['crystal'] as Map<String, dynamic>?),
+      meteor: ResourceBalance.fromMap(map['meteor'] as Map<String, dynamic>?),
+      antidote: ResourceBalance.fromMap(
+        map['antidote'] as Map<String, dynamic>?,
+      ),
+    );
+  }
+}
+
+/// مخزون فئات تسريع اللعبة العشر المعتمدة وصناديق الساعتين
+class CastleSpeedupInventory {
+  final int m1; // 1 دقيقة
+  final int m5; // 5 دقائق
+  final int m15; // 15 دقيقة
+  final int m30; // 30 دقيقة
+  final int h1; // 1 ساعة (60د)
+  final int h2; // 2 ساعة (120د)
+  final int h8; // 8 ساعات (480د)
+  final int h12; // 12 ساعة (720د)
+  final int h24; // 24 ساعة (1440د)
+  final int boxes2h; // صناديق تسريع (2 ساعة لكل صندوق)
+
+  const CastleSpeedupInventory({
+    this.m1 = 0,
+    this.m5 = 0,
+    this.m15 = 0,
+    this.m30 = 0,
+    this.h1 = 0,
+    this.h2 = 0,
+    this.h8 = 0,
+    this.h12 = 0,
+    this.h24 = 0,
+    this.boxes2h = 0,
+  });
+
+  int get totalMinutes {
+    return (m1 * 1) +
+        (m5 * 5) +
+        (m15 * 15) +
+        (m30 * 30) +
+        (h1 * 60) +
+        (h2 * 120) +
+        (h8 * 480) +
+        (h12 * 720) +
+        (h24 * 1440) +
+        (boxes2h * 120);
+  }
+
+  double get totalHours => totalMinutes / 60.0;
+
+  Map<String, dynamic> toMap() => {
+    'm1': m1,
+    'm5': m5,
+    'm15': m15,
+    'm30': m30,
+    'h1': h1,
+    'h2': h2,
+    'h8': h8,
+    'h12': h12,
+    'h24': h24,
+    'boxes2h': boxes2h,
+  };
+
+  factory CastleSpeedupInventory.fromMap(Map<String, dynamic>? map) {
+    if (map == null) return const CastleSpeedupInventory();
+    return CastleSpeedupInventory(
+      m1: (map['m1'] as num?)?.toInt() ?? 0,
+      m5: (map['m5'] as num?)?.toInt() ?? 0,
+      m15: (map['m15'] as num?)?.toInt() ?? 0,
+      m30: (map['m30'] as num?)?.toInt() ?? 0,
+      h1: (map['h1'] as num?)?.toInt() ?? 0,
+      h2: (map['h2'] as num?)?.toInt() ?? 0,
+      h8: (map['h8'] as num?)?.toInt() ?? 0,
+      h12: (map['h12'] as num?)?.toInt() ?? 0,
+      h24: (map['h24'] as num?)?.toInt() ?? 0,
+      boxes2h: (map['boxes2h'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+/// إحصائيات جيش القلعة حسب النوع والرتبة
+class CastleTroopInventory {
+  final Map<String, int> infantryByTier;
+  final Map<String, int> archersByTier;
+  final Map<String, int> cavalryByTier;
+  final Map<String, int> chariotsByTier;
+
+  const CastleTroopInventory({
+    this.infantryByTier = const {},
+    this.archersByTier = const {},
+    this.cavalryByTier = const {},
+    this.chariotsByTier = const {},
+  });
+
+  int get totalInfantry =>
+      infantryByTier.values.fold(0, (sum, val) => sum + val);
+  int get totalArchers => archersByTier.values.fold(0, (sum, val) => sum + val);
+  int get totalCavalry => cavalryByTier.values.fold(0, (sum, val) => sum + val);
+  int get totalChariots =>
+      chariotsByTier.values.fold(0, (sum, val) => sum + val);
+
+  int get totalTroops =>
+      totalInfantry + totalArchers + totalCavalry + totalChariots;
+
+  Map<String, dynamic> toMap() => {
+    'infantry': infantryByTier,
+    'archers': archersByTier,
+    'cavalry': cavalryByTier,
+    'chariots': chariotsByTier,
+  };
+
+  factory CastleTroopInventory.fromMap(Map<String, dynamic>? map) {
+    if (map == null) return const CastleTroopInventory();
+    Map<String, int> parseTierMap(dynamic m) {
+      if (m is Map) {
+        return m.map(
+          (k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0),
+        );
+      }
+      return const {};
+    }
+
+    return CastleTroopInventory(
+      infantryByTier: parseTierMap(map['infantry']),
+      archersByTier: parseTierMap(map['archers']),
+      cavalryByTier: parseTierMap(map['cavalry']),
+      chariotsByTier: parseTierMap(map['chariots']),
+    );
+  }
+}
+
+/// الكيان الشامل لملف اللاعب ومخزون القلعة مع الحقول التكتيكية الموسعة
+class PlayerProfile {
+  final String id;
+  final String playerUid; // معرّف اللاعب (UID) فريد
+  final String playerName; // اسم اللاعب
+  final String castleName; // اسم القلعة
+  final int kingdomNumber; // رقم المملكة (1 إلى 1000)
+  final String kingdomName; // اسم المملكة
+  final String coordinatorName; // المنسق المرتبط باللاعب
+  final String allianceTag; // وسم التحالف (مثل [VIP])
+  final int castleLevel; // مستوى القلعة
+  final int princeLevel; // مستوى الأمير
+  final int gloryLevel; // مستوى المجد
+  final double combatPower; // القوة القتالية
+  final int oldTitanLevel; // مستوى المارد القديم
+  final int newTitanLevel; // مستوى المارد الجديد
+  final int glandLevel; // مستوى الغدة
+  final int starLevel; // مستوى النجومية
+  final int eagleLevel; // مستوى النسر
+  final int eagleRank; // رتبة النسر
+  final Map<String, int> cardsCount; // البطاقات وأعدادها حسب الفئة
+  final double redMarchSpeed; // تسريعات المسيرة الحمراء (%)
+  final double blueMarchSpeed; // تسريعات المسيرة الزرقاء (%)
+  final double superEnergy; // الطاقة الخارقة
+  final bool isPrivacyEnabled; // مفتاح خصوصية القلعة والمخزون (REQ-42) لمنع تسريب البيانات للمنسق
+  final DateTime updatedAt;
+  final CastleResourceInventory resources;
+  final CastleSpeedupInventory speedups;
+  final CastleTroopInventory troops;
+
+  const PlayerProfile({
+    required this.id,
+    this.playerUid = '',
+    this.playerName = 'أمير المملكة',
+    this.castleName = 'قلعة جديدة',
+    this.kingdomNumber = 1205,
+    this.kingdomName = 'مملكة النصر',
+    this.coordinatorName = 'منسق عام',
+    this.allianceTag = '',
+    this.castleLevel = 30,
+    this.princeLevel = 45,
+    this.gloryLevel = 1,
+    this.combatPower = 0.0,
+    this.oldTitanLevel = 20,
+    this.newTitanLevel = 15,
+    this.glandLevel = 10,
+    this.starLevel = 3,
+    this.eagleLevel = 18,
+    this.eagleRank = 4,
+    this.cardsCount = const {},
+    this.redMarchSpeed = 0.0,
+    this.blueMarchSpeed = 0.0,
+    this.superEnergy = 0.0,
+    this.isPrivacyEnabled = true,
+    required this.updatedAt,
+    this.resources = const CastleResourceInventory(),
+    this.speedups = const CastleSpeedupInventory(),
+    this.troops = const CastleTroopInventory(),
+  });
+
+  PlayerProfile copyWith({
+    String? id,
+    String? playerUid,
+    String? playerName,
+    String? castleName,
+    int? kingdomNumber,
+    String? kingdomName,
+    String? coordinatorName,
+    String? allianceTag,
+    int? castleLevel,
+    int? princeLevel,
+    int? gloryLevel,
+    double? combatPower,
+    int? oldTitanLevel,
+    int? newTitanLevel,
+    int? glandLevel,
+    int? starLevel,
+    int? eagleLevel,
+    int? eagleRank,
+    Map<String, int>? cardsCount,
+    double? redMarchSpeed,
+    double? blueMarchSpeed,
+    double? superEnergy,
+    bool? isPrivacyEnabled,
+    DateTime? updatedAt,
+    CastleResourceInventory? resources,
+    CastleSpeedupInventory? speedups,
+    CastleTroopInventory? troops,
+  }) {
+    return PlayerProfile(
+      id: id ?? this.id,
+      playerUid: playerUid ?? this.playerUid,
+      playerName: playerName ?? this.playerName,
+      castleName: castleName ?? this.castleName,
+      kingdomNumber: kingdomNumber ?? this.kingdomNumber,
+      kingdomName: kingdomName ?? this.kingdomName,
+      coordinatorName: coordinatorName ?? this.coordinatorName,
+      allianceTag: allianceTag ?? this.allianceTag,
+      castleLevel: castleLevel ?? this.castleLevel,
+      princeLevel: princeLevel ?? this.princeLevel,
+      gloryLevel: gloryLevel ?? this.gloryLevel,
+      combatPower: combatPower ?? this.combatPower,
+      oldTitanLevel: oldTitanLevel ?? this.oldTitanLevel,
+      newTitanLevel: newTitanLevel ?? this.newTitanLevel,
+      glandLevel: glandLevel ?? this.glandLevel,
+      starLevel: starLevel ?? this.starLevel,
+      eagleLevel: eagleLevel ?? this.eagleLevel,
+      eagleRank: eagleRank ?? this.eagleRank,
+      cardsCount: cardsCount ?? this.cardsCount,
+      redMarchSpeed: redMarchSpeed ?? this.redMarchSpeed,
+      blueMarchSpeed: blueMarchSpeed ?? this.blueMarchSpeed,
+      superEnergy: superEnergy ?? this.superEnergy,
+      isPrivacyEnabled: isPrivacyEnabled ?? this.isPrivacyEnabled,
+      updatedAt: updatedAt ?? this.updatedAt,
+      resources: resources ?? this.resources,
+      speedups: speedups ?? this.speedups,
+      troops: troops ?? this.troops,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'player_uid': playerUid,
+    'player_name': playerName,
+    'castle_name': castleName,
+    'kingdom_number': kingdomNumber,
+    'kingdom_name': kingdomName,
+    'coordinator_name': coordinatorName,
+    'alliance_tag': allianceTag,
+    'castle_level': castleLevel,
+    'prince_level': princeLevel,
+    'glory_level': gloryLevel,
+    'combat_power': combatPower,
+    'old_titan_level': oldTitanLevel,
+    'new_titan_level': newTitanLevel,
+    'gland_level': glandLevel,
+    'star_level': starLevel,
+    'eagle_level': eagleLevel,
+    'eagle_rank': eagleRank,
+    'cards_count': cardsCount,
+    'red_march_speed': redMarchSpeed,
+    'blue_march_speed': blueMarchSpeed,
+    'super_energy': superEnergy,
+    'is_privacy_enabled': isPrivacyEnabled,
+    'updated_at': updatedAt.toIso8601String(),
+    'resources': resources.toMap(),
+    'speedups': speedups.toMap(),
+    'troops': troops.toMap(),
+  };
+
+  factory PlayerProfile.fromMap(Map<String, dynamic> map) {
+    Map<String, int> parseCards(dynamic m) {
+      if (m is Map) {
+        return m.map(
+          (k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0),
+        );
+      }
+      return const {};
+    }
+
+    return PlayerProfile(
+      id: map['id']?.toString() ?? 'default_profile',
+      playerUid: map['player_uid']?.toString() ?? '',
+      playerName: map['player_name']?.toString() ?? 'أمير المملكة',
+      castleName: map['castle_name']?.toString() ?? 'قلعة جديدة',
+      kingdomNumber: (map['kingdom_number'] as num?)?.toInt() ?? 1205,
+      kingdomName: map['kingdom_name']?.toString() ?? 'مملكة النصر',
+      coordinatorName: map['coordinator_name']?.toString() ?? 'منسق عام',
+      allianceTag: map['alliance_tag']?.toString() ?? '',
+      castleLevel: (map['castle_level'] as num?)?.toInt() ?? 30,
+      princeLevel: (map['prince_level'] as num?)?.toInt() ?? 45,
+      gloryLevel: (map['glory_level'] as num?)?.toInt() ?? 1,
+      combatPower: (map['combat_power'] as num?)?.toDouble() ?? 0.0,
+      oldTitanLevel: (map['old_titan_level'] as num?)?.toInt() ?? 20,
+      newTitanLevel: (map['new_titan_level'] as num?)?.toInt() ?? 15,
+      glandLevel: (map['gland_level'] as num?)?.toInt() ?? 10,
+      starLevel: (map['star_level'] as num?)?.toInt() ?? 3,
+      eagleLevel: (map['eagle_level'] as num?)?.toInt() ?? 18,
+      eagleRank: (map['eagle_rank'] as num?)?.toInt() ?? 4,
+      cardsCount: parseCards(map['cards_count']),
+      redMarchSpeed: (map['red_march_speed'] as num?)?.toDouble() ?? 0.0,
+      blueMarchSpeed: (map['blue_march_speed'] as num?)?.toDouble() ?? 0.0,
+      superEnergy: (map['super_energy'] as num?)?.toDouble() ?? 0.0,
+      isPrivacyEnabled: (map['is_privacy_enabled'] as bool?) ?? true,
+      updatedAt: map['updated_at'] != null
+          ? DateTime.tryParse(map['updated_at'].toString()) ?? DateTime.now()
+          : DateTime.now(),
+      resources: CastleResourceInventory.fromMap(
+        map['resources'] as Map<String, dynamic>?,
+      ),
+      speedups: CastleSpeedupInventory.fromMap(
+        map['speedups'] as Map<String, dynamic>?,
+      ),
+      troops: CastleTroopInventory.fromMap(
+        map['troops'] as Map<String, dynamic>?,
+      ),
+    );
+  }
+
+  String toJson() => jsonEncode(toMap());
+
+  factory PlayerProfile.fromJson(String source) =>
+      PlayerProfile.fromMap(jsonDecode(source) as Map<String, dynamic>);
+}

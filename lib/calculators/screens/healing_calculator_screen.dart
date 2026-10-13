@@ -1,0 +1,945 @@
+import 'package:flutter/material.dart';
+
+import '../../theme.dart';
+import '../healing_calculator_engine.dart';
+import '../models/calculation_record.dart';
+import '../models/calculation_template.dart';
+import '../models/calculator_display_settings.dart';
+import '../services/calculation_record_repository.dart';
+import 'calculation_records_screen.dart';
+
+/// شاشة حاسبة العلاج والمورد الحاكم (Bottleneck Analysis Screen)
+/// تدعم:
+/// 1. إدخال عدد المصابين المطلوب علاجهم.
+/// 2. خيار تفعيل وضع "حرب المجد" (Glory War Mode) مع عملات المجد.
+/// 3. إدخال تكلفة علاج الجندي الواحد (قمح، خشب، حديد، فضة، ثواني التسريع، عملات المجد).
+/// 4. إدخال رصيد المخزون المتاح (قمح، خشب، حديد، فضة، ثواني التسريع، عملات المجد).
+/// 5. تحليل فوري دقيق: أقصى عدد يمكن علاجه، المورد الحاكم (Bottleneck)، الموارد المستهلكة، والنقص (Deficit).
+/// 6. التحقق من المدخلات والحالات الحدية (منع القيم السالبة وتجاهل المدخلات غير الصالحة).
+/// 7. حفظ النتائج واسترجاعها من سجل الحسابات المحلي (CalculationRecordsScreen).
+class HealingCalculatorScreen extends StatefulWidget {
+  const HealingCalculatorScreen({super.key});
+
+  @override
+  State<HealingCalculatorScreen> createState() =>
+      _HealingCalculatorScreenState();
+}
+
+class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
+  final _recordRepo = LocalCalculationRecordRepository();
+
+  // Wounded count
+  final _woundedController = TextEditingController(text: '5000');
+
+  // Glory war switch
+  bool _isGloryWar = false;
+
+  // Cost per soldier controllers
+  final _costWheatController = TextEditingController(text: '20');
+  final _costWoodController = TextEditingController(text: '20');
+  final _costIronController = TextEditingController(text: '5');
+  final _costSilverController = TextEditingController(text: '1');
+  final _costSecondsController = TextEditingController(text: '6');
+  final _costCoinsController = TextEditingController(text: '2');
+
+  // Stock available controllers
+  final _stockWheatController = TextEditingController(text: '500000');
+  final _stockWoodController = TextEditingController(text: '500000');
+  final _stockIronController = TextEditingController(text: '100000');
+  final _stockSilverController = TextEditingController(text: '20000');
+  final _stockSpeedupSecondsController = TextEditingController(text: '36000');
+  final _stockCoinsController = TextEditingController(text: '5000');
+
+  HealingCalculationResult? _result;
+  bool _isSavingRecord = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _recalculate();
+  }
+
+  @override
+  void dispose() {
+    _woundedController.dispose();
+    _costWheatController.dispose();
+    _costWoodController.dispose();
+    _costIronController.dispose();
+    _costSilverController.dispose();
+    _costSecondsController.dispose();
+    _costCoinsController.dispose();
+    _stockWheatController.dispose();
+    _stockWoodController.dispose();
+    _stockIronController.dispose();
+    _stockSilverController.dispose();
+    _stockSpeedupSecondsController.dispose();
+    _stockCoinsController.dispose();
+    super.dispose();
+  }
+
+  double _parseDouble(TextEditingController ctrl) {
+    final text = ctrl.text.trim();
+    if (text.isEmpty) return 0.0;
+    final val = double.tryParse(text);
+    return (val != null && val >= 0) ? val : 0.0;
+  }
+
+  int _parseInt(TextEditingController ctrl) {
+    final text = ctrl.text.trim();
+    if (text.isEmpty) return 0;
+    final val = int.tryParse(text);
+    return (val != null && val >= 0) ? val : 0;
+  }
+
+  void _recalculate() {
+    final wounded = _parseInt(_woundedController);
+
+    final cost = HealingCostPerSoldier(
+      wheat: _parseDouble(_costWheatController),
+      wood: _parseDouble(_costWoodController),
+      iron: _parseDouble(_costIronController),
+      silver: _parseDouble(_costSilverController),
+      seconds: _parseDouble(_costSecondsController),
+      gloryCoins: _parseDouble(_costCoinsController),
+    );
+
+    final stock = AvailableHealingStock(
+      wheat: _parseDouble(_stockWheatController),
+      wood: _parseDouble(_stockWoodController),
+      iron: _parseDouble(_stockIronController),
+      silver: _parseDouble(_stockSilverController),
+      speedupSeconds: _parseDouble(_stockSpeedupSecondsController),
+      gloryCoins: _parseDouble(_stockCoinsController),
+    );
+
+    setState(() {
+      _result = HealingCalculatorEngine.computeHealing(
+        requestedWounded: wounded,
+        costPerSoldier: cost,
+        stock: stock,
+        isGloryWar: _isGloryWar,
+      );
+    });
+  }
+
+  Future<void> _saveRecord() async {
+    if (_result == null || _isSavingRecord) return;
+    setState(() => _isSavingRecord = true);
+
+    try {
+      final record = CalculationRecord(
+        id: 'heal_${DateTime.now().millisecondsSinceEpoch}',
+        calculatorType: 'healing_calculator',
+        engineVersion: 'v1.0.0',
+        calculatedAt: DateTime.now(),
+        syncStatus: SyncStatus.localOnly,
+        inputs: {
+          'requested_wounded': _result!.requestedWounded,
+          'is_glory_war': _isGloryWar,
+          'cost_per_soldier': {
+            'wheat': _parseDouble(_costWheatController),
+            'wood': _parseDouble(_costWoodController),
+            'iron': _parseDouble(_costIronController),
+            'silver': _parseDouble(_costSilverController),
+            'seconds': _parseDouble(_costSecondsController),
+            'glory_coins': _parseDouble(_costCoinsController),
+          },
+        },
+        outputs: {
+          'max_healable': _result!.maxHealableSoldiers,
+          'remaining_wounded': _result!.remainingWounded,
+          'bottleneck_key': _result!.bottleneckKey,
+          'bottleneck_label': _result!.bottleneckLabel,
+          'is_fully_healable': _result!.isFullyHealable,
+          'consumed': _result!.consumed,
+          'deficit': _result!.deficit,
+        },
+      );
+
+      await _recordRepo.saveRecord(record);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تم حفظ نتيجة العلاج في السجل المحلي بنجاح.'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSavingRecord = false);
+      }
+    }
+  }
+
+  final _templatesRepo = CalculationTemplatesRepository();
+
+  void _confirmClearInputs() {
+    showDialog(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('تأكيد مسح إدخالات الصفحة'),
+          content: const Text(
+            'هل أنت متأكد من رغبتك في تفريغ حقول الإدخال الحالية في حاسبة العلاج؟\nلن يتم مسح أي سجلات تاريخية أو بيانات مخزون محفوظة.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                setState(() {
+                  _woundedController.clear();
+                  _costWheatController.clear();
+                  _costWoodController.clear();
+                  _costIronController.clear();
+                  _costSilverController.clear();
+                  _costSecondsController.clear();
+                  _costCoinsController.clear();
+                  _stockWheatController.clear();
+                  _stockWoodController.clear();
+                  _stockIronController.clear();
+                  _stockSilverController.clear();
+                  _stockSpeedupSecondsController.clear();
+                  _stockCoinsController.clear();
+                  _recalculate();
+                });
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('تم تفريغ حقول الصفحة بنجاح.')),
+                );
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.statusDanger,
+              ),
+              child: const Text('تأكيد المسح'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showTemplatesDialog() async {
+    final templates = await _templatesRepo.getTemplates(
+      filterType: CalculationTemplateType.healing,
+    );
+    if (!mounted) return;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.bookmark_border, color: AppColors.primaryBronze),
+              SizedBox(width: 8),
+              Text('قوالب معدلات العلاج'),
+            ],
+          ),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: templates.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                    child: Text(
+                      'لا توجد قوالب علاج محفوظة حالياً. يمكنك حفظ المعدل الحالي كقالب مسمى.',
+                    ),
+                  )
+                : ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: templates.length,
+                    itemBuilder: (c, idx) {
+                      final t = templates[idx];
+                      return ListTile(
+                        leading: const Icon(
+                          Icons.healing_outlined,
+                          color: AppColors.primaryBronze,
+                        ),
+                        title: Text(
+                          t.name,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        subtitle: Text(
+                          'قمح: ${t.healingCost.wheat} • خشب: ${t.healingCost.wood} • ثواني: ${t.healingCost.seconds}'
+                          '${t.isGloryWar ? ' • وضع المجد' : ''}',
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          _applyTemplate(t);
+                        },
+                        trailing: IconButton(
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            size: 20,
+                            color: Colors.redAccent,
+                          ),
+                          onPressed: () async {
+                            Navigator.of(ctx).pop();
+                            await _templatesRepo.deleteTemplate(t.id);
+                            if (mounted) {
+                              _showTemplatesDialog();
+                            }
+                          },
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('إغلاق'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _applyTemplate(SavedCalculationTemplate t) {
+    setState(() {
+      _costWheatController.text = t.healingCost.wheat > 0
+          ? t.healingCost.wheat.toString()
+          : '';
+      _costWoodController.text = t.healingCost.wood > 0
+          ? t.healingCost.wood.toString()
+          : '';
+      _costIronController.text = t.healingCost.iron > 0
+          ? t.healingCost.iron.toString()
+          : '';
+      _costSilverController.text = t.healingCost.silver > 0
+          ? t.healingCost.silver.toString()
+          : '';
+      _costSecondsController.text = t.healingCost.seconds > 0
+          ? t.healingCost.seconds.toString()
+          : '';
+      _costCoinsController.text = t.healingCost.gloryCoins > 0
+          ? t.healingCost.gloryCoins.toString()
+          : '';
+      _isGloryWar = t.isGloryWar;
+      _recalculate();
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('تم تطبيق قالب المعدل: "${t.name}" بنجاح.')),
+    );
+  }
+
+  void _showSaveTemplateDialog() {
+    final nameCtrl = TextEditingController(
+      text: 'معدل علاج ${DateTime.now().hour}:${DateTime.now().minute}',
+    );
+    showDialog(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('حفظ معدل العلاج الحالي كقالب'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'أدخل اسماً واضحاً للمعدل لاستدعائه لاحقاً دون إعادة إدخال القيم:',
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'اسم القالب (مثال: علاج عتاد الحرب)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final name = nameCtrl.text.trim();
+                if (name.isEmpty) return;
+
+                final template = SavedCalculationTemplate(
+                  id: 'tpl_heal_${DateTime.now().millisecondsSinceEpoch}',
+                  name: name,
+                  type: CalculationTemplateType.healing,
+                  troopType: 'general',
+                  armyTier: 'general',
+                  healingCost: HealingCostPerSoldier(
+                    wheat: _parseDouble(_costWheatController),
+                    wood: _parseDouble(_costWoodController),
+                    iron: _parseDouble(_costIronController),
+                    silver: _parseDouble(_costSilverController),
+                    seconds: _parseDouble(_costSecondsController),
+                    gloryCoins: _parseDouble(_costCoinsController),
+                  ),
+                  isGloryWar: _isGloryWar,
+                );
+
+                await _templatesRepo.saveTemplate(template);
+                if (ctx.mounted) Navigator.of(ctx).pop();
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('تم حفظ القالب "$name" بنجاح.')),
+                  );
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryBronze,
+              ),
+              child: const Text('حفظ القالب'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final cardBg = isDark ? AppColors.darkSurface : AppColors.lightSurface;
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
+    final textMuted = isDark
+        ? const Color(0xFF909BB0)
+        : const Color(0xFF64748B);
+
+    return Scaffold(
+      appBar: AppBar(
+        leading: Navigator.canPop(context)
+            ? const BackButton()
+            : null,
+        title: const Text('حاسبة العلاج والمورد الحاكم'),
+        actions: [
+          IconButton(
+            tooltip: 'قوالب معدلات العلاج المحفوظة',
+            icon: const Icon(Icons.bookmark_border_outlined, size: 22),
+            onPressed: _showTemplatesDialog,
+          ),
+          IconButton(
+            tooltip: 'حفظ المعدل الحالي كقالب',
+            icon: const Icon(Icons.bookmark_add_outlined, size: 22),
+            onPressed: _showSaveTemplateDialog,
+          ),
+          IconButton(
+            tooltip: 'مسح إدخالات الصفحة',
+            icon: const Icon(Icons.cleaning_services_outlined, size: 22),
+            onPressed: _confirmClearInputs,
+          ),
+          IconButton(
+            tooltip: 'استعراض السجلات المحفوظة',
+            icon: const Icon(Icons.history_outlined, size: 22),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const CalculationRecordsScreen(
+                    calculatorType: 'healing_calculator',
+                    calculatorTitle: 'حاسبة العلاج',
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+              children: [
+                // 1. عدد المصابين ووضع حرب المجد
+                _buildSectionHeader('1. بيانات الإصابة ونوع المعركة'),
+                const SizedBox(height: 8),
+                TextFormField(
+                  key: const Key('healing_wounded_input'),
+                  controller: _woundedController,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => _recalculate(),
+                  decoration: const InputDecoration(
+                    labelText: 'عدد المصابين المطلوب علاجهم',
+                    hintText: 'مثال: 5000',
+                    border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.personal_injury_outlined),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SwitchListTile.adaptive(
+                  key: const Key('glory_war_switch'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'وضع حرب المجد (Glory War)',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    'يتطلب استهلاك عملات علاج المجد بالإضافة للموارد والتسريع',
+                    style: TextStyle(fontSize: 12, color: textMuted),
+                  ),
+                  value: _isGloryWar,
+                  onChanged: (val) {
+                    setState(() => _isGloryWar = val);
+                    _recalculate();
+                  },
+                ),
+
+                const SizedBox(height: 16),
+
+                // 2. تكلفة علاج الجندي الواحد
+                _buildSectionHeader('2. تكلفة علاج الجندي الواحد'),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildSmallField('قمح/جندي', _costWheatController),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _buildSmallField('خشب/جندي', _costWoodController),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _buildSmallField('حديد/جندي', _costIronController),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildSmallField(
+                        'فضة/جندي',
+                        _costSilverController,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _buildSmallField(
+                        'ثواني تسريع/جندي',
+                        _costSecondsController,
+                      ),
+                    ),
+                    if (_isGloryWar) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _buildSmallField(
+                          'عملات مجد/جندي',
+                          _costCoinsController,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+
+                const SizedBox(height: 20),
+
+                // 3. رصيد المخزون المتاح
+                _buildSectionHeader('3. الرصيد المتاح في المخزون والحقيبة'),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildSmallField(
+                        'رصيد القمح',
+                        _stockWheatController,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _buildSmallField(
+                        'رصيد الخشب',
+                        _stockWoodController,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _buildSmallField(
+                        'رصيد الحديد',
+                        _stockIronController,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildSmallField(
+                        'رصيد الفضة',
+                        _stockSilverController,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _buildSmallField(
+                        'ثواني التسريع المتاحة',
+                        _stockSpeedupSecondsController,
+                      ),
+                    ),
+                    if (_isGloryWar) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _buildSmallField(
+                          'عملات المجد المتاحة',
+                          _stockCoinsController,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+
+                const SizedBox(height: 24),
+
+                // 4. بطاقة النتائج والمورد الحاكم
+                if (_result != null)
+                  _buildResultCard(cardBg, borderColor, textMuted),
+
+                const SizedBox(height: 32),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSectionHeader(String title) {
+    return Text(
+      title,
+      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+    );
+  }
+
+  Widget _buildSmallField(String label, TextEditingController controller) {
+    return TextFormField(
+      controller: controller,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      onChanged: (_) => _recalculate(),
+      style: const TextStyle(fontSize: 13),
+      decoration: InputDecoration(
+        labelText: label,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 10,
+          vertical: 10,
+        ),
+        border: const OutlineInputBorder(),
+      ),
+    );
+  }
+
+  Widget _buildResultCard(Color cardBg, Color borderColor, Color textMuted) {
+    final r = _result!;
+    final isFully = r.isFullyHealable;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isFully ? AppColors.statusSuccess : AppColors.primaryBronze,
+          width: 1.5,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  'نتائج تحليل العلاج وسقف المعالجة',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: isFully
+                        ? AppColors.statusSuccess
+                        : AppColors.primaryBronze,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: isFully
+                      ? AppColors.statusSuccess.withValues(alpha: 0.15)
+                      : AppColors.statusWarning.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  isFully ? 'الرصيد كافٍ بالكامل' : 'يوجد قيد حاكم',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: isFully
+                        ? AppColors.statusSuccess
+                        : AppColors.statusWarning,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const Divider(height: 20),
+
+          // تفاصيل الجنود
+          _buildResultRow(
+            'إجمالي المطلوب علاجهم:',
+            '${_formatNumber(r.requestedWounded)} جندي',
+            textMuted,
+          ),
+          _buildResultRow(
+            'أقصى عدد يمكن علاجه فعلياً:',
+            '${_formatNumber(r.maxHealableSoldiers)} جندي',
+            textMuted,
+            isBold: true,
+            highlightColor: isFully
+                ? AppColors.statusSuccess
+                : AppColors.primaryBronze,
+          ),
+          if (!isFully)
+            _buildResultRow(
+              'المصابون المتبقون (العجز):',
+              '${_formatNumber(r.remainingWounded)} جندي',
+              textMuted,
+              highlightColor: AppColors.statusDanger,
+            ),
+
+          const SizedBox(height: 8),
+
+          // المورد الحاكم
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: isFully
+                  ? AppColors.statusSuccess.withValues(alpha: 0.1)
+                  : AppColors.statusDanger.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  isFully
+                      ? Icons.check_circle_outline
+                      : Icons.warning_amber_rounded,
+                  size: 20,
+                  color: isFully
+                      ? AppColors.statusSuccess
+                      : AppColors.statusDanger,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    isFully
+                        ? 'جميع الموارد والتسريعات كافية لعلاج كامل الفوج.'
+                        : 'المورد الحاكم (العائق الأول): ${r.bottleneckLabel}',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: isFully
+                          ? AppColors.statusSuccess
+                          : AppColors.statusDanger,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 14),
+
+          // استهلاك الموارد المتاح
+          Text(
+            'الموارد المستهلكة لعلاج ${_formatNumber(r.maxHealableSoldiers)} جندي:',
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              _buildBadge(
+                'قمح: ${_formatNumber(r.consumed['wheat']?.toInt() ?? 0)}',
+              ),
+              _buildBadge(
+                'خشب: ${_formatNumber(r.consumed['wood']?.toInt() ?? 0)}',
+              ),
+              _buildBadge(
+                'حديد: ${_formatNumber(r.consumed['iron']?.toInt() ?? 0)}',
+              ),
+              _buildBadge(
+                'فضة: ${_formatNumber(r.consumed['silver']?.toInt() ?? 0)}',
+              ),
+              _buildBadge(
+                'تسريع: ${((r.consumed['speedupSeconds'] ?? 0) / 3600).toStringAsFixed(1)} ساعة',
+              ),
+              if (_isGloryWar)
+                _buildBadge(
+                  'عملات مجد: ${_formatNumber(r.consumed['coins']?.toInt() ?? 0)}',
+                ),
+            ],
+          ),
+
+          // إذا كان هناك عجز، اعرض النقص المطلوب
+          if (!isFully) ...[
+            const SizedBox(height: 14),
+            Text(
+              'الموارد الناقصة لاستكمال الباقين (${_formatNumber(r.remainingWounded)} جندي):',
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppColors.statusDanger,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                if ((r.deficit['wheat'] ?? 0) > 0)
+                  _buildBadge(
+                    'نقص قمح: ${_formatNumber(r.deficit['wheat']!.toInt())}',
+                    isDanger: true,
+                  ),
+                if ((r.deficit['wood'] ?? 0) > 0)
+                  _buildBadge(
+                    'نقص خشب: ${_formatNumber(r.deficit['wood']!.toInt())}',
+                    isDanger: true,
+                  ),
+                if ((r.deficit['iron'] ?? 0) > 0)
+                  _buildBadge(
+                    'نقص حديد: ${_formatNumber(r.deficit['iron']!.toInt())}',
+                    isDanger: true,
+                  ),
+                if ((r.deficit['silver'] ?? 0) > 0)
+                  _buildBadge(
+                    'نقص فضة: ${_formatNumber(r.deficit['silver']!.toInt())}',
+                    isDanger: true,
+                  ),
+                if ((r.deficit['speedupSeconds'] ?? 0) > 0)
+                  _buildBadge(
+                    'نقص تسريع: ${((r.deficit['speedupSeconds']!) / 3600).toStringAsFixed(1)} ساعة',
+                    isDanger: true,
+                  ),
+                if (_isGloryWar && (r.deficit['coins'] ?? 0) > 0)
+                  _buildBadge(
+                    'نقص عملات: ${_formatNumber(r.deficit['coins']!.toInt())}',
+                    isDanger: true,
+                  ),
+              ],
+            ),
+          ],
+
+          const SizedBox(height: 18),
+
+          // زر حفظ السجل
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              key: const Key('save_healing_record_btn'),
+              onPressed: _isSavingRecord ? null : _saveRecord,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryBronze,
+                foregroundColor: const Color(0xFF1A1408),
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              icon: _isSavingRecord
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Color(0xFF1A1408),
+                      ),
+                    )
+                  : const Icon(Icons.bookmark_add_outlined, size: 19),
+              label: Text(
+                _isSavingRecord
+                    ? 'جارٍ الحفظ...'
+                    : 'حفظ نتيجة العلاج في السجل المحلي',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildResultRow(
+    String label,
+    String value,
+    Color textMuted, {
+    bool isBold = false,
+    Color? highlightColor,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: TextStyle(fontSize: 13, color: textMuted)),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: isBold ? FontWeight.w800 : FontWeight.w600,
+              color: highlightColor,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBadge(String text, {bool isDanger = false}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: isDanger
+            ? AppColors.statusDanger.withValues(alpha: 0.12)
+            : AppColors.secondaryNavy.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: isDanger
+              ? AppColors.statusDanger.withValues(alpha: 0.3)
+              : AppColors.secondaryNavy.withValues(alpha: 0.2),
+        ),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: isDanger ? AppColors.statusDanger : null,
+        ),
+      ),
+    );
+  }
+
+  String _formatNumber(int number) {
+    return CalculatorSettingsRepository.formatNumberWithUnit(
+      number.toDouble(),
+      NumberDisplayUnit.exact,
+    );
+  }
+}
