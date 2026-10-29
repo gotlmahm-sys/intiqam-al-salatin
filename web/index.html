@@ -33,14 +33,69 @@
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
+  <!-- Tesseract.js WebAssembly OCR Engine (Client-side, private, zero external server) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script>
+    window.performOcrOnImage = async function(base64Data, mimeType, languages) {
+      try {
+        if (typeof Tesseract === 'undefined') {
+          return JSON.stringify({
+            success: false,
+            error: 'محرك Tesseract OCR غير متوفر. تحقق من اتصال الإنترنت لتحميل مكتبة التعرف الضوئي.'
+          });
+        }
+        const dataUrl = 'data:' + (mimeType || 'image/png') + ';base64,' + base64Data;
+        const requestedLang = languages || 'ara+eng';
+        console.log('[Tesseract] بدء استخراج النصوص والأرقام من بكسلات الصورة (' + requestedLang + ')...');
 
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
+        let worker = null;
+        const workerOptions = {
+          logger: m => {
+            if (m && m.status === 'recognizing text') {
+              console.log('[Tesseract Progress]', Math.round((m.progress || 0) * 100) + '%');
+            }
+          }
+        };
+
+        // محاولة التحميل عبر مسار tessdata المحلي أولاً ثم عبر CDN الافتراضي
+        try {
+          const localLangPath = (window.location.origin || '') + '/tessdata';
+          worker = await Tesseract.createWorker(requestedLang, 1, {
+            ...workerOptions,
+            langPath: localLangPath,
+            gzip: false
+          });
+        } catch (eLocal) {
+          console.warn('[Tesseract] فشل تحميل القواميس المحلية، تجربة خوادم CDN...', eLocal);
+          try {
+            worker = await Tesseract.createWorker(requestedLang, 1, workerOptions);
+          } catch (eCdn) {
+            console.warn('[Tesseract] تعذر تحميل ara+eng، تجربة القاموس العربي فقط ara...', eCdn);
+            worker = await Tesseract.createWorker('ara', 1, workerOptions);
+          }
+        }
+
+        const result = await worker.recognize(dataUrl);
+        await worker.terminate();
+
+        const recognizedText = result.data.text ? result.data.text.trim() : '';
+        console.log('[Tesseract] اكتملت معالجة بكسلات الصورة بنجاح. طول النص المستخرج:', recognizedText.length);
+
+        return JSON.stringify({
+          success: true,
+          text: recognizedText,
+          confidence: result.data.confidence || 0
+        });
+      } catch (err) {
+        console.error('[Tesseract Error]', err);
+        return JSON.stringify({
+          success: false,
+          error: 'فشل استخراج النصوص من بكسلات الصورة: ' + (err.message || String(err))
+        });
+      }
+    };
+  </script>
+
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

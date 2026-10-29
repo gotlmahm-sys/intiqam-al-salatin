@@ -57,4 +57,11 @@ class SupabaseService {
       return null;
     }
   }
+
+  /// إعادة ضبط حالة التهيئة لبيئة الاختبارات المؤتمتة
+  @visibleForTesting
+  static void resetForTesting() {
+    _isInitialized = false;
+    _initializationError = null;
+  }
 }

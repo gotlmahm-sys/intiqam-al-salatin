@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../core/services/cloud_data_sync_service.dart';
+import '../../core/services/supabase_auth_service.dart';
 import '../../core/widgets/app_logout_dialog.dart';
 import '../../profile/models/player_profile.dart';
+import '../../rbac/models/rbac_models.dart';
 import '../../theme.dart';
 import '../../war/screens/war_management_screen.dart';
 import '../models/coordinator_army_models.dart';
@@ -23,6 +25,7 @@ class CoordinatorArmyScreen extends StatefulWidget {
   final bool isDarkMode;
   final CoordinatorArmyRepository? repository;
   final CloudDataSyncService? syncService;
+  final AppRole? overrideRole;
 
   const CoordinatorArmyScreen({
     super.key,
@@ -30,6 +33,7 @@ class CoordinatorArmyScreen extends StatefulWidget {
     required this.isDarkMode,
     this.repository,
     this.syncService,
+    this.overrideRole,
   });
 
   @override
@@ -132,6 +136,25 @@ class _CoordinatorArmyScreenState extends State<CoordinatorArmyScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final session = SupabaseAuthService.instance.currentSession;
+    final effectiveRole = widget.overrideRole ?? session.primaryRole;
+    final isExplicitlyDenied = (widget.overrideRole != null &&
+            (widget.overrideRole == AppRole.player ||
+                widget.overrideRole == AppRole.temporaryPlayer ||
+                widget.overrideRole == AppRole.externalPlayer ||
+                widget.overrideRole == AppRole.temporaryExternal ||
+                widget.overrideRole == AppRole.assistantCoordinator)) ||
+        (session.isAuthenticated &&
+            (effectiveRole == AppRole.player ||
+                effectiveRole == AppRole.temporaryPlayer ||
+                effectiveRole == AppRole.externalPlayer ||
+                effectiveRole == AppRole.temporaryExternal ||
+                effectiveRole == AppRole.assistantCoordinator));
+
+    if (isExplicitlyDenied) {
+      return _buildAccessDeniedScaffold(context);
+    }
+
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final cardBg = isDark ? AppColors.darkSurface : AppColors.lightSurface;
@@ -1365,6 +1388,49 @@ class _CoordinatorArmyScreenState extends State<CoordinatorArmyScreen> {
           },
         );
       },
+    );
+  }
+
+  Widget _buildAccessDeniedScaffold(BuildContext context) {
+    return Scaffold(
+      key: const Key('coordinator_access_denied_scaffold'),
+      appBar: AppBar(
+        title: const Text('غير مصرح'),
+        leading: Navigator.canPop(context) ? const BackButton() : null,
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.lock_person, size: 64, color: Colors.redAccent),
+              const SizedBox(height: 16),
+              const Text(
+                'الوصول محجوب: هذه الشاشة مخصصة لمنسق المملكة وصاحب المملكة فقط.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'يجب تسجيل الدخول بحساب نشط يحمل دور صاحب المملكة أو منسق معتمد. لا تملك صلاحية الاطلاع على جيوش وتشكيلات المملكة.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: Colors.grey),
+              ),
+              const SizedBox(height: 20),
+              ElevatedButton(
+                key: const Key('coordinator_access_denied_back_btn'),
+                onPressed: () {
+                  if (Navigator.canPop(context)) {
+                    Navigator.of(context).pop();
+                  }
+                },
+                child: const Text('العودة'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

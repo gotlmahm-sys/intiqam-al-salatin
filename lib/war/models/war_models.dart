@@ -1,3 +1,6 @@
+import 'war_category_rules.dart';
+export 'war_category_rules.dart';
+
 /// أنواع الحروب الخمسة المعتمدة في لعبة «انتقام السلاطين»
 enum WarType {
   speedupsOnly, // علاج بالتسريعات فقط
@@ -61,6 +64,26 @@ extension WarStatusExt on WarStatus {
 enum EntryMode {
   duringInterval, // أثناء الفترة
   afterInterval, // بعد انتهاء الفترة (نافذة سماح)
+}
+
+/// وتيرة وتوقيت طلب بيانات الإدخال من اللاعبين
+enum WarSubmissionFrequency {
+  perInterval, // في فترات محددة
+  onceAtEnd, // مرة واحدة في نهاية الحرب
+  recurring, // بصورة متكررة ومستمرة
+}
+
+extension WarSubmissionFrequencyExt on WarSubmissionFrequency {
+  String get label {
+    switch (this) {
+      case WarSubmissionFrequency.perInterval:
+        return 'في فترات محددة';
+      case WarSubmissionFrequency.onceAtEnd:
+        return 'مرة واحدة في نهاية الحرب';
+      case WarSubmissionFrequency.recurring:
+        return 'بصورة متكررة ومستمرة';
+    }
+  }
 }
 
 /// مصدر وحالة الإدخال الزمني
@@ -227,6 +250,8 @@ class WarInterval {
   final DateTime openTime;
   final DateTime closeTime;
   final DateTime graceCloseTime;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
 
   const WarInterval({
     required this.id,
@@ -235,6 +260,8 @@ class WarInterval {
     required this.openTime,
     required this.closeTime,
     required this.graceCloseTime,
+    this.createdAt,
+    this.updatedAt,
   });
 
   Map<String, dynamic> toMap() => {
@@ -244,6 +271,8 @@ class WarInterval {
     'open_time': openTime.toUtc().toIso8601String(),
     'close_time': closeTime.toUtc().toIso8601String(),
     'grace_close_time': graceCloseTime.toUtc().toIso8601String(),
+    'created_at': createdAt?.toUtc().toIso8601String(),
+    'updated_at': updatedAt?.toUtc().toIso8601String(),
   };
 
   factory WarInterval.fromMap(Map<String, dynamic> map) {
@@ -254,6 +283,12 @@ class WarInterval {
       openTime: (DateTime.tryParse(map['open_time'].toString()) ?? DateTime.now()).toUtc(),
       closeTime: (DateTime.tryParse(map['close_time'].toString()) ?? DateTime.now()).toUtc(),
       graceCloseTime: (DateTime.tryParse(map['grace_close_time'].toString()) ?? DateTime.now()).toUtc(),
+      createdAt: map['created_at'] != null
+          ? (DateTime.tryParse(map['created_at'].toString()) ?? DateTime.now()).toUtc()
+          : null,
+      updatedAt: map['updated_at'] != null
+          ? (DateTime.tryParse(map['updated_at'].toString()) ?? DateTime.now()).toUtc()
+          : null,
     );
   }
 }
@@ -273,6 +308,14 @@ class WarParticipant {
   final bool isExternal; // لاعب خارجي للمساعدة
   final String coordinatorNotes;
 
+  /// اسم تكتيكي مخصص للاعب أثناء الحرب (Battle Custom Alias)
+  /// يسمح بتنسيق القلاع دون كشف الهوية الحقيقية للاعب في المواضع التكتيكية
+  final String? customAlias;
+
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+  final int version;
+
   const WarParticipant({
     required this.id,
     required this.warId,
@@ -285,7 +328,33 @@ class WarParticipant {
     this.lockedBaselineResources = 0.0,
     this.isExternal = false,
     this.coordinatorNotes = '',
+    this.customAlias,
+    this.createdAt,
+    this.updatedAt,
+    this.version = 1,
   });
+
+  /// الاسم المعروض تكتيكياً في شاشات الحرب لعامة المشاركين والخصوم:
+  /// إذا وُجد اسم مستعار صالح يُستخدم، وإلا يُستخدم الاسم الأصلي للاعب
+  String get tacticalDisplayName {
+    if (customAlias != null && customAlias!.trim().isNotEmpty) {
+      return customAlias!.trim();
+    }
+    return playerName;
+  }
+
+  /// الاسم المعروض للأدوار المخولة (منسق، مالك، أو صاحب الحساب نفسه):
+  /// يُظهر الاسم المستعار متبوعاً بالاسم الأصلي للتدقيق والربط
+  String get authorizedDisplayName {
+    if (customAlias != null && customAlias!.trim().isNotEmpty) {
+      return '${customAlias!.trim()} ($playerName)';
+    }
+    return playerName;
+  }
+
+  /// هل لدى اللاعب اسم تكتيكي مخصص؟
+  bool get hasCustomAlias =>
+      customAlias != null && customAlias!.trim().isNotEmpty;
 
   /// الميزانية المخصصة للحرب بناء على نسبة المشاركة
   double get budgetedSpeedups =>
@@ -294,6 +363,45 @@ class WarParticipant {
       lockedBaselineCoins * (participationBudgetPct / 100.0);
   double get budgetedResources =>
       lockedBaselineResources * (participationBudgetPct / 100.0);
+
+  WarParticipant copyWith({
+    String? id,
+    String? warId,
+    String? playerId,
+    String? playerName,
+    int? baselineArmy,
+    double? participationBudgetPct,
+    double? lockedBaselineSpeedups,
+    double? lockedBaselineCoins,
+    double? lockedBaselineResources,
+    bool? isExternal,
+    String? coordinatorNotes,
+    String? customAlias,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    int? version,
+  }) {
+    return WarParticipant(
+      id: id ?? this.id,
+      warId: warId ?? this.warId,
+      playerId: playerId ?? this.playerId,
+      playerName: playerName ?? this.playerName,
+      baselineArmy: baselineArmy ?? this.baselineArmy,
+      participationBudgetPct:
+          participationBudgetPct ?? this.participationBudgetPct,
+      lockedBaselineSpeedups:
+          lockedBaselineSpeedups ?? this.lockedBaselineSpeedups,
+      lockedBaselineCoins: lockedBaselineCoins ?? this.lockedBaselineCoins,
+      lockedBaselineResources:
+          lockedBaselineResources ?? this.lockedBaselineResources,
+      isExternal: isExternal ?? this.isExternal,
+      coordinatorNotes: coordinatorNotes ?? this.coordinatorNotes,
+      customAlias: customAlias ?? this.customAlias,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      version: version ?? this.version,
+    );
+  }
 
   Map<String, dynamic> toMap() => {
     'id': id,
@@ -307,6 +415,10 @@ class WarParticipant {
     'locked_baseline_resources': lockedBaselineResources,
     'is_external': isExternal,
     'coordinator_notes': coordinatorNotes,
+    'custom_alias': customAlias,
+    'created_at': createdAt?.toUtc().toIso8601String(),
+    'updated_at': updatedAt?.toUtc().toIso8601String(),
+    'version': version,
   };
 
   factory WarParticipant.fromMap(Map<String, dynamic> map) {
@@ -326,6 +438,14 @@ class WarParticipant {
           (map['locked_baseline_resources'] as num?)?.toDouble() ?? 0.0,
       isExternal: map['is_external'] as bool? ?? false,
       coordinatorNotes: map['coordinator_notes']?.toString() ?? '',
+      customAlias: map['custom_alias']?.toString(),
+      createdAt: map['created_at'] != null
+          ? (DateTime.tryParse(map['created_at'].toString()) ?? DateTime.now()).toUtc()
+          : null,
+      updatedAt: map['updated_at'] != null
+          ? (DateTime.tryParse(map['updated_at'].toString()) ?? DateTime.now()).toUtc()
+          : null,
+      version: (map['version'] as num?)?.toInt() ?? 1,
     );
   }
 }
@@ -351,6 +471,14 @@ class WarEntry {
   final int revisionVersion; // رقم المراجعة للقفل التفاؤلي (REQ-46)
   final EntrySyncStatus syncStatus; // دورة حياة السجل والمزامنة (REQ-46 / §3.1)
   final String? idempotencyKey; // مفتاح عدم التكرار للعملية (Idempotency Key / §3.1)
+  final String? kingdomId; // معرف المملكة السحابي
+  final int? kingdomNumber; // رقم المملكة
+  final DateTime? createdAt; // وقت إنشاء السجل (UTC)
+  final DateTime? updatedAt; // وقت التعديل الأخير (UTC)
+  final Map<String, dynamic>? conflictLog; // تفاصيل حقول التعارض إن وُجدت
+  final bool isApproved; // هل تم اعتماد السجل رسمياً
+  final String? approvedBy; // معرّف المنسق أو المساعد المعتمد
+  final DateTime? approvedAt; // توقيت الاعتماد
 
   const WarEntry({
     required this.id,
@@ -372,6 +500,14 @@ class WarEntry {
     this.revisionVersion = 1,
     this.syncStatus = EntrySyncStatus.localOnly,
     this.idempotencyKey,
+    this.kingdomId,
+    this.kingdomNumber,
+    this.createdAt,
+    this.updatedAt,
+    this.conflictLog,
+    this.isApproved = false,
+    this.approvedBy,
+    this.approvedAt,
   });
 
   WarEntry copyWith({
@@ -394,6 +530,14 @@ class WarEntry {
     int? revisionVersion,
     EntrySyncStatus? syncStatus,
     String? idempotencyKey,
+    String? kingdomId,
+    int? kingdomNumber,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    Map<String, dynamic>? conflictLog,
+    bool? isApproved,
+    String? approvedBy,
+    DateTime? approvedAt,
   }) {
     return WarEntry(
       id: id ?? this.id,
@@ -415,6 +559,14 @@ class WarEntry {
       revisionVersion: revisionVersion ?? this.revisionVersion,
       syncStatus: syncStatus ?? this.syncStatus,
       idempotencyKey: idempotencyKey ?? this.idempotencyKey,
+      kingdomId: kingdomId ?? this.kingdomId,
+      kingdomNumber: kingdomNumber ?? this.kingdomNumber,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      conflictLog: conflictLog ?? this.conflictLog,
+      isApproved: isApproved ?? this.isApproved,
+      approvedBy: approvedBy ?? this.approvedBy,
+      approvedAt: approvedAt ?? this.approvedAt,
     );
   }
 
@@ -438,6 +590,14 @@ class WarEntry {
     'revision_version': revisionVersion,
     'sync_status': syncStatus.name,
     'idempotency_key': idempotencyKey,
+    'kingdom_id': kingdomId,
+    'kingdom_number': kingdomNumber,
+    'created_at': createdAt?.toUtc().toIso8601String(),
+    'updated_at': updatedAt?.toUtc().toIso8601String(),
+    'conflict_log': conflictLog,
+    'is_approved': isApproved,
+    'approved_by': approvedBy,
+    'approved_at': approvedAt?.toUtc().toIso8601String(),
   };
 
   factory WarEntry.fromMap(Map<String, dynamic> map) {
@@ -466,9 +626,27 @@ class WarEntry {
       revisionVersion: (map['revision_version'] as num?)?.toInt() ?? 1,
       syncStatus: EntrySyncStatus.values.firstWhere(
         (e) => e.name == map['sync_status'],
-        orElse: () => EntrySyncStatus.localOnly,
+        orElse: () => (map['is_approved'] == true)
+            ? EntrySyncStatus.authoritativeApproved
+            : EntrySyncStatus.synced,
       ),
       idempotencyKey: map['idempotency_key']?.toString(),
+      kingdomId: map['kingdom_id']?.toString(),
+      kingdomNumber: (map['kingdom_number'] as num?)?.toInt(),
+      createdAt: map['created_at'] != null
+          ? (DateTime.tryParse(map['created_at'].toString()) ?? DateTime.now()).toUtc()
+          : null,
+      updatedAt: map['updated_at'] != null
+          ? (DateTime.tryParse(map['updated_at'].toString()) ?? DateTime.now()).toUtc()
+          : null,
+      conflictLog: map['conflict_log'] is Map<String, dynamic>
+          ? map['conflict_log'] as Map<String, dynamic>
+          : null,
+      isApproved: map['is_approved'] as bool? ?? (map['sync_status'] == 'authoritativeApproved'),
+      approvedBy: map['approved_by']?.toString(),
+      approvedAt: map['approved_at'] != null
+          ? DateTime.tryParse(map['approved_at'].toString())?.toUtc()
+          : null,
     );
   }
 }
@@ -698,6 +876,7 @@ class WarSnapshot {
 class WarEntity {
   final String id;
   final String title;
+  final WarCategory category;
   final WarType warType;
   final WarStatus status;
   final int opponentKingdomNumber;
@@ -711,10 +890,23 @@ class WarEntity {
   final int updateCount;
   final int graceMinutes;
   final String coordinatorInstructions;
+  final bool isSettled; // هل تم اعتماد النتائج وخصم الاستهلاك
+  final String? settlementId; // معرف عملية الاعتماد لمنع التكرار (Idempotency Token)
+  final DateTime? settledAt; // توقيت الاعتماد
+  final String? settledBy; // معرف المستخدم المخول بالاعتماد
+  final String? kingdomId; // معرف المملكة السحابي (UUID)
+  final int? kingdomNumber; // رقم المملكة المعتمد
+  final DateTime? createdAt; // وقت إنشاء السجل (UTC)
+  final DateTime? updatedAt; // وقت آخر تعديل (UTC)
+  final int version; // رقم إصدار الكيان لتتبع التعارض
+  final List<String> requiredFields; // الحقول الإلزامية المطلوبة من اللاعبين
+  final List<String> optionalFields; // الحقول الاختيارية المتاحة للاعبين
+  final WarSubmissionFrequency submissionFrequency; // توقيت طلب البيانات
 
   const WarEntity({
     required this.id,
     required this.title,
+    this.category = WarCategory.kingdomWar,
     this.warType = WarType.speedupsOnly,
     this.status = WarStatus.upcoming,
     this.opponentKingdomNumber = 0,
@@ -728,11 +920,24 @@ class WarEntity {
     this.updateCount = 4,
     this.graceMinutes = 10,
     this.coordinatorInstructions = '',
+    this.isSettled = false,
+    this.settlementId,
+    this.settledAt,
+    this.settledBy,
+    this.kingdomId,
+    this.kingdomNumber,
+    this.createdAt,
+    this.updatedAt,
+    this.version = 1,
+    this.requiredFields = const ['army_lost', 'army_healed', 'speedups'],
+    this.optionalFields = const ['army_added', 'coins', 'resources'],
+    this.submissionFrequency = WarSubmissionFrequency.perInterval,
   });
 
   Map<String, dynamic> toMap() => {
     'id': id,
     'title': title,
+    'category': category.name,
     'war_type': warType.name,
     'status': status.name,
     'opponent_kingdom': opponentKingdomNumber,
@@ -746,12 +951,28 @@ class WarEntity {
     'update_count': updateCount,
     'grace_minutes': graceMinutes,
     'coordinator_instructions': coordinatorInstructions,
+    'is_settled': isSettled,
+    'settlement_id': settlementId,
+    'settled_at': settledAt?.toIso8601String(),
+    'settled_by': settledBy,
+    'kingdom_id': kingdomId,
+    'kingdom_number': kingdomNumber,
+    'created_at': createdAt?.toUtc().toIso8601String(),
+    'updated_at': updatedAt?.toUtc().toIso8601String(),
+    'version': version,
+    'required_fields': requiredFields,
+    'optional_fields': optionalFields,
+    'submission_frequency': submissionFrequency.name,
   };
 
   factory WarEntity.fromMap(Map<String, dynamic> map) {
     return WarEntity(
       id: map['id']?.toString() ?? '',
       title: map['title']?.toString() ?? 'معركة جديدة',
+      category: WarCategory.values.firstWhere(
+        (c) => c.name == map['category'],
+        orElse: () => WarCategory.kingdomWar,
+      ),
       warType: WarType.values.firstWhere(
         (e) => e.name == map['war_type'],
         orElse: () => WarType.speedupsOnly,
@@ -778,11 +999,40 @@ class WarEntity {
       updateCount: (map['update_count'] as num?)?.toInt() ?? 4,
       graceMinutes: (map['grace_minutes'] as num?)?.toInt() ?? 10,
       coordinatorInstructions: map['coordinator_instructions']?.toString() ?? '',
+      isSettled: map['is_settled'] as bool? ?? false,
+      settlementId: map['settlement_id']?.toString(),
+      settledAt: map['settled_at'] != null
+          ? DateTime.tryParse(map['settled_at'].toString())
+          : null,
+      settledBy: map['settled_by']?.toString(),
+      kingdomId: map['kingdom_id']?.toString(),
+      kingdomNumber: (map['kingdom_number'] as num?)?.toInt(),
+      createdAt: map['created_at'] != null
+          ? (DateTime.tryParse(map['created_at'].toString()) ?? DateTime.now()).toUtc()
+          : null,
+      updatedAt: map['updated_at'] != null
+          ? (DateTime.tryParse(map['updated_at'].toString()) ?? DateTime.now()).toUtc()
+          : null,
+      version: (map['version'] as num?)?.toInt() ?? 1,
+      requiredFields: (map['required_fields'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const ['army_lost', 'army_healed', 'speedups'],
+      optionalFields: (map['optional_fields'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const ['army_added', 'coins', 'resources'],
+      submissionFrequency: WarSubmissionFrequency.values.firstWhere(
+        (e) => e.name == map['submission_frequency'],
+        orElse: () => WarSubmissionFrequency.perInterval,
+      ),
     );
   }
 
   WarEntity copyWith({
+    String? id,
     String? title,
+    WarCategory? category,
     WarType? warType,
     WarStatus? status,
     int? opponentKingdomNumber,
@@ -796,10 +1046,23 @@ class WarEntity {
     int? updateCount,
     int? graceMinutes,
     String? coordinatorInstructions,
+    bool? isSettled,
+    String? settlementId,
+    DateTime? settledAt,
+    String? settledBy,
+    String? kingdomId,
+    int? kingdomNumber,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    int? version,
+    List<String>? requiredFields,
+    List<String>? optionalFields,
+    WarSubmissionFrequency? submissionFrequency,
   }) {
     return WarEntity(
-      id: id,
+      id: id ?? this.id,
       title: title ?? this.title,
+      category: category ?? this.category,
       warType: warType ?? this.warType,
       status: status ?? this.status,
       opponentKingdomNumber: opponentKingdomNumber ?? this.opponentKingdomNumber,
@@ -813,6 +1076,18 @@ class WarEntity {
       updateCount: updateCount ?? this.updateCount,
       graceMinutes: graceMinutes ?? this.graceMinutes,
       coordinatorInstructions: coordinatorInstructions ?? this.coordinatorInstructions,
+      isSettled: isSettled ?? this.isSettled,
+      settlementId: settlementId ?? this.settlementId,
+      settledAt: settledAt ?? this.settledAt,
+      settledBy: settledBy ?? this.settledBy,
+      kingdomId: kingdomId ?? this.kingdomId,
+      kingdomNumber: kingdomNumber ?? this.kingdomNumber,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      version: version ?? this.version,
+      requiredFields: requiredFields ?? this.requiredFields,
+      optionalFields: optionalFields ?? this.optionalFields,
+      submissionFrequency: submissionFrequency ?? this.submissionFrequency,
     );
   }
 }
@@ -865,4 +1140,145 @@ class WarAttachment {
     );
   }
 }
+
+/// تفاصيل تسوية واعتماد استهلاك مشارك في الحرب
+class ParticipantSettlementDetail {
+  final String playerId;
+  final String playerName;
+  final double speedupHoursConsumed;
+  final double resourcesConsumedMillions;
+  final double preSpeedupHours;
+  final double postSpeedupHours;
+  final double preResourcesDirect;
+  final double postResourcesDirect;
+  final bool hasShortage;
+  final String? shortageDetails;
+
+  const ParticipantSettlementDetail({
+    required this.playerId,
+    required this.playerName,
+    required this.speedupHoursConsumed,
+    required this.resourcesConsumedMillions,
+    required this.preSpeedupHours,
+    required this.postSpeedupHours,
+    required this.preResourcesDirect,
+    required this.postResourcesDirect,
+    this.hasShortage = false,
+    this.shortageDetails,
+  });
+
+  Map<String, dynamic> toMap() => {
+    'player_id': playerId,
+    'player_name': playerName,
+    'speedup_hours_consumed': speedupHoursConsumed,
+    'resources_consumed_millions': resourcesConsumedMillions,
+    'pre_speedup_hours': preSpeedupHours,
+    'post_speedup_hours': postSpeedupHours,
+    'pre_resources_direct': preResourcesDirect,
+    'post_resources_direct': postResourcesDirect,
+    'has_shortage': hasShortage,
+    'shortage_details': shortageDetails,
+  };
+
+  factory ParticipantSettlementDetail.fromMap(Map<String, dynamic> map) {
+    return ParticipantSettlementDetail(
+      playerId: map['player_id']?.toString() ?? '',
+      playerName: map['player_name']?.toString() ?? '',
+      speedupHoursConsumed: (map['speedup_hours_consumed'] as num?)?.toDouble() ?? 0.0,
+      resourcesConsumedMillions: (map['resources_consumed_millions'] as num?)?.toDouble() ?? 0.0,
+      preSpeedupHours: (map['pre_speedup_hours'] as num?)?.toDouble() ?? 0.0,
+      postSpeedupHours: (map['post_speedup_hours'] as num?)?.toDouble() ?? 0.0,
+      preResourcesDirect: (map['pre_resources_direct'] as num?)?.toDouble() ?? 0.0,
+      postResourcesDirect: (map['post_resources_direct'] as num?)?.toDouble() ?? 0.0,
+      hasShortage: map['has_shortage'] as bool? ?? false,
+      shortageDetails: map['shortage_details']?.toString(),
+    );
+  }
+}
+
+/// سجل اعتماد وخصم استهلاك الحرب الدائم غير القابل للتكرار (WarSettlementRecord)
+class WarSettlementRecord {
+  final String id; // معرف حتمي ثابت: settle_{warId}
+  final String warId;
+  final int? kingdomNumber;
+  final String settledBy;
+  final DateTime settledAt;
+  final double totalSpeedupHours;
+  final double totalResourcesMillions;
+  final List<ParticipantSettlementDetail> participantDetails;
+  final String notes;
+
+  const WarSettlementRecord({
+    required this.id,
+    required this.warId,
+    this.kingdomNumber,
+    required this.settledBy,
+    required this.settledAt,
+    required this.totalSpeedupHours,
+    required this.totalResourcesMillions,
+    required this.participantDetails,
+    this.notes = '',
+  });
+
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'war_id': warId,
+    'kingdom_number': kingdomNumber,
+    'settled_by': settledBy,
+    'settled_at': settledAt.toUtc().toIso8601String(),
+    'total_speedup_hours': totalSpeedupHours,
+    'total_resources_millions': totalResourcesMillions,
+    'participant_details': participantDetails.map((p) => p.toMap()).toList(),
+    'notes': notes,
+  };
+
+  factory WarSettlementRecord.fromMap(Map<String, dynamic> map) {
+    final rawDetails = map['participant_details'] as List<dynamic>? ?? [];
+    return WarSettlementRecord(
+      id: map['id']?.toString() ?? '',
+      warId: map['war_id']?.toString() ?? '',
+      kingdomNumber: (map['kingdom_number'] as num?)?.toInt(),
+      settledBy: map['settled_by']?.toString() ?? 'system',
+      settledAt: map['settled_at'] != null
+          ? (DateTime.tryParse(map['settled_at'].toString()) ?? DateTime.now()).toUtc()
+          : DateTime.now().toUtc(),
+      totalSpeedupHours: (map['total_speedup_hours'] as num?)?.toDouble() ?? 0.0,
+      totalResourcesMillions: (map['total_resources_millions'] as num?)?.toDouble() ?? 0.0,
+      participantDetails: rawDetails
+          .map((d) => ParticipantSettlementDetail.fromMap(d as Map<String, dynamic>))
+          .toList(),
+      notes: map['notes']?.toString() ?? '',
+    );
+  }
+}
+
+/// ملخص مراجعة الاستهلاك قبل الاعتماد (WarSettlementPreview)
+class WarSettlementPreview {
+  final String warId;
+  final String warTitle;
+  final WarType warType;
+  final bool isSettled;
+  final String? settlementId;
+  final DateTime? settledAt;
+  final double totalSpeedupHours;
+  final double totalResourcesMillions;
+  final List<ParticipantSettlementDetail> participantDetails;
+  final bool canSettle;
+  final String? settlementWarning;
+
+  const WarSettlementPreview({
+    required this.warId,
+    required this.warTitle,
+    required this.warType,
+    required this.isSettled,
+    this.settlementId,
+    this.settledAt,
+    required this.totalSpeedupHours,
+    required this.totalResourcesMillions,
+    required this.participantDetails,
+    required this.canSettle,
+    this.settlementWarning,
+  });
+}
+
 

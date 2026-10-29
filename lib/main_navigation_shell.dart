@@ -2,16 +2,24 @@ import 'package:flutter/material.dart';
 
 import 'auth/widgets/auth_gate.dart';
 import 'calculators/screens/evolution_calculator_screen.dart';
+import 'evolution/screens/knowledge_library_screen.dart';
 import 'calculators/screens/healing_calculator_screen.dart';
+import 'calculators/screens/march_speedup_screen.dart';
+import 'calculators/screens/monster_energy_screen.dart';
 import 'calculators/screens/speedup_converter_screen.dart';
 import 'calculators/training_calculator_screen.dart';
 import 'coordinator/screens/coordinator_admin_panel.dart';
 import 'coordinator/screens/coordinator_army_screen.dart';
+import 'core/services/navigation_restore_service.dart';
 import 'core/services/supabase_auth_service.dart';
+import 'core/widgets/cloud_sync_status_badge.dart';
+import 'core/widgets/customize_cards_order_dialog.dart';
 import 'kingdom/services/active_kingdom_service.dart';
 import 'kingdom/widgets/kingdom_selector_widget.dart';
+import 'notifications/screens/notification_center_screen.dart';
 import 'profile/screens/player_profile_screen.dart';
 import 'rbac/models/rbac_models.dart';
+import 'reports/screens/monthly_reports_screen.dart';
 import 'war/screens/opponent_formation_advisor_screen.dart';
 import 'war/screens/war_management_screen.dart';
 import 'home_screen.dart';
@@ -39,6 +47,36 @@ class MainNavigationShell extends StatefulWidget {
 
 class _MainNavigationShellState extends State<MainNavigationShell> {
   int _currentIndex = 1; // الافتراضي هو قسم الحسابات للوصول الفوري للحاسبة
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreLastTab();
+  }
+
+  Future<void> _restoreLastTab() async {
+    try {
+      final userId = SupabaseAuthService.instance.currentSession.userId;
+      if (userId.isEmpty) return;
+      final navService = await NavigationRestoreService.create();
+      final tab = navService.resolveStartTab(userId);
+      if (mounted) {
+        setState(() {
+          _currentIndex = tab.index;
+        });
+      }
+    } catch (_) {}
+  }
+
+  void _onDestinationSelected(int index) {
+    setState(() => _currentIndex = index);
+    final userId = SupabaseAuthService.instance.currentSession.userId;
+    if (userId.isNotEmpty) {
+      NavigationRestoreService.create().then((service) {
+        service.saveLastTab(userId, AppTabExtension.fromIndex(index));
+      }).catchError((_) {});
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -104,8 +142,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
               children: [
                 NavigationRail(
                   selectedIndex: _currentIndex,
-                  onDestinationSelected: (index) =>
-                      setState(() => _currentIndex = index),
+                  onDestinationSelected: _onDestinationSelected,
                   labelType: NavigationRailLabelType.all,
                   leading: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
@@ -162,8 +199,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           body: _buildTabsStack(),
           bottomNavigationBar: NavigationBar(
             selectedIndex: _currentIndex,
-            onDestinationSelected: (index) =>
-                setState(() => _currentIndex = index),
+            onDestinationSelected: _onDestinationSelected,
             destinations: const [
               NavigationDestination(
                 icon: Icon(Icons.person_outline),
@@ -210,10 +246,9 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           onToggleTheme: widget.onToggleTheme,
           isDarkMode: widget.isDarkMode,
         ),
-        const _PlaceholderSection(
-          title: 'إشعارات',
-          icon: Icons.notifications_none_outlined,
-          description: 'محرك التنبيهات المباشرة وتعليمات المنسق (مرحلة قادمة).',
+        NotificationCenterScreen(
+          onToggleTheme: widget.onToggleTheme,
+          isDarkMode: widget.isDarkMode,
         ),
         _buildSettingsTab(),
       ],
@@ -233,7 +268,22 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       appBar: AppBar(
         title: const Text('قسم الحسابات والتكتيك'),
         actions: [
+          const CloudSyncStatusBadge(compact: true),
+          const SizedBox(width: 8),
           const KingdomSelectorWidget(),
+          IconButton(
+            key: const Key('customize_card_order_btn'),
+            tooltip: 'تخصيص وترتيب البطاقات',
+            icon: const Icon(Icons.sort),
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (_) => CustomizeCardsOrderDialog(
+                  onOrderSaved: () => setState(() {}),
+                ),
+              );
+            },
+          ),
           IconButton(
             tooltip: widget.isDarkMode ? 'الوضع الفاتح' : 'الوضع الداكن',
             icon: Icon(
@@ -917,6 +967,106 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
                 const SizedBox(height: 18),
 
+                // بطاقة مكتبة المعلومات والبطاقات والخصائص (REQ Knowledge Library)
+                InkWell(
+                  key: const Key('knowledge_library_card'),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => KnowledgeLibraryScreen(
+                          onToggleTheme: widget.onToggleTheme,
+                          isDarkMode: widget.isDarkMode,
+                        ),
+                      ),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: cardBg,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: AppColors.primaryGold.withValues(alpha: 0.5),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryGold.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.menu_book_outlined,
+                            color: AppColors.primaryGold,
+                            size: 26,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Text(
+                                    'مكتبة المعلومات والبطاقات',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primaryGold.withValues(alpha: 0.2),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: const Text(
+                                      'جديد',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: AppColors.primaryGold,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'البحث بالاسم والناشر والمجموعة في بطاقات المارد وخصائصها وتأثيراتها، مع أسئلة تفاعلية وصور مرجعية.',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: textMuted,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Directionality.of(context) == TextDirection.rtl
+                              ? Icons.arrow_back_ios_new
+                              : Icons.arrow_forward_ios,
+                          size: 16,
+                          color: AppColors.primaryGold,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 18),
+
                 // بطاقة مستشار التشكيلات العسكرية للخصم (REQ Opponent Advisor)
                 InkWell(
                   key: const Key('opponent_formation_advisor_card'),
@@ -965,11 +1115,13 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                             children: [
                               Row(
                                 children: [
-                                  const Text(
-                                    'مستشار التشكيلات العسكرية للخصم',
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
+                                  const Flexible(
+                                    child: Text(
+                                      'مستشار التشكيلات العسكرية للخصم',
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: 8),
@@ -1016,6 +1168,312 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                     ),
                   ),
                 ),
+
+                const SizedBox(height: 18),
+
+                // بطاقة حاسبة تسريعات المسيرة والوصول (March Speedups & Boosts)
+                InkWell(
+                  key: const Key('march_speedup_card'),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => MarchSpeedupScreen(
+                          onToggleTheme: widget.onToggleTheme,
+                          isDarkMode: widget.isDarkMode,
+                        ),
+                      ),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: cardBg,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: AppColors.primaryBronze.withValues(alpha: 0.5),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: Colors.amber.shade700.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            Icons.bolt,
+                            color: Colors.amber.shade800,
+                            size: 26,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Flexible(
+                                    child: Text(
+                                      'حاسبة تسريعات المسيرة والوصول',
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.statusSuccess.withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: const Text(
+                                      'مفعلة',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: AppColors.statusSuccess,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'حساب تسريعات المسيرة وضغطات 25% و 50% المركبة، وتوقيت الوصول بالثواني بتوقيت UTC والمحلي، وحساب المسافة من الإحداثيات.',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: textMuted,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Directionality.of(context) == TextDirection.rtl
+                              ? Icons.arrow_back_ios_new
+                              : Icons.arrow_forward_ios,
+                          size: 16,
+                          color: AppColors.primaryBronze,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 18),
+
+                // بطاقة حاسبة طاقة الوحوش والخبرة (Monster Energy & XP)
+                InkWell(
+                  key: const Key('monster_energy_card'),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => MonsterEnergyScreen(
+                          onToggleTheme: widget.onToggleTheme,
+                          isDarkMode: widget.isDarkMode,
+                        ),
+                      ),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: cardBg,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: AppColors.primaryBronze.withValues(alpha: 0.5),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: Colors.teal.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.battery_charging_full_outlined,
+                            color: Colors.teal,
+                            size: 26,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Flexible(
+                                    child: Text(
+                                      'حاسبة طاقة الوحوش والخبرة',
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.statusSuccess.withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: const Text(
+                                      'مفعلة',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: AppColors.statusSuccess,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'حساب استهلاك الطاقة الفعلي لكل مستوى وحش، واستهلاك الجرعات، والخبرة XP اللازمة، وزمن استعادة الطاقة حتى الامتلاء.',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: textMuted,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Directionality.of(context) == TextDirection.rtl
+                              ? Icons.arrow_back_ios_new
+                              : Icons.arrow_forward_ios,
+                          size: 16,
+                          color: AppColors.primaryBronze,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 18),
+
+                // بطاقة التقارير الشهرية المجمعة (REQ-54)
+                InkWell(
+                  key: const Key('monthly_reports_card'),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => MonthlyReportsScreen(
+                          onToggleTheme: widget.onToggleTheme,
+                          isDarkMode: widget.isDarkMode,
+                        ),
+                      ),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: cardBg,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: AppColors.primaryGold.withValues(alpha: 0.6),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryGold.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.query_stats,
+                            color: AppColors.primaryGold,
+                            size: 26,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Flexible(
+                                    child: Text(
+                                      'التقارير الشهرية المجمعة',
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primaryGold.withValues(alpha: 0.2),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: const Text(
+                                      'تحليلات',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: AppColors.primaryGold,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'تجميع وتحليل مؤشرات أداء المملكة شهرياً: الخسائر، ونسب البقاء، واستهلاك التسريعات.',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: textMuted,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Directionality.of(context) == TextDirection.rtl
+                              ? Icons.arrow_back_ios_new
+                              : Icons.arrow_forward_ios,
+                          size: 16,
+                          color: AppColors.primaryGold,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -1028,56 +1486,6 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     return HomeScreen(
       onToggleTheme: widget.onToggleTheme,
       isDarkMode: widget.isDarkMode,
-    );
-  }
-}
-
-/// ويدجت نظيف للأقسام التي لم تبدأ مرحلتها بعد
-class _PlaceholderSection extends StatelessWidget {
-  final String title;
-  final IconData icon;
-  final String description;
-
-  const _PlaceholderSection({
-    required this.title,
-    required this.icon,
-    required this.description,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final textMuted = isDark
-        ? const Color(0xFF909BB0)
-        : const Color(0xFF64748B);
-
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 56, color: textMuted.withValues(alpha: 0.5)),
-              const SizedBox(height: 18),
-              Text(
-                title,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                description,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: textMuted),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

@@ -1,0 +1,25 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "بدء خادم المعاينة المباشرة (Embedded Flutter Server)",
+      "type": "shell",
+      "command": "flutter run -d web-server --web-port=8080 --dart-define-from-file=.env",
+      "isBackground": true,
+      "problemMatcher": {
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "Launching lib",
+          "endsPattern": "is being served at"
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    }
+  ]
+}

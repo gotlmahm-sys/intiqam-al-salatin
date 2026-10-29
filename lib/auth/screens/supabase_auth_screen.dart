@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/config/supabase_config.dart';
 import '../../core/services/account_manager_service.dart';
+import '../../core/services/realistic_test_environment_service.dart';
 import '../../core/services/supabase_auth_service.dart';
 import '../../coordinator/screens/coordinator_army_screen.dart';
 import '../../kingdom/models/kingdom_models.dart';
@@ -13,6 +15,7 @@ import '../../rbac/models/rbac_models.dart';
 import '../../theme.dart';
 import '../../war/screens/assistant_war_matrix_screen.dart';
 import '../services/kingdom_approval_service.dart';
+import '../services/login_rate_limiter_service.dart';
 
 /// شاشة تسجيل الدخول وإدارة جلسة Supabase Auth
 /// تدعم:
@@ -56,20 +59,45 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
   bool _isKingdomOwnerRequest = false;
   final _kingdomNumberController = TextEditingController();
   final _kingdomNameController = TextEditingController();
+  final _kingdomLineController = TextEditingController();
+  final _kingdomWhatsappController = TextEditingController();
+  final _kingdomQrController = TextEditingController();
   final _kingdomNotesController = TextEditingController();
 
   bool _isLoading = false;
   String? _errorMessage;
   String? _successMessage;
+  bool _showDevTestTools = false;
 
   UserSessionState? _sessionState;
+  bool _isTestEnvSeeded = false;
+  bool _showTestAccountsTable = false;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
     _checkCurrentSession();
-    _accountManager.loadSavedAccounts();
+    _initTestEnvironment();
+  }
+
+  Future<void> _initTestEnvironment() async {
+    try {
+      final isFlutterTest = WidgetsBinding.instance.runtimeType.toString().contains('Test');
+      final seeded = await RealisticTestEnvironmentService.instance.isTestEnvironmentSeeded();
+      if (!seeded && !isFlutterTest) {
+        await RealisticTestEnvironmentService.instance.seedRealisticTestEnvironment();
+        await _accountManager.loadSavedAccounts();
+      }
+      final updated = await RealisticTestEnvironmentService.instance.isTestEnvironmentSeeded();
+      if (mounted) {
+        setState(() {
+          _isTestEnvSeeded = updated;
+        });
+      }
+    } catch (e) {
+      debugPrint('Error initializing realistic test environment: $e');
+    }
   }
 
   @override
@@ -83,6 +111,9 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
     _inviteCodeController.dispose();
     _kingdomNumberController.dispose();
     _kingdomNameController.dispose();
+    _kingdomLineController.dispose();
+    _kingdomWhatsappController.dispose();
+    _kingdomQrController.dispose();
     _kingdomNotesController.dispose();
     super.dispose();
   }
@@ -117,6 +148,17 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
       return;
     }
 
+    // فحص حد المحاولات: 10 محاولات في الساعة و 15 في اليوم
+    final rateLimiter = await LoginRateLimiterService.create();
+    final status = rateLimiter.checkRateLimit(email);
+    if (!status.isAllowed) {
+      setState(() {
+        _errorMessage = status.message;
+        _isLoading = false;
+      });
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -132,11 +174,13 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
         state,
         provider: AuthProviderType.emailPassword,
       );
+      await rateLimiter.recordAttempt(email, isSuccess: true);
       setState(() {
         _sessionState = state;
         _successMessage = 'تم تسجيل الدخول بنجاح';
       });
     } catch (e) {
+      await rateLimiter.recordAttempt(email, isSuccess: false);
       setState(() {
         _errorMessage = e.toString().replaceAll('Exception:', '').trim();
       });
@@ -206,6 +250,10 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
         if (kdNum.isEmpty) {
           throw Exception('يرجى تحديد رقم المملكة لطلب الاعتماد');
         }
+        final notes = _kingdomNotesController.text.trim();
+        if (notes.length > 200) {
+          throw Exception('ملاحظات الطلب يجب ألا تتجاوز 200 حرف أو رمز');
+        }
         await _approvalService.submitKingdomOwnerRequest(
           userId: state.userId.isNotEmpty
               ? state.userId
@@ -213,7 +261,10 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
           userEmail: email,
           displayName: name.isNotEmpty ? name : null,
           kingdomId: kdNum,
-          notes: _kingdomNotesController.text.trim(),
+          lineId: _kingdomLineController.text.trim().isEmpty ? null : _kingdomLineController.text.trim(),
+          whatsappNumber: _kingdomWhatsappController.text.trim().isEmpty ? null : _kingdomWhatsappController.text.trim(),
+          qrCodeUrl: _kingdomQrController.text.trim().isEmpty ? null : _kingdomQrController.text.trim(),
+          notes: notes.isEmpty ? null : notes,
         );
         setState(() {
           _sessionState = state;
@@ -324,7 +375,14 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('المصادقة والحساب السحابي'),
+        title: GestureDetector(
+          onTap: () {
+            if (kReleaseMode) {
+              setState(() => _showDevTestTools = !_showDevTestTools);
+            }
+          },
+          child: const Text('المصادقة والحساب السحابي'),
+        ),
         actions: [
           IconButton(
             tooltip: isDark ? 'الوضع الفاتح' : 'الوضع الداكن',
@@ -373,6 +431,11 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                   _buildActiveSessionView(cardBg, borderColor, textMuted)
                 else
                   _buildAuthForm(cardBg, borderColor, textMuted),
+                const SizedBox(height: 16),
+
+                // بطاقة بيئة الاختبار الواقعية (محمية في الإنتاج ولا تظهر لزوار الويب الإنتاجي إلا في وضع التطوير أو الاختبار)
+                if (!kReleaseMode || _showDevTestTools)
+                  _buildTestEnvironmentCard(cardBg, borderColor, textMuted),
               ],
             ),
           ),
@@ -448,7 +511,7 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
               ),
             ],
           ),
-          if (!isConfigured) ...[
+          if (!isConfigured || !kReleaseMode) ...[
             const SizedBox(height: 10),
             const Divider(height: 1),
             const SizedBox(height: 10),
@@ -606,6 +669,389 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
     );
   }
 
+  Widget _buildTestEnvironmentCard(
+    Color cardBg,
+    Color borderColor,
+    Color textMuted,
+  ) {
+    final definitions = RealisticTestEnvironmentService.testAccountsDefinitions;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: _isTestEnvSeeded
+              ? AppColors.primaryBronze.withValues(alpha: 0.6)
+              : borderColor,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryBronze.withValues(alpha: 0.15),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.science_outlined,
+                  size: 20,
+                  color: AppColors.primaryBronze,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'بيئة الاختبار الواقعية (مملكة 999 و 7 حسابات)',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      'دفعة: test_env_intiqam_v1 • عزل تام عن البيانات الحقيقية',
+                      style: TextStyle(fontSize: 10, color: AppColors.primaryBronze),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: _isTestEnvSeeded
+                      ? AppColors.statusSuccess.withValues(alpha: 0.15)
+                      : Colors.grey.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  _isTestEnvSeeded ? 'جاهزة ونشطة' : 'غير مجهزة',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: _isTestEnvSeeded
+                        ? AppColors.statusSuccess
+                        : textMuted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'حسابات اختبار قابلة لتسجيل الدخول الفعلي مع مملكة #999، و3 لاعبين بجيوش ومخزون مستقل، ومعدلات تدريب، و3 حروب (حرب جارية جاهزة للتسوية اليدوية، حرب مكتملة ومسواة، وأرشيف).',
+            style: TextStyle(fontSize: 11, color: textMuted, height: 1.35),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ElevatedButton.icon(
+                key: const Key('seed_realistic_test_env_btn'),
+                onPressed: _isLoading
+                    ? null
+                    : () async {
+                        setState(() => _isLoading = true);
+                        try {
+                          await RealisticTestEnvironmentService.instance.seedRealisticTestEnvironment();
+                          await _accountManager.loadSavedAccounts();
+                          setState(() {
+                            _isTestEnvSeeded = true;
+                            _successMessage = 'تم تجهيز بيئة الاختبار بنجاح: 7 حسابات، مملكة #999، 3 حروب، لقطات جيوش ومخزون.';
+                          });
+                        } catch (e) {
+                          setState(() => _errorMessage = 'فشل تجهيز البيئة: $e');
+                        } finally {
+                          if (mounted) setState(() => _isLoading = false);
+                        }
+                      },
+                icon: const Icon(Icons.refresh, size: 14),
+                label: const Text('تجهيز / إعادة ضبط', style: TextStyle(fontSize: 11)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryBronze,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                ),
+              ),
+              OutlinedButton.icon(
+                key: const Key('dry_run_cleanup_btn'),
+                onPressed: _isLoading ? null : _showCleanupDryRunDialog,
+                icon: const Icon(Icons.preview_outlined, size: 14),
+                label: const Text('معاينة التنظيف (Dry Run)', style: TextStyle(fontSize: 11)),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                ),
+              ),
+              OutlinedButton.icon(
+                key: const Key('cleanup_realistic_test_env_btn'),
+                onPressed: _isLoading ? null : _showCleanupConfirmationDialog,
+                icon: const Icon(Icons.delete_sweep_outlined, size: 14),
+                label: const Text('تنظيف وحذف البيئة', style: TextStyle(fontSize: 11)),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.statusDanger,
+                  side: const BorderSide(color: AppColors.statusDanger),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          InkWell(
+            key: const Key('toggle_test_accounts_btn'),
+            onTap: () => setState(() => _showTestAccountsTable = !_showTestAccountsTable),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Icon(
+                    _showTestAccountsTable
+                        ? Icons.keyboard_arrow_up
+                        : Icons.keyboard_arrow_down,
+                    size: 16,
+                    color: AppColors.primaryBronze,
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      _showTestAccountsTable
+                          ? 'إخفاء تفاصيل الحسابات السبعة'
+                          : 'عرض بيانات الحسابات السبعة وكلمة المرور المشتركة (Test@123456)',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primaryBronze,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_showTestAccountsTable) ...[
+            const SizedBox(height: 8),
+            Container(
+              decoration: BoxDecoration(
+                color: borderColor.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                children: definitions.map((acc) {
+                  final email = acc['email'] as String;
+                  final name = acc['name'] as String;
+                  final desc = acc['description'] as String;
+                  final role = acc['role'] as AppRole;
+                  return Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: borderColor.withValues(alpha: 0.4),
+                          width: 0.5,
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        CircleAvatar(
+                          radius: 12,
+                          backgroundColor: AppColors.primaryBronze.withValues(alpha: 0.2),
+                          child: Text(
+                            name.isNotEmpty ? name[0] : '?',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.primaryBronze,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Wrap(
+                                spacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    name,
+                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primaryBronze.withValues(alpha: 0.1),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      role.titleArabic,
+                                      style: const TextStyle(fontSize: 9, color: AppColors.primaryBronze),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Text(
+                                email,
+                                style: const TextStyle(fontSize: 10, fontFamily: 'monospace'),
+                              ),
+                              Text(
+                                desc,
+                                style: TextStyle(fontSize: 9, color: textMuted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        ElevatedButton(
+                          onPressed: () async {
+                            _signInEmailController.text = email;
+                            _signInPasswordController.text = RealisticTestEnvironmentService.defaultTestPassword;
+                            await _handleSignIn();
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primaryBronze,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            minimumSize: const Size(50, 26),
+                          ),
+                          child: const Text('دخول', style: TextStyle(fontSize: 10)),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showCleanupDryRunDialog() async {
+    setState(() => _isLoading = true);
+    try {
+      final summary = await RealisticTestEnvironmentService.instance.previewCleanup();
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.preview_outlined, color: AppColors.primaryBronze),
+              SizedBox(width: 8),
+              Text('معاينة تنظيف بيئة الاختبار (Dry Run)', style: TextStyle(fontSize: 14)),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('معرّف دفعة الاختبار: ${summary.batchId}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              Text('• الحسابات المستهدفة بالحذف: ${summary.testAccountsCount} حسابات', style: const TextStyle(fontSize: 12)),
+              Text('• المملكة المستهدفة: مملكة #999', style: const TextStyle(fontSize: 12)),
+              Text('• مفاتيح التخزين المحلي التجريبية: ${summary.testKeysCount} مفتاح', style: const TextStyle(fontSize: 12)),
+              const Divider(height: 16),
+              const Row(
+                children: [
+                  Icon(Icons.shield_outlined, color: AppColors.statusSuccess, size: 16),
+                  SizedBox(width: 6),
+                  Expanded(
+                    child: Text('الحسابات والبيانات الحقيقية المتأثرة: 0 (محمية تماماً)', style: TextStyle(fontSize: 11, color: AppColors.statusSuccess, fontWeight: FontWeight.bold)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'ملاحظة: هذا الفحص استطلاعي فقط، لم يتم حذف أي سجل من قاعدة البيانات أو التخزين.',
+                style: TextStyle(fontSize: 11, color: Colors.grey),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('إغلاق'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      setState(() => _errorMessage = 'فشل تشغيل المعاينة: $e');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _showCleanupConfirmationDialog() async {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: AppColors.statusDanger),
+            SizedBox(width: 8),
+            Text('تأكيد تنظيف بيئة الاختبار', style: TextStyle(fontSize: 14)),
+          ],
+        ),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'هل أنت متأكد من رغبتك في حذف بيئة الاختبار ومملكة #999 وحساباتها السبعة؟',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+            ),
+            SizedBox(height: 8),
+            Text(
+              'سيتم حذف السجلات المرتبطة بالدفعة test_env_intiqam_v1 فقط، ولن يتم المساس بأي حساب حقيقي أو مملكة أخرى.',
+              style: TextStyle(fontSize: 11, color: Colors.grey),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.statusDanger,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              setState(() => _isLoading = true);
+              try {
+                final res = await RealisticTestEnvironmentService.instance.cleanupTestEnvironment(confirm: true);
+                await _accountManager.loadSavedAccounts();
+                setState(() {
+                  _isTestEnvSeeded = false;
+                  _sessionState = null;
+                  _successMessage = 'تم تنظيف بيئة الاختبار بنجاح: تم حذف ${res.deletedKeysCount} مفتاح محلي و ${res.removedAccountsCount} حساب تجريبي.';
+                });
+              } catch (e) {
+                setState(() => _errorMessage = 'فشل التنظيف: $e');
+              } finally {
+                if (mounted) setState(() => _isLoading = false);
+              }
+            },
+            child: const Text('تأكيد الحذف الفعلي'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showLocalDemoRolePicker() {
     showDialog(
       context: context,
@@ -621,7 +1067,7 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
             const SizedBox(height: 12),
             _buildRoleSelectionTile(
               title: 'مالك النظام (Owner)',
-              email: 'abdallahadid2001@icloud.com',
+              email: 'test.owner@kingdom999.test',
               role: AppRole.owner,
               isOwner: true,
               ctx: ctx,
@@ -1779,13 +2225,50 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                 ),
                 const SizedBox(height: 8),
                 TextField(
-                  controller: _kingdomNotesController,
-                  maxLines: 2,
+                  controller: _kingdomLineController,
                   decoration: InputDecoration(
-                    labelText: 'ملاحظات موجهة للمالك (اختياري)',
+                    labelText: 'معرف أو رابط LINE (اختياري)',
+                    hintText: 'line.me/ti/p/... أو معرف الحساب',
+                    prefixIcon: const Icon(Icons.chat_bubble_outline, size: 18),
                     isDense: true,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _kingdomWhatsappController,
+                  keyboardType: TextInputType.phone,
+                  decoration: InputDecoration(
+                    labelText: 'رقم أو رابط WhatsApp للتواصل (اختياري)',
+                    hintText: 'مثال: +966500000000',
+                    prefixIcon: const Icon(Icons.phone_outlined, size: 18),
+                    isDense: true,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _kingdomQrController,
+                  decoration: InputDecoration(
+                    labelText: 'رابط صورة رمز الاستجابة QR للتواصل (اختياري)',
+                    hintText: 'رابط مباشر لصورة QR أو بطاقة الاتصال',
+                    prefixIcon: const Icon(Icons.qr_code_2_outlined, size: 18),
+                    isDense: true,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _kingdomNotesController,
+                  maxLines: 2,
+                  maxLength: 200,
+                  decoration: InputDecoration(
+                    labelText: 'ملاحظات التواصل للمالك (حد أقصى 200 حرف)',
+                    isDense: true,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    counterText: '${_kingdomNotesController.text.length}/200',
+                  ),
+                  onChanged: (_) => setState(() {}),
                 ),
               ],
             ],

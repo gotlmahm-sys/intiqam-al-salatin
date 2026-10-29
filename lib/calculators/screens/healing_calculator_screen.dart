@@ -431,6 +431,7 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
             onPressed: _showSaveTemplateDialog,
           ),
           IconButton(
+            key: const Key('healing_clear_inputs_btn'),
             tooltip: 'مسح إدخالات الصفحة',
             icon: const Icon(Icons.cleaning_services_outlined, size: 22),
             onPressed: _confirmClearInputs,
@@ -460,7 +461,27 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
               children: [
                 // 1. عدد المصابين ووضع حرب المجد
-                _buildSectionHeader('1. بيانات الإصابة ونوع المعركة'),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _buildSectionHeader('1. بيانات الإصابة ونوع المعركة'),
+                    OutlinedButton.icon(
+                      key: const Key('healing_clear_fields_btn'),
+                      onPressed: _confirmClearInputs,
+                      icon: const Icon(Icons.refresh, size: 15),
+                      label: const Text(
+                        'تصفير الحقول',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 8),
                 TextFormField(
                   key: const Key('healing_wounded_input'),

@@ -1,0 +1,8 @@
+{
+  "files.autoSave": "afterDelay",
+  "files.autoSaveDelay": 1000,
+  "dart.flutterHotReloadOnSave": "all",
+  "dart.openDevTools": "never",
+  "workbench.editor.closeEmptyGroups": false,
+  "workbench.editor.openSideBySideDirection": "right"
+}

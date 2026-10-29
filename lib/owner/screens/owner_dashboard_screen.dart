@@ -7,7 +7,10 @@ import '../../core/widgets/app_logout_dialog.dart';
 import '../../rbac/models/rbac_models.dart';
 import '../../rbac/services/audit_repository.dart';
 import '../../theme.dart';
-import 'owner_evolution_upload_screen.dart';
+import '../../evolution/services/evolution_table_repository.dart';
+import 'evolution_table_editor_screen.dart';
+import 'owner_evolution_management_screen.dart';
+import 'owner_knowledge_management_screen.dart';
 
 /// نموذج بيانات ترخيص المملكة في لوحة المالك
 class KingdomLicenseRecord {
@@ -85,7 +88,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
     _authService = widget.authService ?? SupabaseAuthService.instance;
     _auditRepo = widget.auditRepository ?? LocalAuditRepository();
 
@@ -443,7 +446,23 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => OwnerEvolutionUploadScreen(
+                  builder: (_) => OwnerEvolutionManagementScreen(
+                    onToggleTheme: widget.onToggleTheme,
+                    isDarkMode: widget.isDarkMode,
+                    repository: LocalEvolutionTableRepository(),
+                  ),
+                ),
+              );
+            },
+          ),
+          IconButton(
+            key: const Key('open_owner_knowledge_management_btn'),
+            tooltip: 'مكتبة الصور والمعلومات واستخراج البيانات',
+            icon: const Icon(Icons.menu_book_outlined),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => OwnerKnowledgeManagementScreen(
                     onToggleTheme: widget.onToggleTheme,
                     isDarkMode: widget.isDarkMode,
                   ),
@@ -495,6 +514,16 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
             Tab(
               icon: const Icon(Icons.security),
               text: 'سجل التدقيق (${_auditLogs.length})',
+            ),
+            const Tab(
+              key: Key('owner_evolution_tables_tab'),
+              icon: Icon(Icons.table_chart_outlined),
+              text: 'جداول التطوير واستيراد البيانات',
+            ),
+            const Tab(
+              key: Key('owner_knowledge_library_tab'),
+              icon: Icon(Icons.photo_library_outlined),
+              text: 'الصور والمعلومات',
             ),
           ],
         ),
@@ -562,6 +591,72 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
             ),
           ),
 
+          // شريط الإجراء السريع لإدارة واستيراد البيانات ورفع الصور للمكتبة
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 4.0),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: KeyedSubtree(
+                    key: const Key('owner_quick_upload_image_btn'),
+                    child: ElevatedButton.icon(
+                      key: const Key('owner_add_image_for_extraction_quick_btn'),
+                      icon: const Icon(Icons.input_rounded, color: Colors.black, size: 20),
+                      label: const Text(
+                        'مركز استيراد وإدارة البيانات (نص / JSON / صورة)',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryGold,
+                        foregroundColor: Colors.black,
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => EvolutionTableEditorScreen(
+                              categories: const [],
+                              repository: LocalEvolutionTableRepository(),
+                              onSaved: () {},
+                              openUnifiedImportOnStart: true,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: OutlinedButton.icon(
+                    key: const Key('owner_quick_open_knowledge_tab_btn'),
+                    icon: const Icon(Icons.photo_library_outlined, size: 18),
+                    label: const Text(
+                      'مكتبة الصور والمعلومات',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: AppColors.primaryBronze),
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    onPressed: () {
+                      _tabController.animateTo(4);
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+
           // محتوى التبويبات
           Expanded(
             child: TabBarView(
@@ -570,6 +665,16 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
                 _buildKingdomsTab(cardBg, textMuted),
                 _buildPendingUsersTab(cardBg, textMuted),
                 _buildAuditTrailTab(cardBg, textMuted),
+                OwnerEvolutionManagementScreen(
+                  onToggleTheme: widget.onToggleTheme,
+                  isDarkMode: widget.isDarkMode,
+                  repository: LocalEvolutionTableRepository(),
+                ),
+                OwnerKnowledgeManagementScreen(
+                  onToggleTheme: widget.onToggleTheme,
+                  isDarkMode: widget.isDarkMode,
+                  overrideRole: AppRole.owner,
+                ),
               ],
             ),
           ),

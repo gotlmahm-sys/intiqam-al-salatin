@@ -11,6 +11,8 @@ enum AppRole {
 }
 
 extension AppRoleExtension on AppRole {
+  String get label => titleArabic;
+
   String get titleArabic {
     switch (this) {
       case AppRole.owner:

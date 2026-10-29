@@ -97,6 +97,32 @@ class SavedTrainingRate {
     this.resourceMultipliers = const {},
   });
 
+  SavedTrainingRate copyWith({
+    String? id,
+    String? name,
+    String? troopType,
+    String? armyTier,
+    int? referenceSoldiers,
+    TrainingCycleTime? cycleTime,
+    double? powerPerSoldier,
+    TrainingResourceCosts? resourceCosts,
+    double? discountPct,
+    Map<String, int>? resourceMultipliers,
+  }) {
+    return SavedTrainingRate(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      troopType: troopType ?? this.troopType,
+      armyTier: armyTier ?? this.armyTier,
+      referenceSoldiers: referenceSoldiers ?? this.referenceSoldiers,
+      cycleTime: cycleTime ?? this.cycleTime,
+      powerPerSoldier: powerPerSoldier ?? this.powerPerSoldier,
+      resourceCosts: resourceCosts ?? this.resourceCosts,
+      discountPct: discountPct ?? this.discountPct,
+      resourceMultipliers: resourceMultipliers ?? this.resourceMultipliers,
+    );
+  }
+
   /// زمن تدريب الجندي الواحد بالثواني
   double get secondsPerSoldier {
     if (referenceSoldiers <= 0) return 0.0;
@@ -153,15 +179,44 @@ class SavedTrainingRate {
   }
 }
 
-/// مستودع حفظ واسترجاع معدلات التدريب محلياً للمستخدم
+/// مستودع حفظ واسترجاع معدلات التدريب محلياً للمستخدم مع العزل الآمن للحساب والمملكة
 class TrainingRatesRepository {
-  static const String _storageKey = 'intiqam_saved_training_rates';
+  static const String _legacyStorageKey = 'intiqam_saved_training_rates';
+  static const String _baseKey = 'saved_training_rates_v1';
+  static const String _lastSelectedBaseKey = 'last_selected_training_rate_id';
+
+  final String? scopedUserId;
+
+  TrainingRatesRepository({this.scopedUserId});
+
+  Future<String> _resolveKey(SharedPreferences prefs) async {
+    final effectiveUserId = scopedUserId;
+    if (effectiveUserId != null && effectiveUserId.isNotEmpty) {
+      return 'intiqam_usr_${effectiveUserId}_$_baseKey';
+    }
+    return _legacyStorageKey;
+  }
+
+  Future<String> _resolveLastKey(SharedPreferences prefs) async {
+    final effectiveUserId = scopedUserId;
+    if (effectiveUserId != null && effectiveUserId.isNotEmpty) {
+      return 'intiqam_usr_${effectiveUserId}_$_lastSelectedBaseKey';
+    }
+    return _lastSelectedBaseKey;
+  }
 
   Future<List<SavedTrainingRate>> getSavedRates() async {
     final prefs = await SharedPreferences.getInstance();
-    final rawList = prefs.getStringList(_storageKey) ?? [];
-    final list = <SavedTrainingRate>[];
+    final key = await _resolveKey(prefs);
+    var rawList = prefs.getStringList(key);
 
+    // توافقية عكسية: إذا لم توجد في المفتاح المقسم، نفحص المفتاح القديم العام
+    if ((rawList == null || rawList.isEmpty) && key != _legacyStorageKey) {
+      rawList = prefs.getStringList(_legacyStorageKey);
+    }
+    rawList ??= [];
+
+    final list = <SavedTrainingRate>[];
     for (final raw in rawList) {
       try {
         final map = jsonDecode(raw) as Map<String, dynamic>;
@@ -171,21 +226,73 @@ class TrainingRatesRepository {
     return list;
   }
 
+  Future<SavedTrainingRate?> getRateById(String id) async {
+    final rates = await getSavedRates();
+    try {
+      return rates.firstWhere((r) => r.id == id);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> saveRate(SavedTrainingRate rate) async {
     final prefs = await SharedPreferences.getInstance();
+    final key = await _resolveKey(prefs);
     final current = await getSavedRates();
     final filtered = current.where((r) => r.id != rate.id).toList();
     filtered.insert(0, rate);
 
     final toSave = filtered.map((r) => jsonEncode(r.toMap())).toList();
-    await prefs.setStringList(_storageKey, toSave);
+    await prefs.setStringList(key, toSave);
+    await setLastSelectedRateId(rate.id);
+  }
+
+  Future<void> updateRate(SavedTrainingRate rate) async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = await _resolveKey(prefs);
+    final current = await getSavedRates();
+    final index = current.indexWhere((r) => r.id == rate.id);
+
+    if (index >= 0) {
+      current[index] = rate;
+    } else {
+      current.insert(0, rate);
+    }
+
+    final toSave = current.map((r) => jsonEncode(r.toMap())).toList();
+    await prefs.setStringList(key, toSave);
+    await setLastSelectedRateId(rate.id);
   }
 
   Future<void> deleteRate(String id) async {
     final prefs = await SharedPreferences.getInstance();
+    final key = await _resolveKey(prefs);
     final current = await getSavedRates();
     final filtered = current.where((r) => r.id != id).toList();
     final toSave = filtered.map((r) => jsonEncode(r.toMap())).toList();
-    await prefs.setStringList(_storageKey, toSave);
+    await prefs.setStringList(key, toSave);
+
+    final lastId = await getLastSelectedRateId();
+    if (lastId == id) {
+      final lastKey = await _resolveLastKey(prefs);
+      await prefs.remove(lastKey);
+    }
+  }
+
+  Future<void> setLastSelectedRateId(String id) async {
+    final prefs = await SharedPreferences.getInstance();
+    final lastKey = await _resolveLastKey(prefs);
+    if (id.trim().isEmpty) {
+      await prefs.remove(lastKey);
+    } else {
+      await prefs.setString(lastKey, id.trim());
+    }
+  }
+
+  Future<String?> getLastSelectedRateId() async {
+    final prefs = await SharedPreferences.getInstance();
+    final lastKey = await _resolveLastKey(prefs);
+    final val = prefs.getString(lastKey);
+    return (val == null || val.trim().isEmpty) ? null : val.trim();
   }
 }

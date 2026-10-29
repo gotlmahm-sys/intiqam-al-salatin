@@ -108,11 +108,16 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
   Future<void> _loadInitialSettingsAndRates() async {
     final settings = await _settingsRepository.getSettings();
     final rates = await _ratesRepository.getSavedRates();
+    final lastRateId = await _ratesRepository.getLastSelectedRateId();
     if (mounted) {
       setState(() {
         _displaySettings = settings;
         _savedRatesList = rates;
       });
+      if (lastRateId != null && rates.any((r) => r.id == lastRateId)) {
+        final lastRate = rates.firstWhere((r) => r.id == lastRateId);
+        _applySavedRate(lastRate);
+      }
     }
   }
 
@@ -298,6 +303,7 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
 
   /// تطبيق معدل تدريب محفوظ مسبقاً بدقة واستعادة المضاعفات الصحيحة
   void _applySavedRate(SavedTrainingRate rate) {
+    _ratesRepository.setLastSelectedRateId(rate.id);
     setState(() {
       _selectedSavedRateId = rate.id;
       _selectedTroopKind = rate.troopType;
@@ -356,6 +362,126 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
       );
     });
     _recalculate();
+  }
+
+  /// تحديث قيم المعدل المحفوظ المحدد حالياً بالأرقام المدخلة
+  Future<void> _updateExistingRate() async {
+    if (_selectedSavedRateId == null) return;
+    final current = _savedRatesList.firstWhere(
+      (r) => r.id == _selectedSavedRateId,
+      orElse: () => _savedRatesList.first,
+    );
+
+    final powerPerSoldier =
+        (_powerValueController.text.isNotEmpty &&
+            _getEffectivePowerSoldierUnit() > 0)
+        ? ((double.tryParse(_powerValueController.text.trim()) ?? 0.0) /
+              _getEffectivePowerSoldierUnit())
+        : 1.0;
+
+    final updated = current.copyWith(
+      troopType: _selectedTroopKind,
+      armyTier: _selectedArmyTier,
+      referenceSoldiers: int.tryParse(_unitsController.text.trim()) ?? 1000,
+      cycleTime: TrainingCycleTime(
+        days: int.tryParse(_daysController.text.trim()) ?? 0,
+        hours: int.tryParse(_cycleHoursController.text.trim()) ?? 0,
+        minutes: int.tryParse(_cycleMinutesController.text.trim()) ?? 0,
+        seconds: int.tryParse(_cycleSecondsController.text.trim()) ?? 0,
+      ),
+      powerPerSoldier: powerPerSoldier,
+      resourceCosts: TrainingResourceCosts(
+        wheat: _getEffectiveResourceValue(_wheatController, _wheatMultiplier),
+        wood: _getEffectiveResourceValue(_woodController, _woodMultiplier),
+        iron: _getEffectiveResourceValue(_ironController, _ironMultiplier),
+        silver: _getEffectiveResourceValue(
+          _silverController,
+          _silverMultiplier,
+        ),
+        crystal: _getEffectiveResourceValue(
+          _crystalController,
+          _crystalMultiplier,
+        ),
+        meteor: _getEffectiveResourceValue(
+          _meteorController,
+          _meteorMultiplier,
+        ),
+        antidote: _getEffectiveResourceValue(
+          _antidoteController,
+          _antidoteMultiplier,
+        ),
+      ),
+      resourceMultipliers: {
+        'wheat': _wheatMultiplier,
+        'wood': _woodMultiplier,
+        'iron': _ironMultiplier,
+        'silver': _silverMultiplier,
+        'crystal': _crystalMultiplier,
+        'meteor': _meteorMultiplier,
+        'antidote': _antidoteMultiplier,
+      },
+      discountPct: _selectedDiscount,
+    );
+
+    await _ratesRepository.updateRate(updated);
+    final rates = await _ratesRepository.getSavedRates();
+    if (mounted) {
+      setState(() {
+        _savedRatesList = rates;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تم تحديث معدل "${current.name}" بنجاح.')),
+      );
+    }
+  }
+
+  /// حذف المعدل المحدد حالياً بعد تأكيد المستخدم
+  Future<void> _deleteSelectedRate() async {
+    if (_selectedSavedRateId == null) return;
+    final rateToDelete = _savedRatesList.firstWhere(
+      (r) => r.id == _selectedSavedRateId,
+    );
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('حذف معدل التدريب'),
+          content: Text(
+            'هل أنت متأكد من رغبتك في حذف معدل "${rateToDelete.name}"؟\nلن يمكن التراجع عن هذا الإجراء.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.statusDanger,
+              ),
+              child: const Text('حذف'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirm == true) {
+      await _ratesRepository.deleteRate(rateToDelete.id);
+      await _ratesRepository.setLastSelectedRateId('');
+      final rates = await _ratesRepository.getSavedRates();
+      if (mounted) {
+        setState(() {
+          _savedRatesList = rates;
+          _selectedSavedRateId = null;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تم حذف معدل "${rateToDelete.name}".')),
+        );
+      }
+    }
   }
 
   /// مسح إدخالات الصفحة وتفريغها بعد تأكيد المستخدم دون مساس بالسجلات أو المخزون
@@ -839,6 +965,7 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
         title: const Text('حاسبة ساعات التدريب'),
         actions: [
           IconButton(
+            key: const Key('training_clear_inputs_btn'),
             tooltip: 'مسح إدخالات الصفحة',
             icon: const Icon(Icons.refresh_outlined, size: 21),
             onPressed: _confirmClearInputs,
@@ -984,51 +1111,187 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
                         '1. معدل التدريب والرتبة المستهدفة',
                       ),
                     ),
-                    TextButton.icon(
-                      onPressed: _showSaveRateDialog,
-                      icon: const Icon(Icons.bookmark_border, size: 16),
-                      label: const Text(
-                        'حفظ كمعدل جديد',
-                        style: TextStyle(fontSize: 12),
-                      ),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        OutlinedButton.icon(
+                          key: const Key('training_clear_fields_btn'),
+                          onPressed: _confirmClearInputs,
+                          icon: const Icon(Icons.refresh, size: 15),
+                          label: const Text(
+                            'تصفير الحقول',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                          ),
+                        ),
+                        ElevatedButton.icon(
+                          key: const Key('save_new_rate_btn'),
+                          onPressed: _showSaveRateDialog,
+                          icon: const Icon(Icons.bookmark_add_outlined, size: 15),
+                          label: const Text(
+                            'حفظ كمعدل جديد',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
 
+                // بطاقة استعراض وإدارة المعدلات المحفوظة
                 if (_savedRatesList.isNotEmpty) ...[
-                  DropdownButtonFormField<String>(
-                    key: ValueKey('saved_rate_$_selectedSavedRateId'),
-                    initialValue: _selectedSavedRateId,
-                    isDense: true,
-                    decoration: InputDecoration(
-                      labelText: 'اختر من معدلاتك المحفوظة (أو عدّل أدناه)',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 10,
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    margin: const EdgeInsets.only(bottom: 10),
+                    decoration: BoxDecoration(
+                      color: cardBg,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: borderColor),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        DropdownButtonFormField<String>(
+                          key: ValueKey('saved_rate_$_selectedSavedRateId'),
+                          initialValue: _savedRatesList.any(
+                                (r) => r.id == _selectedSavedRateId,
+                              )
+                              ? _selectedSavedRateId
+                              : null,
+                          isDense: true,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                            labelText:
+                                'اختر من معدلاتك المحفوظة (${_savedRatesList.length} معدل)',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 10,
+                            ),
+                          ),
+                          items: _savedRatesList.map((r) {
+                            return DropdownMenuItem(
+                              value: r.id,
+                              child: Text(
+                                '${r.name} (${_getTroopLabel(r.troopType)} - ${_getTierLabel(r.armyTier)})',
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: (val) {
+                            if (val != null) {
+                              final found = _savedRatesList.firstWhere(
+                                (r) => r.id == val,
+                              );
+                              _applySavedRate(found);
+                            }
+                          },
+                        ),
+                        if (_selectedSavedRateId != null) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              ElevatedButton.icon(
+                                key: const Key('update_selected_rate_btn'),
+                                onPressed: _updateExistingRate,
+                                icon: const Icon(Icons.save_outlined, size: 15),
+                                label: const Text(
+                                  'تحديث هذا المعدل',
+                                  style: TextStyle(fontSize: 11),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.primaryBronze,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              OutlinedButton.icon(
+                                key: const Key('delete_selected_rate_btn'),
+                                onPressed: _deleteSelectedRate,
+                                icon: const Icon(
+                                  Icons.delete_outline,
+                                  size: 15,
+                                  color: Colors.redAccent,
+                                ),
+                                label: const Text(
+                                  'حذف',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.redAccent,
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                ),
+                              ),
+                              const Spacer(),
+                              TextButton(
+                                key: const Key('deselect_rate_btn'),
+                                onPressed: () {
+                                  setState(() => _selectedSavedRateId = null);
+                                  _ratesRepository.setLastSelectedRateId('');
+                                },
+                                child: const Text(
+                                  'إلغاء التحديد',
+                                  style: TextStyle(fontSize: 11),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ] else ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    margin: const EdgeInsets.only(bottom: 10),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryGold.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: AppColors.primaryGold.withValues(alpha: 0.25),
                       ),
                     ),
-                    items: _savedRatesList.map((r) {
-                      return DropdownMenuItem(
-                        value: r.id,
-                        child: Text(
-                          '${r.name} (${_getTroopLabel(r.troopType)} - ${_getTierLabel(r.armyTier)})',
+                    child: const Row(
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          size: 18,
+                          color: AppColors.primaryGold,
                         ),
-                      );
-                    }).toList(),
-                    onChanged: (val) {
-                      if (val != null) {
-                        final found = _savedRatesList.firstWhere(
-                          (r) => r.id == val,
-                        );
-                        _applySavedRate(found);
-                      }
-                    },
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'لا توجد معدلات تدريب محفوظة بعد. أدخل بيانات الدورة والتكاليف أدناه ثم اضغط «حفظ كمعدل جديد» لاسترجاعها في أي وقت.',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 10),
                 ],
 
                 Row(

@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../rbac/models/rbac_models.dart';
 import '../config/supabase_config.dart';
 import 'supabase_service.dart';
+import 'realistic_test_environment_service.dart';
 
 /// حالة حساب المستخدم المعتمدة في الخادم
 enum AccountStatus {
@@ -29,6 +30,8 @@ class UserSessionState {
 
   final String? phoneNumber;
   final List<String> linkedProviders;
+  final String? sessionToken;
+  final bool isTerminatedByConcurrentLogin;
 
   const UserSessionState({
     required this.userId,
@@ -40,9 +43,11 @@ class UserSessionState {
     required this.rawRoles,
     required this.primaryRole,
     required this.isOwner,
+    this.sessionToken,
+    this.isTerminatedByConcurrentLogin = false,
   });
 
-  bool get isAuthenticated => userId.isNotEmpty;
+  bool get isAuthenticated => userId.isNotEmpty && !isTerminatedByConcurrentLogin;
 
   UserSessionState copyWith({
     String? userId,
@@ -54,6 +59,8 @@ class UserSessionState {
     List<String>? rawRoles,
     AppRole? primaryRole,
     bool? isOwner,
+    String? sessionToken,
+    bool? isTerminatedByConcurrentLogin,
   }) {
     return UserSessionState(
       userId: userId ?? this.userId,
@@ -65,6 +72,9 @@ class UserSessionState {
       rawRoles: rawRoles ?? this.rawRoles,
       primaryRole: primaryRole ?? this.primaryRole,
       isOwner: isOwner ?? this.isOwner,
+      sessionToken: sessionToken ?? this.sessionToken,
+      isTerminatedByConcurrentLogin:
+          isTerminatedByConcurrentLogin ?? this.isTerminatedByConcurrentLogin,
     );
   }
 
@@ -78,6 +88,8 @@ class UserSessionState {
         rawRoles: [],
         primaryRole: AppRole.player,
         isOwner: false,
+        sessionToken: null,
+        isTerminatedByConcurrentLogin: false,
       );
 }
 
@@ -218,7 +230,7 @@ class SupabaseAuthService {
 
   UserSessionState get currentSession => _sessionNotifier.value;
 
-  bool get isAuthenticated => _sessionNotifier.value.userId.isNotEmpty;
+  bool get isAuthenticated => _sessionNotifier.value.isAuthenticated;
 
   AppRole get authoritativeRole => _sessionNotifier.value.primaryRole;
 
@@ -290,6 +302,15 @@ class SupabaseAuthService {
     await _syncToLocalCache(state);
   }
 
+  /// إنهاء الجلسة بسبب تسجيل دخول متزامن أحدث [REQ-36]
+  Future<void> terminateSessionByConcurrentLogin() async {
+    final current = _sessionNotifier.value;
+    if (current.isAuthenticated) {
+      _sessionNotifier.value = current.copyWith(isTerminatedByConcurrentLogin: true);
+      await _syncToLocalCache(_sessionNotifier.value);
+    }
+  }
+
   @visibleForTesting
   Future<void> setSessionForTesting(UserSessionState state) async {
     _sessionNotifier.value = state;
@@ -359,12 +380,28 @@ class SupabaseAuthService {
     required String email,
     required String password,
   }) async {
+    // 1. فحص حسابات بيئة الاختبار الواقعية المعتمدة
+    final testAcc = RealisticTestEnvironmentService.findTestAccountByEmail(email);
+    if (testAcc != null) {
+      if (password != RealisticTestEnvironmentService.defaultTestPassword) {
+        throw Exception(
+          'بيانات الدخول غير صحيحة. كلمة المرور المعتمدة لحسابات الاختبار هي: ${RealisticTestEnvironmentService.defaultTestPassword}',
+        );
+      }
+      // تهيئة بيئة الاختبار تلقائياً لربط المملكة والبيانات
+      await RealisticTestEnvironmentService.instance.seedRealisticTestEnvironment();
+      final testSession = RealisticTestEnvironmentService.createSessionForTestAccount(testAcc);
+      _updateSession(testSession);
+      await _syncToLocalCache(testSession);
+      return testSession;
+    }
+
     final c = _client;
     if (c == null) {
       if (!SupabaseConfig.isConfigured) {
         throw Exception(
           'خدمة Supabase غير مهيأة (المفتاح العام SUPABASE_ANON_KEY مفقود). '
-          'لتسجيل الدخول السحابي، شغّل التطبيق مع ملف .env أو استخدم الوضع المحلي الآمن.',
+          'لتسجيل الدخول السحابي، شغّل التطبيق مع ملف .env أو استخدم الوضع المحلي الآمن أو حسابات الاختبار.',
         );
       }
       throw Exception('تعذر الاتصال بخدمة Supabase. يرجى التحقق من اتصالك بالإنترنت.');

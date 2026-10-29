@@ -8,7 +8,9 @@ import 'package:intiqam_flutter/auth/screens/supabase_auth_screen.dart';
 import 'package:intiqam_flutter/core/config/supabase_config.dart';
 import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 import 'package:intiqam_flutter/core/services/supabase_service.dart';
+import 'package:intiqam_flutter/coordinator/screens/coordinator_army_screen.dart';
 import 'package:intiqam_flutter/home_screen.dart';
+import 'package:intiqam_flutter/kingdom/services/active_kingdom_service.dart';
 import 'package:intiqam_flutter/main_navigation_shell.dart';
 import 'package:intiqam_flutter/rbac/models/rbac_models.dart';
 
@@ -27,16 +29,16 @@ void main() {
         'https://ojvavmvpddswjbjxhjzh.supabase.co',
       );
       expect(SupabaseConfig.ownerEmail, 'abdallahadid2001@icloud.com');
-      // لا يتم اعتبار الخدمة مهيأة بدون مفتاح حقيقي
-      expect(SupabaseConfig.anonKey.isEmpty, isTrue);
-      expect(SupabaseConfig.isConfigured, isFalse);
+      // التحقق من تهيئة المفتاح العام للمشروع والجاهزية السحابية
+      expect(SupabaseConfig.anonKey.isNotEmpty, isTrue);
+      expect(SupabaseConfig.isConfigured, isTrue);
     });
 
     test('2. SupabaseService safe initialize does not crash in offline mode', () async {
       // يجب أن تنتهي الدالة بسلاسة دون رمي أي استثناء
       await SupabaseService.initialize();
-      expect(SupabaseService.isInitialized, isFalse);
-      expect(SupabaseService.client, isNull);
+      expect(SupabaseService.isInitialized, isTrue);
+      expect(SupabaseService.client, isNotNull);
     });
 
     test('3. UserSessionState correctly identifies verified owner email and role', () {
@@ -92,6 +94,7 @@ void main() {
         '{"id":"rec_1","type":"training","createdAt":"2026-10-12T10:00:00.000Z","summary":"سجل تدريب محلي"}',
       ]);
 
+      SupabaseService.resetForTesting();
       expect(SupabaseService.isInitialized, isFalse);
       final rawList = prefs.getStringList('calc_records') ?? [];
       expect(rawList.length, 1);
@@ -271,10 +274,12 @@ void main() {
     setUp(() {
       SharedPreferences.setMockInitialValues({});
       SupabaseAuthService.resetForTesting();
+      ActiveKingdomService.resetForTesting();
     });
 
     tearDown(() {
       SupabaseAuthService.resetForTesting();
+      ActiveKingdomService.resetForTesting();
     });
 
     test('REQ-33.1: restoreSession() safely handles uninitialized/offline state without exception', () async {
@@ -395,6 +400,7 @@ void main() {
       );
 
       await SupabaseAuthService.instance.setSessionForTesting(activeSession);
+      await ActiveKingdomService.instance.loadMemberships(userId: 'active_uuid');
 
       await tester.pumpWidget(
         MaterialApp(
@@ -404,7 +410,8 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
       // التحقق من ظهور البريد الإلكتروني وشارة الدور باللغة العربية
       expect(find.textContaining('coordinator@example.com'), findsOneWidget);
@@ -424,6 +431,7 @@ void main() {
       );
 
       await SupabaseAuthService.instance.setSessionForTesting(coordSession);
+      await ActiveKingdomService.instance.loadMemberships(userId: 'coord_uuid');
 
       await tester.pumpWidget(
         MaterialApp(
@@ -436,16 +444,18 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
       final coordCard = find.byKey(const Key('coordinator_army_card'));
       expect(coordCard, findsOneWidget);
       await tester.tap(coordCard);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
       // بما أن الدور موثق كمنسق، لا تظهر رسالة المنع ويتم فتح شاشة المنسق
       expect(find.textContaining('هذه الشاشة مخصصة لمنسقي المملكة'), findsNothing);
-      expect(find.text('متابعة جيوش المملكة (المنسق)'), findsOneWidget);
+      expect(find.byType(CoordinatorArmyScreen), findsOneWidget);
     });
   });
 }

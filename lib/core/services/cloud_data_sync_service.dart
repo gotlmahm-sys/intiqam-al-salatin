@@ -8,6 +8,7 @@ import '../../coordinator/services/coordinator_army_repository.dart';
 import '../../kingdom/services/active_kingdom_service.dart';
 import '../../profile/services/player_profile_repository.dart';
 import '../../war/models/war_models.dart';
+import '../../war/services/offline_first_war_repository.dart';
 import '../../war/services/war_repository.dart';
 import '../services/network_connectivity_service.dart';
 import '../services/supabase_auth_service.dart';
@@ -474,6 +475,15 @@ class CloudDataSyncService {
       return 0;
     }
 
+    final warRepo = _warRepo;
+    if (warRepo is OfflineFirstWarRepository) {
+      final res = await warRepo.syncAll(
+        userId: initiatingUserId,
+        kingdomNumber: initiatingKingdom,
+      );
+      return res.pushedWarsCount + res.pulledWarsCount;
+    }
+
     if (!isCloudAvailable || localWars.isEmpty) {
       return localWars.length;
     }
@@ -498,9 +508,12 @@ class CloudDataSyncService {
             break;
           }
 
-          // مزامنة الكيان الرئيسي للحرب
+          // مزامنة الكيان الرئيسي للحرب مع سياق المملكة
+          final effectiveKingdomId = war.kingdomId ?? _kingdomService.activeKingdomId;
           await client.from('wars').upsert({
             'id': war.id,
+            if (effectiveKingdomId != null && effectiveKingdomId.isNotEmpty)
+              'kingdom_id': effectiveKingdomId,
             'title': war.title,
             'war_type': war.warType.name,
             'status': war.status.name,

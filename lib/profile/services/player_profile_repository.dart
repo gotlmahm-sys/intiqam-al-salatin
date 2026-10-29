@@ -7,6 +7,8 @@ import '../../core/services/supabase_auth_service.dart';
 import '../../kingdom/services/active_kingdom_service.dart';
 import '../models/player_profile.dart';
 import '../models/resource_boxes_and_speedups.dart';
+import '../models/speedup_consumption_record.dart';
+import 'speedup_consumption_repository.dart';
 
 /// واجهة تجريد لمستودع ملف ومخزون اللاعب (Repository Pattern) مع دعم التقسيم بهوية المستخدم والمملكة النشطة
 abstract class PlayerProfileRepository {
@@ -21,6 +23,25 @@ abstract class PlayerProfileRepository {
   Future<void> saveDetailedBoxes(DetailedResourceBoxes boxes, {String? userId, int? kingdomNumber});
   Future<DetailedSpeedupStock> getDetailedSpeedupStock({String? userId, int? kingdomNumber});
   Future<void> saveDetailedSpeedupStock(DetailedSpeedupStock stock, {String? userId, int? kingdomNumber});
+
+  // سجل استهلاك التسريعات لآخر 90 يوماً (REQ-17)
+  Future<List<SpeedupConsumptionRecord>> getSpeedupConsumptionRecords({
+    String? userId,
+    int? kingdomNumber,
+    Duration? retentionPeriod,
+  });
+  Future<void> addSpeedupConsumptionRecord(
+    SpeedupConsumptionRecord record, {
+    String? userId,
+    int? kingdomNumber,
+    Duration? retentionPeriod,
+  });
+  Future<double> getTotalSpeedupHoursConsumed({
+    String? userId,
+    int? kingdomNumber,
+    Duration? retentionPeriod,
+    String? speedupType,
+  });
 }
 
 /// التنفيذ المحلي الدائم لمستودع ملف اللاعب عبر SharedPreferences المقسم بالمستخدم وسياق المملكة
@@ -37,17 +58,26 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
 
   final StorageScopeResolver _scopeResolver;
   final ActiveKingdomService _kingdomService;
+  final SpeedupConsumptionRepository _speedupConsumptionRepo;
 
   LocalPlayerProfileRepository({
     StorageScopeResolver? scopeResolver,
     String? scopedUserId,
     SupabaseAuthService? authService,
     ActiveKingdomService? kingdomService,
+    SpeedupConsumptionRepository? speedupConsumptionRepo,
   })  : _kingdomService = kingdomService ?? ActiveKingdomService.instance,
         _scopeResolver = scopeResolver ??
             StorageScopeResolver(
               fixedUserId: scopedUserId,
               authService: authService,
+            ),
+        _speedupConsumptionRepo = speedupConsumptionRepo ??
+            LocalSpeedupConsumptionRepository(
+              scopeResolver: scopeResolver,
+              scopedUserId: scopedUserId,
+              authService: authService,
+              kingdomService: kingdomService,
             );
 
   int? _resolveKingdom(int? kingdomNumber) {
@@ -284,6 +314,49 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
       jsonEncode(stock.toMap()),
       kingdomNumber: effectiveKingdom,
       overrideUserId: userId,
+    );
+  }
+
+  @override
+  Future<List<SpeedupConsumptionRecord>> getSpeedupConsumptionRecords({
+    String? userId,
+    int? kingdomNumber,
+    Duration? retentionPeriod,
+  }) {
+    return _speedupConsumptionRepo.getConsumptionRecords(
+      userId: userId,
+      kingdomNumber: _resolveKingdom(kingdomNumber),
+      retentionPeriod: retentionPeriod,
+    );
+  }
+
+  @override
+  Future<void> addSpeedupConsumptionRecord(
+    SpeedupConsumptionRecord record, {
+    String? userId,
+    int? kingdomNumber,
+    Duration? retentionPeriod,
+  }) {
+    return _speedupConsumptionRepo.addConsumptionRecord(
+      record,
+      userId: userId,
+      kingdomNumber: _resolveKingdom(kingdomNumber),
+      retentionPeriod: retentionPeriod,
+    );
+  }
+
+  @override
+  Future<double> getTotalSpeedupHoursConsumed({
+    String? userId,
+    int? kingdomNumber,
+    Duration? retentionPeriod,
+    String? speedupType,
+  }) {
+    return _speedupConsumptionRepo.getTotalHoursConsumed(
+      userId: userId,
+      kingdomNumber: _resolveKingdom(kingdomNumber),
+      retentionPeriod: retentionPeriod,
+      speedupType: speedupType,
     );
   }
 }

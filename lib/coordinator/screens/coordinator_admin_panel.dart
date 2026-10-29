@@ -16,6 +16,7 @@ class CoordinatorAdminPanel extends StatefulWidget {
   final bool isDarkMode;
   final String kingdomId;
   final SupabaseAuthService? authService;
+  final AppRole? overrideRole;
 
   const CoordinatorAdminPanel({
     super.key,
@@ -23,6 +24,7 @@ class CoordinatorAdminPanel extends StatefulWidget {
     required this.isDarkMode,
     this.kingdomId = 'k-1001',
     this.authService,
+    this.overrideRole,
   });
 
   @override
@@ -326,6 +328,65 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
 
   @override
   Widget build(BuildContext context) {
+    final auth = widget.authService ?? SupabaseAuthService.instance;
+    final session = auth.currentSession;
+    final effectiveRole = widget.overrideRole ?? session.primaryRole;
+    final isExplicitlyDenied = (widget.overrideRole != null &&
+            (widget.overrideRole == AppRole.player ||
+                widget.overrideRole == AppRole.temporaryPlayer ||
+                widget.overrideRole == AppRole.externalPlayer ||
+                widget.overrideRole == AppRole.temporaryExternal ||
+                widget.overrideRole == AppRole.assistantCoordinator)) ||
+        (session.isAuthenticated &&
+            (effectiveRole == AppRole.player ||
+                effectiveRole == AppRole.temporaryPlayer ||
+                effectiveRole == AppRole.externalPlayer ||
+                effectiveRole == AppRole.temporaryExternal ||
+                effectiveRole == AppRole.assistantCoordinator));
+
+    if (isExplicitlyDenied) {
+      return Scaffold(
+        key: const Key('coordinator_admin_access_denied_scaffold'),
+        appBar: AppBar(
+          title: const Text('غير مصرح'),
+          leading: Navigator.canPop(context) ? const BackButton() : null,
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.security, size: 64, color: Colors.redAccent),
+                const SizedBox(height: 16),
+                const Text(
+                  'الوصول محجوب: هذه اللوحة مخصصة لمنسق المملكة وصاحب المملكة فقط.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'لا تملك صلاحية إدارة صلاحيات المساعدين أو توليد الدعوات أو اعتماد الحسابات.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: Colors.grey),
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton(
+                  key: const Key('coordinator_admin_access_denied_back_btn'),
+                  onPressed: () {
+                    if (Navigator.canPop(context)) {
+                      Navigator.of(context).pop();
+                    }
+                  },
+                  child: const Text('العودة'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final isDark = widget.isDarkMode;
     final cardBg = isDark ? AppColors.darkSurface : AppColors.lightSurface;
     final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;

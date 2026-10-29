@@ -32,11 +32,14 @@ class KingdomApprovalService {
   KingdomApprovalService._internal();
 
   static const String _storageKey = 'kingdom_approval_requests_cache';
+  static const String _joinStorageKey = 'kingdom_join_requests_cache';
   final List<KingdomOwnerApprovalRequest> _requests = [];
+  final List<KingdomJoinRequest> _joinRequests = [];
   bool _isInitialized = false;
 
   /// قائمة الطلبات المخزنة في الذاكرة
   List<KingdomOwnerApprovalRequest> get cachedRequests => List.unmodifiable(_requests);
+  List<KingdomJoinRequest> get cachedJoinRequests => List.unmodifiable(_joinRequests);
 
   /// فحص وجود طلب معلق لمستخدم معين
   bool hasPendingKingdomOwnerRequest(String userId) {
@@ -67,6 +70,17 @@ class KingdomApprovalService {
           }
         }
       }
+
+      final joinJsonStr = prefs.getString(_joinStorageKey);
+      if (joinJsonStr != null && joinJsonStr.isNotEmpty) {
+        final List<dynamic> decodedJoin = jsonDecode(joinJsonStr);
+        _joinRequests.clear();
+        for (final item in decodedJoin) {
+          if (item is Map<String, dynamic>) {
+            _joinRequests.add(KingdomJoinRequest.fromMap(item));
+          }
+        }
+      }
     } catch (e) {
       debugPrint('[KingdomApprovalService] Failed to load local requests: $e');
     }
@@ -78,17 +92,23 @@ class KingdomApprovalService {
       final prefs = await SharedPreferences.getInstance();
       final encoded = jsonEncode(_requests.map((r) => r.toMap()).toList());
       await prefs.setString(_storageKey, encoded);
+      final joinEncoded = jsonEncode(_joinRequests.map((r) => r.toMap()).toList());
+      await prefs.setString(_joinStorageKey, joinEncoded);
     } catch (e) {
       debugPrint('[KingdomApprovalService] Failed to persist requests: $e');
     }
   }
 
-  /// تقديم طلب اعتماد صاحب مملكة جديد
+  /// تقديم طلب اعتماد صاحب مملكة جديد مع وسائل التواصل المعتمدة
   Future<KingdomOwnerApprovalRequest> submitKingdomOwnerRequest({
     required String userId,
     required String userEmail,
     String? displayName,
     required String kingdomId,
+    String? lineId,
+    String? whatsappNumber,
+    String? qrCodeUrl,
+    List<String> attachedImages = const [],
     String? notes,
   }) async {
     await init();
@@ -114,6 +134,15 @@ class KingdomApprovalService {
       throw const ApprovalRateLimitException();
     }
 
+    // 3. التحقق من قيود الملاحظات والصور
+    final trimmedNotes = notes?.trim();
+    if (trimmedNotes != null && trimmedNotes.length > 200) {
+      throw ArgumentError('يجب ألا تتجاوز الملاحظات 200 حرف أو رمز');
+    }
+    if (attachedImages.length > 5) {
+      throw ArgumentError('الحد الأقصى للصور المرفقة هو 5 صور');
+    }
+
     final newRequest = KingdomOwnerApprovalRequest(
       id: 'req-${DateTime.now().millisecondsSinceEpoch}-${_requests.length + 1}',
       userId: userId,
@@ -122,7 +151,11 @@ class KingdomApprovalService {
       kingdomId: cleanKingdomId,
       status: ApprovalStatus.pendingApproval,
       requestedAt: DateTime.now().toUtc(),
-      notes: notes,
+      lineId: lineId?.trim(),
+      whatsappNumber: whatsappNumber?.trim(),
+      qrCodeUrl: qrCodeUrl?.trim(),
+      attachedImages: attachedImages,
+      notes: trimmedNotes,
     );
 
     _requests.insert(0, newRequest);
@@ -315,10 +348,204 @@ class KingdomApprovalService {
     return updated;
   }
 
+  /// تقديم طلب انضمام لمملكة
+  Future<KingdomJoinRequest> submitJoinRequest({
+    required String userId,
+    required String userEmail,
+    String? displayName,
+    required int kingdomNumber,
+    String? targetCoordinatorId,
+    String? notes,
+  }) async {
+    await init();
+    if (kingdomNumber <= 0) {
+      throw ArgumentError('رقم المملكة يجب أن يكون موجباً');
+    }
+
+    // 1. منع الطلبات المتكررة المعلقة لنفس المستخدم ونفس المملكة
+    final hasPending = _joinRequests.any(
+      (r) => r.userId == userId && r.kingdomNumber == kingdomNumber && r.isPending,
+    );
+    if (hasPending) {
+      throw const DuplicateApprovalRequestException('يوجد طلب انضمام معلق بالفعل لهذه المملكة');
+    }
+
+    // 2. حماية معدل الطلبات
+    final oneHourAgo = DateTime.now().toUtc().subtract(const Duration(hours: 1));
+    final recentCount = _joinRequests.where(
+      (r) => r.userId == userId && r.requestedAt.isAfter(oneHourAgo),
+    ).length;
+    if (recentCount >= 5) {
+      throw const ApprovalRateLimitException('تم تجاوز الحد الأقصى لطلبات الانضمام خلال الساعة');
+    }
+
+    final newJoinRequest = KingdomJoinRequest(
+      id: 'join-${DateTime.now().millisecondsSinceEpoch}-${_joinRequests.length + 1}',
+      userId: userId,
+      userEmail: userEmail,
+      userDisplayName: displayName,
+      kingdomNumber: kingdomNumber,
+      targetCoordinatorId: targetCoordinatorId,
+      status: ApprovalStatus.pendingApproval,
+      requestedAt: DateTime.now().toUtc(),
+      notes: notes?.trim(),
+    );
+
+    _joinRequests.insert(0, newJoinRequest);
+    await _persistLocally();
+
+    if (SupabaseConfig.isConfigured) {
+      try {
+        final client = SupabaseAuthService().client;
+        if (client != null) {
+          await client.from('kingdom_join_requests').insert(newJoinRequest.toMap());
+        }
+      } catch (e) {
+        debugPrint('[KingdomApprovalService] Supabase insert join request failed: $e');
+      }
+    }
+
+    return newJoinRequest;
+  }
+
+  /// جلب طلبات الانضمام المعلقة لمملكة معينة لصاحب المملكة أو المنسق
+  Future<List<KingdomJoinRequest>> fetchPendingJoinRequestsForKingdom(int kingdomNumber) async {
+    await init();
+    if (SupabaseConfig.isConfigured) {
+      try {
+        final client = SupabaseAuthService().client;
+        if (client != null) {
+          final res = await client
+              .from('kingdom_join_requests')
+              .select('*')
+              .eq('kingdom_number', kingdomNumber)
+              .eq('status', ApprovalStatus.pendingApproval.key);
+          for (final row in res) {
+            final remoteReq = KingdomJoinRequest.fromMap(
+              Map<String, dynamic>.from(row as Map),
+            );
+            final idx = _joinRequests.indexWhere((r) => r.id == remoteReq.id);
+            if (idx == -1) {
+              _joinRequests.add(remoteReq);
+            } else {
+              _joinRequests[idx] = remoteReq;
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint('[KingdomApprovalService] Failed to fetch join requests from Supabase: $e');
+      }
+    }
+
+    return _joinRequests.where((r) => r.kingdomNumber == kingdomNumber && r.isPending).toList();
+  }
+
+  /// قبول طلب الانضمام ومنح الدور المخصص (افتراضياً player)
+  Future<KingdomJoinRequest> approveJoinRequest({
+    required String requestId,
+    required String reviewerId,
+    AppRole assignedRole = AppRole.player,
+  }) async {
+    await init();
+    final index = _joinRequests.indexWhere((r) => r.id == requestId);
+    if (index == -1) {
+      throw StateError('طلب الانضمام غير موجود');
+    }
+
+    final current = _joinRequests[index];
+    final updated = current.copyWith(
+      status: ApprovalStatus.approved,
+      assignedRole: assignedRole,
+      reviewedAt: DateTime.now().toUtc(),
+      reviewedBy: reviewerId,
+    );
+    _joinRequests[index] = updated;
+    await _persistLocally();
+
+    // منح العضوية في المملكة النشطة
+    try {
+      final activeKingdomService = ActiveKingdomService.instance;
+      await activeKingdomService.addMembership(
+        userId: current.userId,
+        membership: KingdomMembership(
+          id: 'mb-${current.userId}-${current.kingdomNumber}',
+          kingdomId: 'k-${current.kingdomNumber}',
+          userId: current.userId,
+          kingdomNumber: current.kingdomNumber,
+          kingdomName: 'مملكة #${current.kingdomNumber}',
+          roleInKingdom: assignedRole,
+          joinedAt: DateTime.now().toUtc(),
+        ),
+      );
+    } catch (e) {
+      debugPrint('[KingdomApprovalService] Failed to add kingdom membership: $e');
+    }
+
+    if (SupabaseConfig.isConfigured) {
+      try {
+        final client = SupabaseAuthService().client;
+        if (client != null) {
+          await client.from('kingdom_join_requests').update({
+            'status': ApprovalStatus.approved.key,
+            'assigned_role': assignedRole.name,
+            'reviewed_at': DateTime.now().toUtc().toIso8601String(),
+            'reviewed_by': reviewerId,
+          }).eq('id', requestId);
+        }
+      } catch (e) {
+        debugPrint('[KingdomApprovalService] Supabase join approve failed: $e');
+      }
+    }
+
+    return updated;
+  }
+
+  /// رفض طلب الانضمام مع سبب الرفض
+  Future<KingdomJoinRequest> rejectJoinRequest({
+    required String requestId,
+    required String reviewerId,
+    required String reason,
+  }) async {
+    await init();
+    final index = _joinRequests.indexWhere((r) => r.id == requestId);
+    if (index == -1) {
+      throw StateError('طلب الانضمام غير موجود');
+    }
+
+    final current = _joinRequests[index];
+    final updated = current.copyWith(
+      status: ApprovalStatus.rejected,
+      reviewedAt: DateTime.now().toUtc(),
+      reviewedBy: reviewerId,
+      rejectionReason: reason.trim(),
+    );
+    _joinRequests[index] = updated;
+    await _persistLocally();
+
+    if (SupabaseConfig.isConfigured) {
+      try {
+        final client = SupabaseAuthService().client;
+        if (client != null) {
+          await client.from('kingdom_join_requests').update({
+            'status': ApprovalStatus.rejected.key,
+            'reviewed_at': DateTime.now().toUtc().toIso8601String(),
+            'reviewed_by': reviewerId,
+            'rejection_reason': reason.trim(),
+          }).eq('id', requestId);
+        }
+      } catch (e) {
+        debugPrint('[KingdomApprovalService] Supabase join reject failed: $e');
+      }
+    }
+
+    return updated;
+  }
+
   /// مسح الذاكرة المحلية للاختبارات
   @visibleForTesting
   void clearForTesting() {
     _requests.clear();
+    _joinRequests.clear();
     _isInitialized = true;
   }
 }

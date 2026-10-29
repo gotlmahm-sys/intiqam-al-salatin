@@ -66,3 +66,8 @@ ui-debug.log*
 # Supabase CLI local cache & pooler info
 supabase/.temp/
 .temp/
+
+# Scratch & temporary workspace files
+scratch/
+/ara.traineddata
+/eng.traineddata

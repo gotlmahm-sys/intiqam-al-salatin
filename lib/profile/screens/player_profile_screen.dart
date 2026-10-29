@@ -9,7 +9,9 @@ import '../../kingdom/services/active_kingdom_service.dart';
 import '../../kingdom/widgets/kingdom_selector_widget.dart';
 import '../../theme.dart';
 import '../models/player_profile.dart';
+import '../models/speedup_consumption_record.dart';
 import '../services/player_profile_repository.dart';
+import 'backup_restore_screen.dart';
 import 'resource_boxes_screen.dart';
 
 /// شاشة ملف اللاعب ومخزون القلعة التكتيكي (الدفعة 1.1 المصححة):
@@ -54,6 +56,11 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   // إظهار/إخفاء الرتب الإضافية (10 إلى 1)
   bool _showExtraTiers = false;
 
+  // سجل استهلاك التسريعات لآخر 90 يوماً (REQ-17)
+  List<SpeedupConsumptionRecord> _speedupRecords = [];
+  double _totalSpeedupHoursConsumed = 0.0;
+  bool _isLoadingSpeedupRecords = false;
+
   // Controllers for Castle General Info
   final _playerUidController = TextEditingController();
   final _playerNameController = TextEditingController();
@@ -69,9 +76,17 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   final _gloryLevelController = TextEditingController();
   final _combatPowerController = TextEditingController();
 
+  // تتبع وقت انتهاء درع الحماية (بتوقيت UTC)
+  DateTime? _peaceShieldExpiresAt;
+
   // Controllers for Tactical Extra Fields
   final _oldTitanLevelController = TextEditingController();
   final _newTitanLevelController = TextEditingController();
+  final _oldTitanAttackController = TextEditingController();
+  final _oldTitanDefenseController = TextEditingController();
+  final _newTitanAttackController = TextEditingController();
+  final _newTitanDefenseController = TextEditingController();
+  final _newTitanHpController = TextEditingController();
   final _glandLevelController = TextEditingController();
   final _starLevelController = TextEditingController();
   final _eagleLevelController = TextEditingController();
@@ -79,6 +94,17 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   final _cardsGoldController = TextEditingController();
   final _cardsRedController = TextEditingController();
   final _cardsPurpleController = TextEditingController();
+  final _cardsActivationRateController = TextEditingController();
+  final _princeSealsLevelController = TextEditingController();
+  final _militarySealsLevelController = TextEditingController();
+  final _sealsPrinceCountController = TextEditingController();
+  final _sealsMilitaryCountController = TextEditingController();
+  final _sealsGloryCountController = TextEditingController();
+  final _heroesCountController = TextEditingController();
+  final _maxHeroLevelController = TextEditingController();
+  final _heroesGoldRankController = TextEditingController();
+  final _heroesPurpleRankController = TextEditingController();
+  final _heroesBlueRankController = TextEditingController();
   final _redMarchController = TextEditingController();
   final _blueMarchController = TextEditingController();
   final _superEnergyController = TextEditingController();
@@ -132,6 +158,22 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
       _kingdomListener = null;
     }
     _newCoordinatorCodeController.dispose();
+    _oldTitanAttackController.dispose();
+    _oldTitanDefenseController.dispose();
+    _newTitanAttackController.dispose();
+    _newTitanDefenseController.dispose();
+    _newTitanHpController.dispose();
+    _cardsActivationRateController.dispose();
+    _princeSealsLevelController.dispose();
+    _militarySealsLevelController.dispose();
+    _sealsPrinceCountController.dispose();
+    _sealsMilitaryCountController.dispose();
+    _sealsGloryCountController.dispose();
+    _heroesCountController.dispose();
+    _maxHeroLevelController.dispose();
+    _heroesGoldRankController.dispose();
+    _heroesPurpleRankController.dispose();
+    _heroesBlueRankController.dispose();
     super.dispose();
   }
 
@@ -180,6 +222,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     setState(() => _isLoading = true);
     final p = await _repository.getProfile();
     final bounds = await _repository.getLevelBounds();
+    await _loadSpeedupConsumptionRecords();
     if (mounted) {
       setState(() {
         _profile = p;
@@ -225,6 +268,24 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
         _eagleRankController.text = p.eagleRank > 0
             ? p.eagleRank.toString()
             : '';
+        _peaceShieldExpiresAt = p.peaceShieldExpiresAt;
+
+        _oldTitanAttackController.text = p.oldTitanAttackPct > 0
+            ? p.oldTitanAttackPct.toString()
+            : '';
+        _oldTitanDefenseController.text = p.oldTitanDefensePct > 0
+            ? p.oldTitanDefensePct.toString()
+            : '';
+        _newTitanAttackController.text = p.newTitanAttackPct > 0
+            ? p.newTitanAttackPct.toString()
+            : '';
+        _newTitanDefenseController.text = p.newTitanDefensePct > 0
+            ? p.newTitanDefensePct.toString()
+            : '';
+        _newTitanHpController.text = p.newTitanHpPct > 0
+            ? p.newTitanHpPct.toString()
+            : '';
+
         final goldCards = p.cardsCount['ذهبية'] ?? 0;
         final redCards = p.cardsCount['حمراء'] ?? 0;
         final purpleCards = p.cardsCount['أرجوانية'] ?? 0;
@@ -233,6 +294,42 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
         _cardsPurpleController.text = purpleCards > 0
             ? purpleCards.toString()
             : '';
+        _cardsActivationRateController.text = p.cardsActivationRate > 0
+            ? p.cardsActivationRate.toString()
+            : '';
+
+        _princeSealsLevelController.text = p.princeSealsLevel > 0
+            ? p.princeSealsLevel.toString()
+            : '';
+        _militarySealsLevelController.text = p.militarySealsLevel > 0
+            ? p.militarySealsLevel.toString()
+            : '';
+        final princeSeals = p.sealsCount['أختام الأمير'] ?? 0;
+        final militarySeals = p.sealsCount['أختام الجيش'] ?? 0;
+        final glorySeals = p.sealsCount['أختام المجد'] ?? 0;
+        _sealsPrinceCountController.text =
+            princeSeals > 0 ? princeSeals.toString() : '';
+        _sealsMilitaryCountController.text =
+            militarySeals > 0 ? militarySeals.toString() : '';
+        _sealsGloryCountController.text =
+            glorySeals > 0 ? glorySeals.toString() : '';
+
+        _heroesCountController.text = p.heroesCount > 0
+            ? p.heroesCount.toString()
+            : '';
+        _maxHeroLevelController.text = p.maxHeroLevel > 0
+            ? p.maxHeroLevel.toString()
+            : '';
+        final goldHeroes = p.heroesCountByRank['ذهبي'] ?? 0;
+        final purpleHeroes = p.heroesCountByRank['أرجواني'] ?? 0;
+        final blueHeroes = p.heroesCountByRank['أزرق'] ?? 0;
+        _heroesGoldRankController.text =
+            goldHeroes > 0 ? goldHeroes.toString() : '';
+        _heroesPurpleRankController.text =
+            purpleHeroes > 0 ? purpleHeroes.toString() : '';
+        _heroesBlueRankController.text =
+            blueHeroes > 0 ? blueHeroes.toString() : '';
+
         _redMarchController.text = p.redMarchSpeed > 0
             ? p.redMarchSpeed.toString()
             : '';
@@ -287,6 +384,219 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
         _isLoading = false;
       });
     }
+  }
+
+  Future<void> _loadSpeedupConsumptionRecords() async {
+    if (mounted) setState(() => _isLoadingSpeedupRecords = true);
+    try {
+      final records = await _repository.getSpeedupConsumptionRecords();
+      final totalHours = await _repository.getTotalSpeedupHoursConsumed();
+      if (mounted) {
+        setState(() {
+          _speedupRecords = records;
+          _totalSpeedupHoursConsumed = totalHours;
+        });
+      }
+    } catch (_) {
+      // التعامل الآمن مع الاستثناءات دون تعطيل الواجهة
+    } finally {
+      if (mounted) setState(() => _isLoadingSpeedupRecords = false);
+    }
+  }
+
+  void _showAddSpeedupConsumptionDialog() {
+    String selectedType = 'universal';
+    String selectedTier = 'h1';
+    final quantityCtrl = TextEditingController(text: '1');
+    final battleTitleCtrl = TextEditingController();
+    final notesCtrl = TextEditingController();
+    String? validationError;
+
+    final typeLabels = {
+      'universal': 'تسريع حر',
+      'training': 'تسريع تدريب',
+      'healing': 'تسريع علاج',
+      'building': 'تسريع مباني ومعهد',
+      'boxes2h': 'صناديق 2س',
+    };
+
+    final tierLabels = {
+      'm1': '1 دقيقة',
+      'm5': '5 دقائق',
+      'm15': '15 دقيقة',
+      'm30': '30 دقيقة',
+      'h1': '1 ساعة',
+      'h2': '2 ساعة',
+      'h8': '8 ساعات',
+      'h12': '12 ساعة',
+      'h24': '24 ساعة',
+      'boxes2h': 'صناديق 2س',
+    };
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Row(
+              children: [
+                Icon(Icons.speed, color: AppColors.primaryBronze),
+                SizedBox(width: 8),
+                Text('تسجيل استهلاك تسريع (REQ-17)'),
+              ],
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'تسجيل كمية التسريعات المستهلكة في معركة أو حدث وربطها بملف اللاعب:',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  const SizedBox(height: 14),
+                  DropdownButtonFormField<String>(
+                    key: const Key('speedup_record_type_dropdown'),
+                    initialValue: selectedType,
+                    decoration: const InputDecoration(
+                      labelText: 'نوع التسريع',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    items: typeLabels.entries.map((e) {
+                      return DropdownMenuItem(
+                        value: e.key,
+                        child: Text(e.value),
+                      );
+                    }).toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        setDialogState(() {
+                          selectedType = val;
+                          if (val == 'boxes2h') {
+                            selectedTier = 'boxes2h';
+                          }
+                        });
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    key: const Key('speedup_record_tier_dropdown'),
+                    initialValue: selectedTier,
+                    decoration: const InputDecoration(
+                      labelText: 'فئة الوقت',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    items: tierLabels.entries.map((e) {
+                      return DropdownMenuItem(
+                        value: e.key,
+                        child: Text(e.value),
+                      );
+                    }).toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        setDialogState(() => selectedTier = val);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    key: const Key('speedup_record_quantity_input'),
+                    controller: quantityCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'الكمية المستهلكة (عدد القطع)',
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                      errorText: validationError,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    key: const Key('speedup_record_battle_title_input'),
+                    controller: battleTitleCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'عنوان المعركة أو المناسبة (اختياري)',
+                      hintText: 'مثال: معركة قصر الخلافة أو حرب المجد',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    key: const Key('speedup_record_notes_input'),
+                    controller: notesCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'ملاحظات إضافية (اختياري)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('إلغاء'),
+              ),
+              ElevatedButton.icon(
+                key: const Key('speedup_record_submit_btn'),
+                onPressed: () async {
+                  final rawQty = int.tryParse(quantityCtrl.text.trim());
+                  if (rawQty == null || rawQty <= 0) {
+                    setDialogState(() {
+                      validationError = 'الكمية يجب أن تكون عدداً صحيحاً أكبر من صفر';
+                    });
+                    return;
+                  }
+
+                  try {
+                    final record = SpeedupConsumptionRecord(
+                      id: 'spd_cons_${DateTime.now().millisecondsSinceEpoch}',
+                      userId: SupabaseAuthService.instance.currentSession.userId,
+                      kingdomNumber: ActiveKingdomService.instance.activeKingdomNumber,
+                      speedupType: selectedType,
+                      tierKey: selectedTier,
+                      quantity: rawQty,
+                      battleTitle: battleTitleCtrl.text.trim(),
+                      notes: notesCtrl.text.trim().isNotEmpty ? notesCtrl.text.trim() : null,
+                      timestamp: DateTime.now().toUtc(),
+                    );
+
+                    await _repository.addSpeedupConsumptionRecord(record);
+                    await _loadSpeedupConsumptionRecords();
+
+                    if (!mounted || !ctx.mounted) return;
+                    Navigator.of(ctx).pop();
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('تم تسجيل استهلاك التسريع بنجاح.'),
+                        backgroundColor: AppColors.statusSuccess,
+                      ),
+                    );
+                  } catch (e) {
+                    setDialogState(() {
+                      validationError = e.toString();
+                    });
+                  }
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryBronze,
+                  foregroundColor: const Color(0xFF1A1408),
+                ),
+                icon: const Icon(Icons.check, size: 16),
+                label: const Text('تسجيل الاستهلاك'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _setResControllers(String key, ResourceBalance b) {
@@ -402,6 +712,52 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
           'حمراء': int.tryParse(_cardsRedController.text.trim()) ?? 0,
           'أرجوانية': int.tryParse(_cardsPurpleController.text.trim()) ?? 0,
         },
+        cardsActivationRate:
+            double.tryParse(_cardsActivationRateController.text.trim()) ??
+            _profile!.cardsActivationRate,
+        princeSealsLevel:
+            int.tryParse(_princeSealsLevelController.text.trim()) ??
+            _profile!.princeSealsLevel,
+        militarySealsLevel:
+            int.tryParse(_militarySealsLevelController.text.trim()) ??
+            _profile!.militarySealsLevel,
+        sealsCount: {
+          'أختام الأمير':
+              int.tryParse(_sealsPrinceCountController.text.trim()) ?? 0,
+          'أختام الجيش':
+              int.tryParse(_sealsMilitaryCountController.text.trim()) ?? 0,
+          'أختام المجد':
+              int.tryParse(_sealsGloryCountController.text.trim()) ?? 0,
+        },
+        heroesCount:
+            int.tryParse(_heroesCountController.text.trim()) ??
+            _profile!.heroesCount,
+        maxHeroLevel:
+            int.tryParse(_maxHeroLevelController.text.trim()) ??
+            _profile!.maxHeroLevel,
+        heroesCountByRank: {
+          'ذهبي': int.tryParse(_heroesGoldRankController.text.trim()) ?? 0,
+          'أرجواني':
+              int.tryParse(_heroesPurpleRankController.text.trim()) ?? 0,
+          'أزرق': int.tryParse(_heroesBlueRankController.text.trim()) ?? 0,
+        },
+        oldTitanAttackPct:
+            double.tryParse(_oldTitanAttackController.text.trim()) ??
+            _profile!.oldTitanAttackPct,
+        oldTitanDefensePct:
+            double.tryParse(_oldTitanDefenseController.text.trim()) ??
+            _profile!.oldTitanDefensePct,
+        newTitanAttackPct:
+            double.tryParse(_newTitanAttackController.text.trim()) ??
+            _profile!.newTitanAttackPct,
+        newTitanDefensePct:
+            double.tryParse(_newTitanDefenseController.text.trim()) ??
+            _profile!.newTitanDefensePct,
+        newTitanHpPct:
+            double.tryParse(_newTitanHpController.text.trim()) ??
+            _profile!.newTitanHpPct,
+        peaceShieldExpiresAt: _peaceShieldExpiresAt,
+        clearPeaceShield: _peaceShieldExpiresAt == null,
         redMarchSpeed:
             double.tryParse(_redMarchController.text.trim()) ??
             _profile!.redMarchSpeed,
@@ -580,6 +936,35 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
             c.text = '0';
           }
         }
+      } else if (_activeSection == 4) {
+        _oldTitanLevelController.clear();
+        _newTitanLevelController.clear();
+        _oldTitanAttackController.clear();
+        _oldTitanDefenseController.clear();
+        _newTitanAttackController.clear();
+        _newTitanDefenseController.clear();
+        _newTitanHpController.clear();
+        _glandLevelController.clear();
+        _starLevelController.clear();
+        _eagleLevelController.clear();
+        _eagleRankController.clear();
+        _princeSealsLevelController.clear();
+        _militarySealsLevelController.clear();
+        _sealsPrinceCountController.clear();
+        _sealsMilitaryCountController.clear();
+        _sealsGloryCountController.clear();
+        _heroesCountController.clear();
+        _maxHeroLevelController.clear();
+        _heroesGoldRankController.clear();
+        _heroesPurpleRankController.clear();
+        _heroesBlueRankController.clear();
+        _cardsGoldController.clear();
+        _cardsRedController.clear();
+        _cardsPurpleController.clear();
+        _cardsActivationRateController.clear();
+        _redMarchController.clear();
+        _blueMarchController.clear();
+        _superEnergyController.clear();
       }
     });
     ScaffoldMessenger.of(context).showSnackBar(
@@ -903,6 +1288,18 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
             tooltip: 'ضبط حدود المستويات (المنسق)',
             icon: const Icon(Icons.tune),
             onPressed: _showCoordinatorBoundsDialog,
+          ),
+          IconButton(
+            key: const Key('backup_restore_nav_btn'),
+            tooltip: 'النسخ الاحتياطي المشفر والاستعادة',
+            icon: const Icon(Icons.settings_backup_restore),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const BackupRestoreScreen(),
+                ),
+              );
+            },
           ),
           IconButton(
             tooltip: 'مسح إدخالات القسم الحالي',
@@ -1376,6 +1773,8 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
           const SizedBox(height: 16),
           const Divider(),
           const SizedBox(height: 8),
+          _buildPeaceShieldCard(cardBg, borderColor, textMuted),
+          const SizedBox(height: 12),
           _buildPrivacyCard(cardBg, borderColor, textMuted),
           const SizedBox(height: 16),
           _buildSaveButton(
@@ -1448,6 +1847,207 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     );
   }
 
+  Widget _buildPeaceShieldCard(
+    Color cardBg,
+    Color borderColor,
+    Color textMuted,
+  ) {
+    final now = DateTime.now().toUtc();
+    final isActive =
+        _peaceShieldExpiresAt != null && _peaceShieldExpiresAt!.isAfter(now);
+    final remaining = isActive
+        ? _peaceShieldExpiresAt!.difference(now)
+        : Duration.zero;
+
+    String formatRemaining(Duration dur) {
+      final days = dur.inDays;
+      final hours = dur.inHours % 24;
+      final minutes = dur.inMinutes % 60;
+      if (days > 0) return '$days يوم و $hours ساعة و $minutes دقيقة';
+      if (hours > 0) return '$hours ساعة و $minutes دقيقة';
+      return '$minutes دقيقة';
+    }
+
+    String formatDateTime(DateTime dt) {
+      final local = dt.toLocal();
+      final y = local.year;
+      final m = local.month.toString().padLeft(2, '0');
+      final d = local.day.toString().padLeft(2, '0');
+      final h = local.hour.toString().padLeft(2, '0');
+      final min = local.minute.toString().padLeft(2, '0');
+      return '$y/$m/$d $h:$min';
+    }
+
+    return Container(
+      key: const Key('peace_shield_card'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isActive
+            ? AppColors.statusSuccess.withValues(alpha: 0.08)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: isActive
+              ? AppColors.statusSuccess.withValues(alpha: 0.6)
+              : borderColor,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                isActive ? Icons.shield : Icons.shield_outlined,
+                color: isActive ? AppColors.statusSuccess : textMuted,
+                size: 24,
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'درع الحماية والسلام (Peace Shield)',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: isActive
+                      ? AppColors.statusSuccess.withValues(alpha: 0.2)
+                      : Colors.red.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: isActive ? AppColors.statusSuccess : Colors.red,
+                  ),
+                ),
+                child: Text(
+                  isActive ? '🛡️ درع نشط' : '⚠️ درع غير مفعل',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: isActive ? AppColors.statusSuccess : Colors.red,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            isActive
+                ? 'الحالة: متبقي ${formatRemaining(remaining)} (ينتهي في ${formatDateTime(_peaceShieldExpiresAt!)})'
+                : 'الدرع غير مفعل أو منتهي. حصنك معرض للهجمات والاستطلاع.',
+            style: TextStyle(
+              fontSize: 12,
+              color: isActive ? Colors.white : textMuted,
+              fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'تمديد أو تفعيل درع الحماية السريع:',
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                key: const Key('peace_shield_plus_8h'),
+                icon: const Icon(Icons.add_alarm, size: 16),
+                label: const Text('+8 ساعات'),
+                onPressed: () {
+                  setState(() {
+                    final base = isActive
+                        ? _peaceShieldExpiresAt!
+                        : DateTime.now().toUtc();
+                    _peaceShieldExpiresAt = base.add(const Duration(hours: 8));
+                  });
+                },
+              ),
+              OutlinedButton.icon(
+                key: const Key('peace_shield_plus_24h'),
+                icon: const Icon(Icons.add_alarm, size: 16),
+                label: const Text('+24 ساعة'),
+                onPressed: () {
+                  setState(() {
+                    final base = isActive
+                        ? _peaceShieldExpiresAt!
+                        : DateTime.now().toUtc();
+                    _peaceShieldExpiresAt = base.add(const Duration(hours: 24));
+                  });
+                },
+              ),
+              OutlinedButton.icon(
+                key: const Key('peace_shield_plus_3d'),
+                icon: const Icon(Icons.add_alarm, size: 16),
+                label: const Text('+3 أيام'),
+                onPressed: () {
+                  setState(() {
+                    final base = isActive
+                        ? _peaceShieldExpiresAt!
+                        : DateTime.now().toUtc();
+                    _peaceShieldExpiresAt = base.add(const Duration(days: 3));
+                  });
+                },
+              ),
+              OutlinedButton.icon(
+                key: const Key('peace_shield_custom_picker'),
+                icon: const Icon(Icons.calendar_month, size: 16),
+                label: const Text('تاريخ مخصص'),
+                onPressed: () async {
+                  final initial =
+                      _peaceShieldExpiresAt?.toLocal() ?? DateTime.now();
+                  final pickedDate = await showDatePicker(
+                    context: context,
+                    initialDate: initial,
+                    firstDate: DateTime.now().subtract(const Duration(days: 1)),
+                    lastDate: DateTime.now().add(const Duration(days: 365)),
+                  );
+                  if (pickedDate != null && mounted) {
+                    final pickedTime = await showTimePicker(
+                      context: context,
+                      initialTime: TimeOfDay.fromDateTime(initial),
+                    );
+                    if (pickedTime != null && mounted) {
+                      setState(() {
+                        final local = DateTime(
+                          pickedDate.year,
+                          pickedDate.month,
+                          pickedDate.day,
+                          pickedTime.hour,
+                          pickedTime.minute,
+                        );
+                        _peaceShieldExpiresAt = local.toUtc();
+                      });
+                    }
+                  }
+                },
+              ),
+              if (isActive)
+                TextButton.icon(
+                  key: const Key('peace_shield_clear_btn'),
+                  icon: const Icon(Icons.cancel_outlined, size: 16, color: Colors.red),
+                  label: const Text(
+                    'إلغاء الدرع',
+                    style: TextStyle(color: Colors.red),
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      _peaceShieldExpiresAt = null;
+                    });
+                  },
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildTacticalEntitiesSection(
     Color cardBg,
     Color borderColor,
@@ -1463,15 +2063,29 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'الكيانات والتعزيزات التكتيكية المتقدمة',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          const Row(
+            children: [
+              Icon(Icons.military_tech, color: AppColors.primaryBronze),
+              SizedBox(width: 8),
+              Text(
+                'الكيانات والتعزيزات التكتيكية المتقدمة',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
+
+          // 1. خصائص ومستويات المارد التكتيكية (قديم وجديد)
+          const Text(
+            'المارد القديم والجديد (الخصائص والمستويات):',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
                 child: TextFormField(
+                  key: const Key('old_titan_level_input'),
                   controller: _oldTitanLevelController,
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
@@ -1485,12 +2099,29 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: TextFormField(
-                  controller: _newTitanLevelController,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText:
-                        'المارد الجديد (سقف ${_levelBounds.maxNewTitanLevel})',
-                    border: const OutlineInputBorder(),
+                  key: const Key('old_titan_attack_input'),
+                  controller: _oldTitanAttackController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'هجوم المارد القديم (%)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextFormField(
+                  key: const Key('old_titan_defense_input'),
+                  controller: _oldTitanDefenseController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'دفاع المارد القديم (%)',
+                    border: OutlineInputBorder(),
                     isDense: true,
                   ),
                 ),
@@ -1502,6 +2133,79 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
             children: [
               Expanded(
                 child: TextFormField(
+                  key: const Key('new_titan_level_input'),
+                  controller: _newTitanLevelController,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText:
+                        'المارد الجديد (سقف ${_levelBounds.maxNewTitanLevel})',
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextFormField(
+                  key: const Key('new_titan_attack_input'),
+                  controller: _newTitanAttackController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'هجوم المارد الجديد (%)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextFormField(
+                  key: const Key('new_titan_defense_input'),
+                  controller: _newTitanDefenseController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'دفاع المارد الجديد (%)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextFormField(
+                  key: const Key('new_titan_hp_input'),
+                  controller: _newTitanHpController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'صحة الجديد (%)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          const Divider(),
+          const SizedBox(height: 8),
+
+          // 2. الكيانات المساندة (الغدة، النجومية، النسر)
+          const Text(
+            'الكيانات المساندة (الغدة، النجومية، النسر):',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  key: const Key('gland_level_input'),
                   controller: _glandLevelController,
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
@@ -1515,6 +2219,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: TextFormField(
+                  key: const Key('star_level_input'),
                   controller: _starLevelController,
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
@@ -1532,6 +2237,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
             children: [
               Expanded(
                 child: TextFormField(
+                  key: const Key('eagle_level_input'),
                   controller: _eagleLevelController,
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
@@ -1545,6 +2251,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: TextFormField(
+                  key: const Key('eagle_rank_input'),
                   controller: _eagleRankController,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
@@ -1556,16 +2263,185 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
+          const Divider(),
+          const SizedBox(height: 8),
+
+          // 3. منظومة الأختام (Seals)
           const Text(
-            'أعداد البطاقات حسب الفئة:',
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            'منظومة الأختام والمستويات العسكرية:',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
                 child: TextFormField(
+                  key: const Key('prince_seals_level_input'),
+                  controller: _princeSealsLevelController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'مستوى أختام الأمير',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextFormField(
+                  key: const Key('military_seals_level_input'),
+                  controller: _militarySealsLevelController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'مستوى الأختام العسكرية',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  key: const Key('seals_prince_count_input'),
+                  controller: _sealsPrinceCountController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'أختام الأمير (رصيد)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextFormField(
+                  key: const Key('seals_military_count_input'),
+                  controller: _sealsMilitaryCountController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'أختام الجيش (رصيد)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextFormField(
+                  key: const Key('seals_glory_count_input'),
+                  controller: _sealsGloryCountController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'أختام المجد (رصيد)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          const Divider(),
+          const SizedBox(height: 8),
+
+          // 4. منظومة الأبطال (Heroes)
+          const Text(
+            'منظومة الأبطال ورتبهم:',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  key: const Key('heroes_count_input'),
+                  controller: _heroesCountController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'إجمالي عدد الأبطال',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextFormField(
+                  key: const Key('max_hero_level_input'),
+                  controller: _maxHeroLevelController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'أعلى مستوى بطل',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  key: const Key('heroes_gold_rank_input'),
+                  controller: _heroesGoldRankController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'أبطال ذهبيون',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextFormField(
+                  key: const Key('heroes_purple_rank_input'),
+                  controller: _heroesPurpleRankController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'أبطال أرجوانيون',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextFormField(
+                  key: const Key('heroes_blue_rank_input'),
+                  controller: _heroesBlueRankController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'أبطال زرق',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          const Divider(),
+          const SizedBox(height: 8),
+
+          // 5. منظومة البطاقات ونسبة التفعيل (Cards)
+          const Text(
+            'منظومة البطاقات ونسبة التفعيل:',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  key: const Key('cards_gold_input'),
                   controller: _cardsGoldController,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
@@ -1578,6 +2454,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: TextFormField(
+                  key: const Key('cards_red_input'),
                   controller: _cardsRedController,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
@@ -1590,6 +2467,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: TextFormField(
+                  key: const Key('cards_purple_input'),
                   controller: _cardsPurpleController,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
@@ -1601,11 +2479,32 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
+          TextFormField(
+            key: const Key('cards_activation_rate_input'),
+            controller: _cardsActivationRateController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'نسبة تفعيل البطاقات (%)',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Divider(),
+          const SizedBox(height: 8),
+
+          // 6. سرعة المسيرات والطاقة الخارقة
+          const Text(
+            'سرعة المسيرات والطاقة الخارقة:',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
                 child: TextFormField(
+                  key: const Key('red_march_input'),
                   controller: _redMarchController,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
@@ -1620,6 +2519,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: TextFormField(
+                  key: const Key('blue_march_input'),
                   controller: _blueMarchController,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
@@ -1642,6 +2542,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
           _buildSaveButton(
             'حفظ الكيانات التكتيكية',
             () => _saveProfileSection('تم حفظ الكيانات التكتيكية بنجاح.'),
+            key: const Key('save_tactical_entities_btn'),
           ),
         ],
       ),
@@ -1925,6 +2826,271 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
             'حفظ مخزون التسريعات',
             () => _saveProfileSection('تم حفظ مخزون التسريعات بنجاح.'),
           ),
+          const SizedBox(height: 24),
+          const Divider(),
+          const SizedBox(height: 12),
+          _buildSpeedupConsumptionHistorySection(cardBg, borderColor, textMuted),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSpeedupConsumptionHistorySection(
+    Color cardBg,
+    Color borderColor,
+    Color textMuted,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Expanded(
+                child: Row(
+                  children: [
+                    Icon(Icons.history_rounded, color: AppColors.primaryBronze, size: 20),
+                    SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'سجل استهلاك التسريعات لآخر 90 يومًا (REQ-17)',
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              ElevatedButton.icon(
+                key: const Key('add_speedup_consumption_btn'),
+                onPressed: _showAddSpeedupConsumptionDialog,
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text('تسجيل استهلاك'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryBronze,
+                  foregroundColor: const Color(0xFF1A1408),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'سجل استهلاك التسريعات لآخر 90 يوماً مرتبط بعنوان المعركة، مع العزل التام للحساب وسقوط السجلات الأقدم من 90 يوماً تلقائياً دون المساس بسجلات التدقيق.',
+            style: TextStyle(fontSize: 11, color: textMuted),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryBronze.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.primaryBronze.withValues(alpha: 0.3)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'إجمالي الاستهلاك (آخر 90 يومًا)',
+                        style: TextStyle(fontSize: 11, color: textMuted),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${_totalSpeedupHoursConsumed.toStringAsFixed(1)} ساعة',
+                        key: const Key('speedup_consumption_90d_total_badge'),
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primaryBronze,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).dividerColor.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: 0.3)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'عدد العمليات المسجلة',
+                        style: TextStyle(fontSize: 11, color: textMuted),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${_speedupRecords.length} عملية',
+                        key: const Key('speedup_consumption_count_badge'),
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: Theme.of(context).textTheme.bodyLarge?.color,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (_isLoadingSpeedupRecords)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(16.0),
+                child: CircularProgressIndicator(),
+              ),
+            )
+          else if (_speedupRecords.isEmpty)
+            Container(
+              key: const Key('speedup_consumption_empty_state'),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+              decoration: BoxDecoration(
+                color: Theme.of(context).dividerColor.withValues(alpha: 0.05),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: Theme.of(context).dividerColor.withValues(alpha: 0.2),
+                ),
+              ),
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.history_toggle_off,
+                    size: 36,
+                    color: textMuted.withValues(alpha: 0.6),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'لا توجد سجلات استهلاك للتسريعات خلال آخر 90 يومًا لهذا الحساب والمملكة.',
+                    style: TextStyle(color: textMuted, fontSize: 12),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            )
+          else
+            ListView.separated(
+              key: const Key('speedup_consumption_records_list'),
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _speedupRecords.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
+              itemBuilder: (context, idx) {
+                final r = _speedupRecords[idx];
+                final localTime = r.timestamp.toLocal();
+                final formattedDate =
+                    '${localTime.year}-${localTime.month.toString().padLeft(2, '0')}-${localTime.day.toString().padLeft(2, '0')} ${localTime.hour.toString().padLeft(2, '0')}:${localTime.minute.toString().padLeft(2, '0')}';
+
+                return Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).cardColor,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: Theme.of(context).dividerColor.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primaryBronze.withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    '${r.speedupTypeLabel} (${r.tierLabel})',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.primaryBronze,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '${r.quantity} قطعة (${r.totalHours.toStringAsFixed(1)} ساعة)',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            formattedDate,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          const Icon(Icons.shield_outlined, size: 14, color: AppColors.primaryBronze),
+                          const SizedBox(width: 4),
+                          Text(
+                            r.battleTitle.isNotEmpty
+                                ? 'عنوان المعركة: ${r.battleTitle}'
+                                : 'عنوان المعركة: — (استهلاك عام)',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: r.battleTitle.isNotEmpty ? FontWeight.w700 : FontWeight.normal,
+                              color: r.battleTitle.isNotEmpty
+                                  ? Theme.of(context).textTheme.bodyMedium?.color
+                                  : textMuted,
+                            ),
+                          ),
+                          if (r.notes != null && r.notes!.isNotEmpty) ...[
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'ملاحظات: ${r.notes}',
+                                style: TextStyle(fontSize: 11, color: textMuted),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
         ],
       ),
     );

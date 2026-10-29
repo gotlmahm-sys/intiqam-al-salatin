@@ -1,9 +1,12 @@
 import 'dart:convert';
 
+import 'package:device_preview/device_preview.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'auth/widgets/auth_gate.dart';
+import 'core/preview/app_device_preview.dart';
 import 'core/services/supabase_service.dart';
 import 'theme.dart';
 
@@ -17,7 +20,14 @@ void main() async {
 
   final prefs = await SharedPreferences.getInstance();
   final isDark = prefs.getBool('app_theme_is_dark') ?? true;
-  runApp(IntiqamApp(initialIsDark: isDark));
+  runApp(
+    DevicePreview(
+      enabled: kIsWeb && !kReleaseMode,
+      devices: AppDevicePreview.supportedDevices,
+      defaultDevice: AppDevicePreview.iPhone17ProMax,
+      builder: (context) => IntiqamApp(initialIsDark: isDark),
+    ),
+  );
 }
 
 class IntiqamApp extends StatefulWidget {
@@ -79,10 +89,10 @@ class _IntiqamAppState extends State<IntiqamApp> {
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: _themeMode,
-      // تفعيل RTL واللغة العربية على كامل مستوى التطبيق
-      locale: const Locale('ar', 'SA'),
+      // تفعيل RTL واللغة العربية على كامل مستوى التطبيق مع دعم محاكي الأجهزة
+      locale: DevicePreview.locale(context) ?? const Locale('ar', 'SA'),
       builder: (context, child) {
-        return MediaQuery(
+        final inner = MediaQuery(
           data: MediaQuery.of(context)
               .copyWith(textScaler: TextScaler.linear(_textScale)),
           child: Directionality(
@@ -90,6 +100,7 @@ class _IntiqamAppState extends State<IntiqamApp> {
             child: child ?? const SizedBox.shrink(),
           ),
         );
+        return DevicePreview.appBuilder(context, inner);
       },
       home: widget.home ??
           AuthGate(

@@ -180,6 +180,40 @@ class SessionLifecycleService extends ChangeNotifier {
     notifyListeners();
   }
 
+  static const String _activeSessionTokenPrefix = 'intiqam_active_session_token_';
+
+  /// إصدار وتسجيل رمز جلسة جديد فريد للحساب لمنع التزامن [REQ-36]
+  Future<String> issueActiveSessionToken(String userId) async {
+    final token = 'sess_${DateTime.now().millisecondsSinceEpoch}_${userId.hashCode.abs()}';
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('$_activeSessionTokenPrefix$userId', token);
+    } catch (_) {}
+    return token;
+  }
+
+  /// التحقق من أن رمز الجلسة الحالي هو الأحدث وغير ملغى بواسطة جلسة أحدث
+  Future<bool> verifySessionTokenValidity(String userId, String currentToken) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final latestToken = prefs.getString('$_activeSessionTokenPrefix$userId');
+      if (latestToken == null) return true;
+      return latestToken == currentToken;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// إنهاء الجلسة المحلية بسبب تسجيل دخول متزامن أحدث [REQ-36]
+  Future<void> terminateConcurrentSession(String userId) async {
+    debugPrint('⚠️ [SessionLifecycle] تم اكتشاف جلسة أحدث للمستخدم ($userId). إنهاء الجلسة المحلية.');
+    final current = _authService.currentSession;
+    if (current.userId == userId) {
+      await _authService.terminateSessionByConcurrentLogin();
+    }
+    notifyListeners();
+  }
+
   @override
   void dispose() {
     _periodicCheckTimer?.cancel();

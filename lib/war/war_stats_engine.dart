@@ -83,6 +83,46 @@ class ArmyStatsComputation {
   });
 }
 
+/// نموذج تخصيص المخزون للحرب (Inventory Allocation Model - REQ §9.1)
+class WarInventoryAllocation {
+  final double totalStock; // المخزون الكلي (مثلا 2000 ساعة)
+  final double allocationPercentage; // نسبة التخصيص للحرب (مثلا 50%)
+  final double baselineAllocated; // خط الأساس المخصص للحرب (1000 ساعة)
+  final double inWarConsumption; // الاستهلاك المثبت داخل الحرب
+  final double externalChanges; // التغيرات أو الزيادات من خارج الحرب
+  final double remainingAllocated; // الرصيد المتبقي المخصص للحرب
+  final bool isExceeded; // هل تجاوز الاستهلاك المخصص
+  final double excessAmount; // مقدار التجاوز
+
+  const WarInventoryAllocation({
+    required this.totalStock,
+    required this.allocationPercentage,
+    required this.baselineAllocated,
+    required this.inWarConsumption,
+    this.externalChanges = 0.0,
+    required this.remainingAllocated,
+    required this.isExceeded,
+    required this.excessAmount,
+  });
+}
+
+/// تقدير وتيرة ومعدل الاستهلاك (Consumption Pace Estimation - REQ §9.3)
+class ConsumptionPaceEstimation {
+  final double expectedPacePerHour;
+  final double actualPacePerHour;
+  final double estimatedTotalAtEnd;
+  final bool hasReliableData;
+  final String statusMessage;
+
+  const ConsumptionPaceEstimation({
+    required this.expectedPacePerHour,
+    required this.actualPacePerHour,
+    required this.estimatedTotalAtEnd,
+    required this.hasReliableData,
+    required this.statusMessage,
+  });
+}
+
 /// محرك إحصائيات الحروب والقدرات الحسابية المتكامل
 /// مستمد بدقة من war-stats-engine.ts و war-config.ts في المشروع المرجعي
 class WarStatsEngine {
@@ -406,5 +446,98 @@ class WarStatsEngine {
       return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
     }
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+  }
+
+  /// 9. حساب تخصيص المخزون للحرب والفصل بين الكلي والمخصص والاستهلاك (REQ §9.1)
+  static WarInventoryAllocation computeDetailedInventoryAllocation({
+    required double totalStock,
+    required double allocationPercentage,
+    required double inWarConsumption,
+    double externalChanges = 0.0,
+  }) {
+    final validTotal = max(0.0, totalStock);
+    final validPct = max(0.0, min(100.0, allocationPercentage));
+    final baselineAllocated = validTotal * (validPct / 100.0);
+    final validConsumption = max(0.0, inWarConsumption);
+    final remainingAllocated = max(0.0, baselineAllocated - validConsumption);
+    final isExceeded = validConsumption > baselineAllocated;
+    final excessAmount = isExceeded ? (validConsumption - baselineAllocated) : 0.0;
+
+    return WarInventoryAllocation(
+      totalStock: validTotal,
+      allocationPercentage: validPct,
+      baselineAllocated: baselineAllocated,
+      inWarConsumption: validConsumption,
+      externalChanges: externalChanges,
+      remainingAllocated: remainingAllocated,
+      isExceeded: isExceeded,
+      excessAmount: excessAmount,
+    );
+  }
+
+  /// 10. حساب الاستهلاك التراكمي واستهلاك الفترة دون تكرار (REQ §9.2)
+  static Map<String, double> computeCumulativeAndIntervalConsumption({
+    required double previousCumulative,
+    required double currentCumulative,
+  }) {
+    final prev = max(0.0, previousCumulative);
+    final curr = max(0.0, currentCumulative);
+    final intervalDelta = max(0.0, curr - prev);
+    return {
+      'previous_cumulative': prev,
+      'interval_delta': intervalDelta,
+      'current_cumulative': curr,
+    };
+  }
+
+  /// 11. تقدير وتيرة الاستهلاك بموثوقية وحذر (REQ §9.3)
+  static ConsumptionPaceEstimation estimateConsumptionPace({
+    required double elapsedHours,
+    required double totalDurationHours,
+    required double actualConsumed,
+    required double budgetLimit,
+  }) {
+    if (elapsedHours < 0.25 || actualConsumed <= 0) {
+      return const ConsumptionPaceEstimation(
+        expectedPacePerHour: 0.0,
+        actualPacePerHour: 0.0,
+        estimatedTotalAtEnd: 0.0,
+        hasReliableData: false,
+        statusMessage: 'البيانات غير كافية لحساب وتيرة الاستهلاك الموثوقة.',
+      );
+    }
+
+    final validDuration = max(0.1, totalDurationHours);
+    final expectedPacePerHour = budgetLimit > 0 ? (budgetLimit / validDuration) : 0.0;
+    final actualPacePerHour = actualConsumed / elapsedHours;
+    final estimatedTotalAtEnd = actualPacePerHour * validDuration;
+
+    return ConsumptionPaceEstimation(
+      expectedPacePerHour: expectedPacePerHour,
+      actualPacePerHour: actualPacePerHour,
+      estimatedTotalAtEnd: estimatedTotalAtEnd,
+      hasReliableData: true,
+      statusMessage: actualPacePerHour > expectedPacePerHour * 1.05
+          ? 'وتيرة الاستهلاك أعلى من المعدل المستهدف'
+          : actualPacePerHour < expectedPacePerHour * 0.95
+              ? 'وتيرة الاستهلاك أقل من المعدل المخطط'
+              : 'وتيرة الاستهلاك متوافقة مع الخطة',
+    );
+  }
+
+  /// تنسيق مختصر للتوقيت (الساعة والدقيقة)
+  static String formatDateShort(DateTime dt) {
+    return '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+  }
+
+  /// تنسيق الأعداد الكبيرة (بالآلاف والملايين)
+  static String formatLargeNumber(num value) {
+    if (value >= 1000000) {
+      return '${(value / 1000000).toStringAsFixed(1)}M';
+    }
+    if (value >= 1000) {
+      return '${(value / 1000).toStringAsFixed(1)}K';
+    }
+    return value.toString();
   }
 }

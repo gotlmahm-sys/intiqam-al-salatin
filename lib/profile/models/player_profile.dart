@@ -295,9 +295,31 @@ class PlayerProfile {
   final int eagleLevel; // مستوى النسر
   final int eagleRank; // رتبة النسر
   final Map<String, int> cardsCount; // البطاقات وأعدادها حسب الفئة
+  final double cardsActivationRate; // نسبة تفعيل البطاقات (%)
   final double redMarchSpeed; // تسريعات المسيرة الحمراء (%)
   final double blueMarchSpeed; // تسريعات المسيرة الزرقاء (%)
   final double superEnergy; // الطاقة الخارقة
+
+  // الأختام
+  final int princeSealsLevel; // مستوى أختام الأمير
+  final int militarySealsLevel; // مستوى الأختام العسكرية
+  final Map<String, int> sealsCount; // مخزون الأختام حسب الفئة
+
+  // الأبطال
+  final int heroesCount; // عدد الأبطال المتاحين
+  final int maxHeroLevel; // أعلى مستوى بطل
+  final Map<String, int> heroesCountByRank; // أعداد الأبطال حسب الرتبة
+
+  // خصائص المارد التكتيكية (قديم وجديد)
+  final double oldTitanAttackPct; // نسبة هجوم المارد القديم (%)
+  final double oldTitanDefensePct; // نسبة دفاع المارد القديم (%)
+  final double newTitanAttackPct; // نسبة هجوم المارد الجديد (%)
+  final double newTitanDefensePct; // نسبة دفاع المارد الجديد (%)
+  final double newTitanHpPct; // نسبة صحة المارد الجديد (%)
+
+  // تتبع وقت انتهاء درع الحماية
+  final DateTime? peaceShieldExpiresAt; // وقت انتهاء درع الحماية بتوقيت UTC
+
   final bool isPrivacyEnabled; // مفتاح خصوصية القلعة والمخزون (REQ-42) لمنع تسريب البيانات للمنسق
   final DateTime updatedAt;
   final CastleResourceInventory resources;
@@ -324,15 +346,53 @@ class PlayerProfile {
     this.eagleLevel = 18,
     this.eagleRank = 4,
     this.cardsCount = const {},
+    this.cardsActivationRate = 0.0,
     this.redMarchSpeed = 0.0,
     this.blueMarchSpeed = 0.0,
     this.superEnergy = 0.0,
+    this.princeSealsLevel = 0,
+    this.militarySealsLevel = 0,
+    this.sealsCount = const {},
+    this.heroesCount = 0,
+    this.maxHeroLevel = 0,
+    this.heroesCountByRank = const {},
+    this.oldTitanAttackPct = 0.0,
+    this.oldTitanDefensePct = 0.0,
+    this.newTitanAttackPct = 0.0,
+    this.newTitanDefensePct = 0.0,
+    this.newTitanHpPct = 0.0,
+    this.peaceShieldExpiresAt,
     this.isPrivacyEnabled = true,
     required this.updatedAt,
     this.resources = const CastleResourceInventory(),
     this.speedups = const CastleSpeedupInventory(),
     this.troops = const CastleTroopInventory(),
   });
+
+  /// هل درع الحماية مفعل حالياً؟
+  bool get isPeaceShieldActive =>
+      peaceShieldExpiresAt != null &&
+      peaceShieldExpiresAt!.isAfter(DateTime.now().toUtc());
+
+  /// الوقت المتبقي لانتهاء درع الحماية
+  Duration get peaceShieldRemaining {
+    if (!isPeaceShieldActive) return Duration.zero;
+    return peaceShieldExpiresAt!.difference(DateTime.now().toUtc());
+  }
+
+  /// حالة درع الحماية كنص منسق
+  String get formattedPeaceShieldStatus {
+    if (!isPeaceShieldActive) return 'منتهي (القلعة مكشوفة)';
+    final d = peaceShieldRemaining;
+    final hours = d.inHours;
+    final minutes = d.inMinutes % 60;
+    if (hours >= 24) {
+      final days = hours ~/ 24;
+      final remHours = hours % 24;
+      return '$days يوم و $remHours س متبقية';
+    }
+    return '$hours س و $minutes د متبقية';
+  }
 
   PlayerProfile copyWith({
     String? id,
@@ -354,9 +414,23 @@ class PlayerProfile {
     int? eagleLevel,
     int? eagleRank,
     Map<String, int>? cardsCount,
+    double? cardsActivationRate,
     double? redMarchSpeed,
     double? blueMarchSpeed,
     double? superEnergy,
+    int? princeSealsLevel,
+    int? militarySealsLevel,
+    Map<String, int>? sealsCount,
+    int? heroesCount,
+    int? maxHeroLevel,
+    Map<String, int>? heroesCountByRank,
+    double? oldTitanAttackPct,
+    double? oldTitanDefensePct,
+    double? newTitanAttackPct,
+    double? newTitanDefensePct,
+    double? newTitanHpPct,
+    DateTime? peaceShieldExpiresAt,
+    bool clearPeaceShield = false,
     bool? isPrivacyEnabled,
     DateTime? updatedAt,
     CastleResourceInventory? resources,
@@ -383,9 +457,24 @@ class PlayerProfile {
       eagleLevel: eagleLevel ?? this.eagleLevel,
       eagleRank: eagleRank ?? this.eagleRank,
       cardsCount: cardsCount ?? this.cardsCount,
+      cardsActivationRate: cardsActivationRate ?? this.cardsActivationRate,
       redMarchSpeed: redMarchSpeed ?? this.redMarchSpeed,
       blueMarchSpeed: blueMarchSpeed ?? this.blueMarchSpeed,
       superEnergy: superEnergy ?? this.superEnergy,
+      princeSealsLevel: princeSealsLevel ?? this.princeSealsLevel,
+      militarySealsLevel: militarySealsLevel ?? this.militarySealsLevel,
+      sealsCount: sealsCount ?? this.sealsCount,
+      heroesCount: heroesCount ?? this.heroesCount,
+      maxHeroLevel: maxHeroLevel ?? this.maxHeroLevel,
+      heroesCountByRank: heroesCountByRank ?? this.heroesCountByRank,
+      oldTitanAttackPct: oldTitanAttackPct ?? this.oldTitanAttackPct,
+      oldTitanDefensePct: oldTitanDefensePct ?? this.oldTitanDefensePct,
+      newTitanAttackPct: newTitanAttackPct ?? this.newTitanAttackPct,
+      newTitanDefensePct: newTitanDefensePct ?? this.newTitanDefensePct,
+      newTitanHpPct: newTitanHpPct ?? this.newTitanHpPct,
+      peaceShieldExpiresAt: clearPeaceShield
+          ? null
+          : (peaceShieldExpiresAt ?? this.peaceShieldExpiresAt),
       isPrivacyEnabled: isPrivacyEnabled ?? this.isPrivacyEnabled,
       updatedAt: updatedAt ?? this.updatedAt,
       resources: resources ?? this.resources,
@@ -414,9 +503,22 @@ class PlayerProfile {
     'eagle_level': eagleLevel,
     'eagle_rank': eagleRank,
     'cards_count': cardsCount,
+    'cards_activation_rate': cardsActivationRate,
     'red_march_speed': redMarchSpeed,
     'blue_march_speed': blueMarchSpeed,
     'super_energy': superEnergy,
+    'prince_seals_level': princeSealsLevel,
+    'military_seals_level': militarySealsLevel,
+    'seals_count': sealsCount,
+    'heroes_count': heroesCount,
+    'max_hero_level': maxHeroLevel,
+    'heroes_count_by_rank': heroesCountByRank,
+    'old_titan_attack_pct': oldTitanAttackPct,
+    'old_titan_defense_pct': oldTitanDefensePct,
+    'new_titan_attack_pct': newTitanAttackPct,
+    'new_titan_defense_pct': newTitanDefensePct,
+    'new_titan_hp_pct': newTitanHpPct,
+    'peace_shield_expires_at': peaceShieldExpiresAt?.toIso8601String(),
     'is_privacy_enabled': isPrivacyEnabled,
     'updated_at': updatedAt.toIso8601String(),
     'resources': resources.toMap(),
@@ -425,7 +527,7 @@ class PlayerProfile {
   };
 
   factory PlayerProfile.fromMap(Map<String, dynamic> map) {
-    Map<String, int> parseCards(dynamic m) {
+    Map<String, int> parseStringIntMap(dynamic m) {
       if (m is Map) {
         return m.map(
           (k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0),
@@ -453,10 +555,25 @@ class PlayerProfile {
       starLevel: (map['star_level'] as num?)?.toInt() ?? 3,
       eagleLevel: (map['eagle_level'] as num?)?.toInt() ?? 18,
       eagleRank: (map['eagle_rank'] as num?)?.toInt() ?? 4,
-      cardsCount: parseCards(map['cards_count']),
+      cardsCount: parseStringIntMap(map['cards_count']),
+      cardsActivationRate: (map['cards_activation_rate'] as num?)?.toDouble() ?? 0.0,
       redMarchSpeed: (map['red_march_speed'] as num?)?.toDouble() ?? 0.0,
       blueMarchSpeed: (map['blue_march_speed'] as num?)?.toDouble() ?? 0.0,
       superEnergy: (map['super_energy'] as num?)?.toDouble() ?? 0.0,
+      princeSealsLevel: (map['prince_seals_level'] as num?)?.toInt() ?? 0,
+      militarySealsLevel: (map['military_seals_level'] as num?)?.toInt() ?? 0,
+      sealsCount: parseStringIntMap(map['seals_count']),
+      heroesCount: (map['heroes_count'] as num?)?.toInt() ?? 0,
+      maxHeroLevel: (map['max_hero_level'] as num?)?.toInt() ?? 0,
+      heroesCountByRank: parseStringIntMap(map['heroes_count_by_rank']),
+      oldTitanAttackPct: (map['old_titan_attack_pct'] as num?)?.toDouble() ?? 0.0,
+      oldTitanDefensePct: (map['old_titan_defense_pct'] as num?)?.toDouble() ?? 0.0,
+      newTitanAttackPct: (map['new_titan_attack_pct'] as num?)?.toDouble() ?? 0.0,
+      newTitanDefensePct: (map['new_titan_defense_pct'] as num?)?.toDouble() ?? 0.0,
+      newTitanHpPct: (map['new_titan_hp_pct'] as num?)?.toDouble() ?? 0.0,
+      peaceShieldExpiresAt: map['peace_shield_expires_at'] != null
+          ? DateTime.tryParse(map['peace_shield_expires_at'].toString())?.toUtc()
+          : null,
       isPrivacyEnabled: (map['is_privacy_enabled'] as bool?) ?? true,
       updatedAt: map['updated_at'] != null
           ? DateTime.tryParse(map['updated_at'].toString()) ?? DateTime.now()

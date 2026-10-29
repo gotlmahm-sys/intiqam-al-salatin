@@ -22,9 +22,12 @@ class SupabaseConfig {
   /// يُقرأ بمرونة من SUPABASE_ANON_KEY أو SUPABASE_PUBLISHABLE_KEY
   /// سواء مُرر عبر --dart-define أو --dart-define-from-file=.env
   /// يُحظر قطيعاً وضع Service Role Key هنا!
+  static const String _defaultAnonKey =
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9qdmF2bXZwZGRzd2pianhoanpoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE3Mzk5ODksImV4cCI6MjEwNzMxNTk4OX0.QKk_i5QYTGbY25--VRHWjyYithc3DZ0wd1mGNiJxVAI';
+
   static const String _envAnonKey = String.fromEnvironment(
     'SUPABASE_ANON_KEY',
-    defaultValue: '',
+    defaultValue: _defaultAnonKey,
   );
 
   static const String _envPublishableKey = String.fromEnvironment(
@@ -36,7 +39,7 @@ class SupabaseConfig {
   static String get anonKey {
     if (_envAnonKey.isNotEmpty) return _envAnonKey;
     if (_envPublishableKey.isNotEmpty) return _envPublishableKey;
-    return '';
+    return _defaultAnonKey;
   }
 
   /// هل إعدادات الاتصال مكتملة وجاهزة للاتصال السحابي الحقيقي؟
