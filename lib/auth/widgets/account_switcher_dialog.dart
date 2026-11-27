@@ -60,7 +60,9 @@ class _AccountSwitcherDialogState extends State<AccountSwitcherDialog> {
           textDirection: TextDirection.rtl,
           child: AlertDialog(
             backgroundColor: cardBg,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
             title: const Row(
               children: [
                 Icon(Icons.switch_account, color: AppColors.primaryGold),
@@ -81,106 +83,121 @@ class _AccountSwitcherDialogState extends State<AccountSwitcherDialog> {
                       ),
                     )
                   : accounts.isEmpty
-                      ? const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 20),
-                          child: Text(
-                            'لا توجد حسابات أخرى محفوظة على هذا الجهاز حالياً.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: Colors.grey),
-                          ),
-                        )
-                      : ListView.separated(
-                          shrinkWrap: true,
-                          itemCount: accounts.length,
-                          separatorBuilder: (_, _) => const Divider(height: 1),
-                          itemBuilder: (context, index) {
-                            final acc = accounts[index];
-                            final isCurrent = acc.userId == currentUserId;
+                  ? const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 20),
+                      child: Text(
+                        'لا توجد حسابات أخرى محفوظة على هذا الجهاز حالياً.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.grey),
+                      ),
+                    )
+                  : ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: accounts.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final acc = accounts[index];
+                        final isCurrent = acc.userId == currentUserId;
 
-                            return ListTile(
-                              key: Key('account_item_${acc.userId}'),
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              leading: CircleAvatar(
-                                backgroundColor: isCurrent
-                                    ? AppColors.primaryGold
-                                    : AppColors.primaryGold.withValues(alpha: 0.15),
-                                child: Icon(
-                                  Icons.person,
-                                  color: isCurrent ? Colors.black : AppColors.primaryGold,
+                        return ListTile(
+                          key: Key('account_item_${acc.userId}'),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          leading: CircleAvatar(
+                            backgroundColor: isCurrent
+                                ? AppColors.primaryGold
+                                : AppColors.primaryGold.withValues(alpha: 0.15),
+                            child: Icon(
+                              Icons.person,
+                              color: isCurrent
+                                  ? Colors.black
+                                  : AppColors.primaryGold,
+                            ),
+                          ),
+                          title: Text(
+                            acc.displayName?.isNotEmpty == true
+                                ? acc.displayName!
+                                : (acc.email.isNotEmpty
+                                      ? acc.email
+                                      : acc.userId),
+                            style: TextStyle(
+                              fontWeight: isCurrent
+                                  ? FontWeight.bold
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                          subtitle: Row(
+                            children: [
+                              Text(
+                                acc.authProvider.titleArabic,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.grey,
                                 ),
                               ),
-                              title: Text(
-                                acc.displayName?.isNotEmpty == true
-                                    ? acc.displayName!
-                                    : (acc.email.isNotEmpty ? acc.email : acc.userId),
-                                style: TextStyle(
-                                  fontWeight:
-                                      isCurrent ? FontWeight.bold : FontWeight.w500,
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryGold.withValues(
+                                    alpha: 0.15,
+                                  ),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  acc.primaryRole.titleArabic,
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    color: AppColors.primaryGold,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                               ),
-                              subtitle: Row(
-                                children: [
-                                  Text(
-                                    acc.authProvider.titleArabic,
-                                    style: const TextStyle(fontSize: 11, color: Colors.grey),
+                            ],
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (isCurrent)
+                                const Tooltip(
+                                  message: 'الحساب النشط حالياً',
+                                  child: Icon(
+                                    Icons.check_circle,
+                                    color: AppColors.statusSuccess,
+                                    size: 20,
                                   ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 4,
-                                      vertical: 1,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primaryGold.withValues(alpha: 0.15),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                      acc.primaryRole.titleArabic,
-                                      style: const TextStyle(
-                                        fontSize: 10,
-                                        color: AppColors.primaryGold,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
+                                )
+                              else
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.arrow_forward_ios,
+                                    size: 16,
                                   ),
-                                ],
+                                  tooltip: 'التبديل إلى هذا الحساب',
+                                  onPressed: () => _handleSwitch(acc.userId),
+                                ),
+                              IconButton(
+                                icon: const Icon(
+                                  Icons.delete_outline,
+                                  size: 18,
+                                  color: Colors.redAccent,
+                                ),
+                                tooltip: 'إزالة الحساب من الجهاز',
+                                onPressed: () => _confirmRemove(acc.userId),
                               ),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (isCurrent)
-                                    const Tooltip(
-                                      message: 'الحساب النشط حالياً',
-                                      child: Icon(
-                                        Icons.check_circle,
-                                        color: AppColors.statusSuccess,
-                                        size: 20,
-                                      ),
-                                    )
-                                  else
-                                    IconButton(
-                                      icon: const Icon(Icons.arrow_forward_ios, size: 16),
-                                      tooltip: 'التبديل إلى هذا الحساب',
-                                      onPressed: () => _handleSwitch(acc.userId),
-                                    ),
-                                  IconButton(
-                                    icon: const Icon(
-                                      Icons.delete_outline,
-                                      size: 18,
-                                      color: Colors.redAccent,
-                                    ),
-                                    tooltip: 'إزالة الحساب من الجهاز',
-                                    onPressed: () => _confirmRemove(acc.userId),
-                                  ),
-                                ],
-                              ),
-                              onTap: isCurrent ? null : () => _handleSwitch(acc.userId),
-                            );
-                          },
-                        ),
+                            ],
+                          ),
+                          onTap: isCurrent
+                              ? null
+                              : () => _handleSwitch(acc.userId),
+                        );
+                      },
+                    ),
             ),
             actions: [
               TextButton.icon(
@@ -202,7 +219,9 @@ class _AccountSwitcherDialogState extends State<AccountSwitcherDialog> {
               if (_accountManager.activeUserId != null)
                 TextButton(
                   key: const Key('sign_out_current_btn'),
-                  style: TextButton.styleFrom(foregroundColor: Colors.orangeAccent),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.orangeAccent,
+                  ),
                   onPressed: () async {
                     await _accountManager.signOutCurrentAccount();
                     if (context.mounted) {
@@ -214,7 +233,9 @@ class _AccountSwitcherDialogState extends State<AccountSwitcherDialog> {
               if (accounts.isNotEmpty)
                 TextButton(
                   key: const Key('sign_out_all_btn'),
-                  style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.redAccent,
+                  ),
                   onPressed: _confirmSignOutAll,
                   child: const Text('تسجيل الخروج من كافة الحسابات'),
                 ),
@@ -237,7 +258,9 @@ class _AccountSwitcherDialogState extends State<AccountSwitcherDialog> {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('تم التبديل إلى الحساب بنجاح وتم تفريغ سياق الحساب السابق.'),
+            content: Text(
+              'تم التبديل إلى الحساب بنجاح وتم تفريغ سياق الحساب السابق.',
+            ),
             backgroundColor: AppColors.statusSuccess,
           ),
         );
@@ -272,7 +295,9 @@ class _AccountSwitcherDialogState extends State<AccountSwitcherDialog> {
               child: const Text('إلغاء'),
             ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.redAccent,
+              ),
               onPressed: () async {
                 Navigator.pop(ctx);
                 await _accountManager.removeAccount(userId);
@@ -301,7 +326,9 @@ class _AccountSwitcherDialogState extends State<AccountSwitcherDialog> {
               child: const Text('إلغاء'),
             ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.redAccent,
+              ),
               onPressed: () async {
                 Navigator.pop(ctx);
                 Navigator.of(context).pop();

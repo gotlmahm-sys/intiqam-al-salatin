@@ -40,6 +40,13 @@ void main() {
   testWidgets(
     'REQ-26: Coordinator can create war, record snapshot and freeze war',
     (tester) async {
+      tester.view.physicalSize = const Size(1000, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
       await tester.pumpWidget(
         MaterialApp(
           home: Directionality(
@@ -67,12 +74,13 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify war is created and active
-      expect(find.text('معركة المملكة'), findsOneWidget);
-      expect(find.text('نشطة'), findsOneWidget);
+      expect(find.text('معركة المملكة'), findsWidgets);
+      expect(find.text('نشطة'), findsWidgets);
 
       // Add a snapshot
       final addSnapBtn = find.byKey(const Key('add_snapshot_btn'));
       expect(addSnapBtn, findsOneWidget);
+      await tester.ensureVisible(addSnapBtn);
       await tester.tap(addSnapBtn);
       await tester.pumpAndSettle();
 
@@ -91,10 +99,11 @@ void main() {
       // Freeze war (transitions to finished)
       final freezeBtn = find.byKey(const Key('freeze_war_btn'));
       expect(freezeBtn, findsOneWidget);
+      await tester.ensureVisible(freezeBtn);
       await tester.tap(freezeBtn);
       await tester.pumpAndSettle();
 
-      expect(find.text('مكتملة (مجمدة)'), findsOneWidget);
+      expect(find.text('مكتملة (مجمدة)'), findsWidgets);
     },
   );
 }

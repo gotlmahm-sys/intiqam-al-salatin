@@ -5,6 +5,7 @@ import 'models/calculator_display_settings.dart';
 import 'models/troop_training_rate.dart';
 import 'screens/calculation_records_screen.dart';
 import 'services/calculation_record_repository.dart';
+import '../profile/services/player_profile_repository.dart';
 import '../theme.dart';
 import 'training_calculator_engine.dart';
 
@@ -18,7 +19,9 @@ import 'training_calculator_engine.dart';
 /// - تصميم مدمج لمدخلات الموارد بعمودين متوازيين ومضاعفات مستقلة وموحدة.
 /// - إعدادات متقدمة للخطوط ووحدات العرض وتنسيق لغوي عربي سليم.
 class TrainingCalculatorScreen extends StatefulWidget {
-  const TrainingCalculatorScreen({super.key});
+  final PlayerProfileRepository? profileRepository;
+
+  const TrainingCalculatorScreen({super.key, this.profileRepository});
 
   @override
   State<TrainingCalculatorScreen> createState() =>
@@ -29,6 +32,7 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
   final _recordRepository = LocalCalculationRecordRepository();
   final _ratesRepository = TrainingRatesRepository();
   final _settingsRepository = CalculatorSettingsRepository();
+  late final PlayerProfileRepository _profileRepository;
 
   bool _isSavingRecord = false;
   CalculatorDisplaySettings _displaySettings =
@@ -101,8 +105,95 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
   @override
   void initState() {
     super.initState();
+    _profileRepository =
+        widget.profileRepository ?? LocalPlayerProfileRepository();
     _loadInitialSettingsAndRates();
     _recalculate();
+  }
+
+  Future<void> _pullStockFromPlayerProfile() async {
+    final profile = await _profileRepository.getProfile();
+    if (!profile.isInitialized) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('لا توجد أرصدة محفوظة في ملف القلعة بعد.'),
+            backgroundColor: AppColors.statusWarning,
+          ),
+        );
+      }
+      return;
+    }
+
+    final stock = await _profileRepository.getDetailedSpeedupStock();
+    double totalTrainingHours = 0.0;
+    for (final e in stock.training.entries) {
+      totalTrainingHours += (e.value * _speedupTierToMinutes(e.key)) / 60.0;
+    }
+    for (final e in stock.universal.entries) {
+      totalTrainingHours += (e.value * _speedupTierToMinutes(e.key)) / 60.0;
+    }
+    totalTrainingHours += stock.boxes2h * 2.0;
+
+    setState(() {
+      if (totalTrainingHours > 0) {
+        _hoursController.text = totalTrainingHours.toStringAsFixed(1);
+      }
+      if (profile.resources.wheat.total > 0) {
+        _wheatController.text =
+            (profile.resources.wheat.total / _wheatMultiplier).toStringAsFixed(
+              0,
+            );
+      }
+      if (profile.resources.wood.total > 0) {
+        _woodController.text = (profile.resources.wood.total / _woodMultiplier)
+            .toStringAsFixed(0);
+      }
+      if (profile.resources.iron.total > 0) {
+        _ironController.text = (profile.resources.iron.total / _ironMultiplier)
+            .toStringAsFixed(0);
+      }
+      if (profile.resources.silver.total > 0) {
+        _silverController.text =
+            (profile.resources.silver.total / _silverMultiplier)
+                .toStringAsFixed(0);
+      }
+      _recalculate();
+    });
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تم سحب أرصدة التدريب والموارد من القلعة بنجاح.'),
+          backgroundColor: AppColors.statusSuccess,
+        ),
+      );
+    }
+  }
+
+  int _speedupTierToMinutes(String tier) {
+    switch (tier) {
+      case '1m':
+        return 1;
+      case '5m':
+        return 5;
+      case '15m':
+        return 15;
+      case '30m':
+        return 30;
+      case '1h':
+        return 60;
+      case '2h':
+        return 120;
+      case '8h':
+        return 480;
+      case '12h':
+        return 720;
+      case '24h':
+        return 1440;
+      default:
+        return 0;
+    }
   }
 
   Future<void> _loadInitialSettingsAndRates() async {
@@ -959,9 +1050,7 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: Navigator.canPop(context)
-            ? const BackButton()
-            : null,
+        leading: Navigator.canPop(context) ? const BackButton() : null,
         title: const Text('حاسبة ساعات التدريب'),
         actions: [
           IconButton(
@@ -1132,7 +1221,10 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
                         ElevatedButton.icon(
                           key: const Key('save_new_rate_btn'),
                           onPressed: _showSaveRateDialog,
-                          icon: const Icon(Icons.bookmark_add_outlined, size: 15),
+                          icon: const Icon(
+                            Icons.bookmark_add_outlined,
+                            size: 15,
+                          ),
                           label: const Text(
                             'حفظ كمعدل جديد',
                             style: TextStyle(fontSize: 12),
@@ -1165,7 +1257,8 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
                       children: [
                         DropdownButtonFormField<String>(
                           key: ValueKey('saved_rate_$_selectedSavedRateId'),
-                          initialValue: _savedRatesList.any(
+                          initialValue:
+                              _savedRatesList.any(
                                 (r) => r.id == _selectedSavedRateId,
                               )
                               ? _selectedSavedRateId
@@ -1572,38 +1665,57 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
                 const SizedBox(height: 18),
 
                 // قسم تكاليف الموارد للدورة الواحدة بتصميم مدمج في عمودين
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
                     _buildSectionTitle('5. تكاليف الموارد للدورة (تصميم مدمج)'),
-                    if (_displaySettings.unifiedResourceMultiplier)
-                      PopupMenuButton<int>(
-                        tooltip: 'تطبيق مضاعف موحد',
-                        onSelected: _applyUnifiedMultiplier,
-                        itemBuilder: (ctx) => kResourceMultipliers.map((m) {
-                          return PopupMenuItem(
-                            value: m.multiplier,
-                            child: Text(m.label),
-                          );
-                        }).toList(),
-                        child: const Row(
-                          children: [
-                            Icon(
-                              Icons.tune,
-                              size: 15,
-                              color: AppColors.primaryBronze,
-                            ),
-                            SizedBox(width: 4),
-                            Text(
-                              'مضاعف موحد',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.primaryBronze,
-                              ),
-                            ),
-                          ],
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextButton.icon(
+                          key: const Key('training_pull_from_castle_btn'),
+                          onPressed: _pullStockFromPlayerProfile,
+                          icon: const Icon(Icons.download_rounded, size: 15),
+                          label: const Text(
+                            'سحب الأرصدة',
+                            style: TextStyle(fontSize: 12),
+                          ),
                         ),
-                      ),
+                        if (_displaySettings.unifiedResourceMultiplier) ...[
+                          const SizedBox(width: 6),
+                          PopupMenuButton<int>(
+                            tooltip: 'تطبيق مضاعف موحد',
+                            onSelected: _applyUnifiedMultiplier,
+                            itemBuilder: (ctx) => kResourceMultipliers.map((m) {
+                              return PopupMenuItem(
+                                value: m.multiplier,
+                                child: Text(m.label),
+                              );
+                            }).toList(),
+                            child: const Row(
+                              children: [
+                                Icon(
+                                  Icons.tune,
+                                  size: 15,
+                                  color: AppColors.primaryBronze,
+                                ),
+                                SizedBox(width: 4),
+                                Text(
+                                  'مضاعف موحد',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.primaryBronze,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ],
                 ),
                 const SizedBox(height: 8),

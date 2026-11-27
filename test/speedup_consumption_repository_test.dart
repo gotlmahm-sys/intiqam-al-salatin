@@ -56,27 +56,30 @@ void main() {
       expect(record.totalHours, 16.0);
     });
 
-    test('3. Rejects non-positive or negative quantities with ArgumentError', () {
-      expect(
-        () => SpeedupConsumptionRecord(
-          id: 'invalid_0',
-          speedupType: 'healing',
-          tierKey: 'h1',
-          quantity: 0,
-        ),
-        throwsArgumentError,
-      );
+    test(
+      '3. Rejects non-positive or negative quantities with ArgumentError',
+      () {
+        expect(
+          () => SpeedupConsumptionRecord(
+            id: 'invalid_0',
+            speedupType: 'healing',
+            tierKey: 'h1',
+            quantity: 0,
+          ),
+          throwsArgumentError,
+        );
 
-      expect(
-        () => SpeedupConsumptionRecord(
-          id: 'invalid_neg',
-          speedupType: 'healing',
-          tierKey: 'h1',
-          quantity: -3,
-        ),
-        throwsArgumentError,
-      );
-    });
+        expect(
+          () => SpeedupConsumptionRecord(
+            id: 'invalid_neg',
+            speedupType: 'healing',
+            tierKey: 'h1',
+            quantity: -3,
+          ),
+          throwsArgumentError,
+        );
+      },
+    );
 
     test('4. Correctly serializes to and deserializes from Map and JSON', () {
       final record = SpeedupConsumptionRecord(
@@ -151,46 +154,59 @@ void main() {
       expect(records[2].id, 'r_old');
     });
 
-    test('2. Accurately calculates total hours consumed within 90 days', () async {
-      final repo = LocalSpeedupConsumptionRepository();
-      final now = DateTime.now().toUtc();
+    test(
+      '2. Accurately calculates total hours consumed within 90 days',
+      () async {
+        final repo = LocalSpeedupConsumptionRepository();
+        final now = DateTime.now().toUtc();
 
-      // r1: 2 pieces of 1h = 2h
-      await repo.addConsumptionRecord(SpeedupConsumptionRecord(
-        id: 'r_1',
-        speedupType: 'universal',
-        tierKey: 'h1',
-        quantity: 2,
-        timestamp: now.subtract(const Duration(days: 5)),
-      ));
+        // r1: 2 pieces of 1h = 2h
+        await repo.addConsumptionRecord(
+          SpeedupConsumptionRecord(
+            id: 'r_1',
+            speedupType: 'universal',
+            tierKey: 'h1',
+            quantity: 2,
+            timestamp: now.subtract(const Duration(days: 5)),
+          ),
+        );
 
-      // r2: 3 pieces of 2h = 6h
-      await repo.addConsumptionRecord(SpeedupConsumptionRecord(
-        id: 'r_2',
-        speedupType: 'training',
-        tierKey: 'h2',
-        quantity: 3,
-        timestamp: now.subtract(const Duration(days: 20)),
-      ));
+        // r2: 3 pieces of 2h = 6h
+        await repo.addConsumptionRecord(
+          SpeedupConsumptionRecord(
+            id: 'r_2',
+            speedupType: 'training',
+            tierKey: 'h2',
+            quantity: 3,
+            timestamp: now.subtract(const Duration(days: 20)),
+          ),
+        );
 
-      // r3: 1 piece of 24h = 24h
-      await repo.addConsumptionRecord(SpeedupConsumptionRecord(
-        id: 'r_3',
-        speedupType: 'healing',
-        tierKey: 'h24',
-        quantity: 1,
-        timestamp: now.subtract(const Duration(days: 40)),
-      ));
+        // r3: 1 piece of 24h = 24h
+        await repo.addConsumptionRecord(
+          SpeedupConsumptionRecord(
+            id: 'r_3',
+            speedupType: 'healing',
+            tierKey: 'h24',
+            quantity: 1,
+            timestamp: now.subtract(const Duration(days: 40)),
+          ),
+        );
 
-      final totalHours = await repo.getTotalHoursConsumed();
-      expect(totalHours, 32.0); // 2 + 6 + 24
+        final totalHours = await repo.getTotalHoursConsumed();
+        expect(totalHours, 32.0); // 2 + 6 + 24
 
-      final trainingHours = await repo.getTotalHoursConsumed(speedupType: 'training');
-      expect(trainingHours, 6.0);
+        final trainingHours = await repo.getTotalHoursConsumed(
+          speedupType: 'training',
+        );
+        expect(trainingHours, 6.0);
 
-      final universalHours = await repo.getTotalHoursConsumed(speedupType: 'universal');
-      expect(universalHours, 2.0);
-    });
+        final universalHours = await repo.getTotalHoursConsumed(
+          speedupType: 'universal',
+        );
+        expect(universalHours, 2.0);
+      },
+    );
 
     test('3. Enforces 90-day retention pruning: drops records older than 90 days from operational log', () async {
       final repo = LocalSpeedupConsumptionRepository();
@@ -256,7 +272,9 @@ void main() {
     test('4. Account switching isolation: records of User A do not appear for User B', () async {
       final auth = SupabaseAuthService.instance;
       final scopeResolver = StorageScopeResolver(authService: auth);
-      final profileRepo = LocalPlayerProfileRepository(scopeResolver: scopeResolver);
+      final profileRepo = LocalPlayerProfileRepository(
+        scopeResolver: scopeResolver,
+      );
 
       // Step 1: Login as User A
       await auth.setSessionForTesting(
@@ -297,7 +315,8 @@ void main() {
       );
 
       // Verify User B starts completely clean
-      final bravoRecordsBefore = await profileRepo.getSpeedupConsumptionRecords();
+      final bravoRecordsBefore = await profileRepo
+          .getSpeedupConsumptionRecords();
       expect(bravoRecordsBefore, isEmpty);
       expect(await profileRepo.getTotalSpeedupHoursConsumed(), 0.0);
 
@@ -311,7 +330,8 @@ void main() {
       );
       await profileRepo.addSpeedupConsumptionRecord(recordB);
 
-      final bravoRecordsAfter = await profileRepo.getSpeedupConsumptionRecords();
+      final bravoRecordsAfter = await profileRepo
+          .getSpeedupConsumptionRecords();
       expect(bravoRecordsAfter.length, 1);
       expect(bravoRecordsAfter.first.battleTitle, 'معركة برافو المستقلة');
       expect(await profileRepo.getTotalSpeedupHoursConsumed(), 48.0);
@@ -328,7 +348,8 @@ void main() {
         ),
       );
 
-      final alphaRecordsRestored = await profileRepo.getSpeedupConsumptionRecords();
+      final alphaRecordsRestored = await profileRepo
+          .getSpeedupConsumptionRecords();
       expect(alphaRecordsRestored.length, 1);
       expect(alphaRecordsRestored.first.id, 'cons_alpha_1');
       expect(alphaRecordsRestored.first.battleTitle, 'معركة ألفا الخاصة');
@@ -354,20 +375,24 @@ void main() {
 
       // Record speedup consumption with some older records
       final now = DateTime.now().toUtc();
-      await speedupRepo.addConsumptionRecord(SpeedupConsumptionRecord(
-        id: 'speedup_old',
-        speedupType: 'healing',
-        tierKey: 'h1',
-        quantity: 5,
-        timestamp: now.subtract(const Duration(days: 100)),
-      ));
-      await speedupRepo.addConsumptionRecord(SpeedupConsumptionRecord(
-        id: 'speedup_new',
-        speedupType: 'universal',
-        tierKey: 'h2',
-        quantity: 4,
-        timestamp: now.subtract(const Duration(days: 10)),
-      ));
+      await speedupRepo.addConsumptionRecord(
+        SpeedupConsumptionRecord(
+          id: 'speedup_old',
+          speedupType: 'healing',
+          tierKey: 'h1',
+          quantity: 5,
+          timestamp: now.subtract(const Duration(days: 100)),
+        ),
+      );
+      await speedupRepo.addConsumptionRecord(
+        SpeedupConsumptionRecord(
+          id: 'speedup_new',
+          speedupType: 'universal',
+          tierKey: 'h2',
+          quantity: 4,
+          timestamp: now.subtract(const Duration(days: 10)),
+        ),
+      );
 
       // Trigger retrieval which prunes operational records
       final speedupRecords = await speedupRepo.getConsumptionRecords();

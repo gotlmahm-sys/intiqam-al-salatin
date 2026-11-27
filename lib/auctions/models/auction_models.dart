@@ -73,7 +73,8 @@ class TacticalAuctionItem {
       descriptionArabic: descriptionArabic ?? this.descriptionArabic,
       startingBidCoins: startingBidCoins ?? this.startingBidCoins,
       minimumBidIncrement: minimumBidIncrement ?? this.minimumBidIncrement,
-      currentHighestBidCoins: currentHighestBidCoins ?? this.currentHighestBidCoins,
+      currentHighestBidCoins:
+          currentHighestBidCoins ?? this.currentHighestBidCoins,
       highestBidderUserId: highestBidderUserId ?? this.highestBidderUserId,
       highestBidderDisplayName:
           highestBidderDisplayName ?? this.highestBidderDisplayName,
@@ -84,20 +85,20 @@ class TacticalAuctionItem {
   }
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'kingdomId': kingdomId,
-        'warId': warId,
-        'titleArabic': titleArabic,
-        'descriptionArabic': descriptionArabic,
-        'startingBidCoins': startingBidCoins,
-        'minimumBidIncrement': minimumBidIncrement,
-        'currentHighestBidCoins': currentHighestBidCoins,
-        'highestBidderUserId': highestBidderUserId,
-        'highestBidderDisplayName': highestBidderDisplayName,
-        'status': status.name,
-        'createdAt': createdAt.toIso8601String(),
-        'expiresAt': expiresAt.toIso8601String(),
-      };
+    'id': id,
+    'kingdomId': kingdomId,
+    'warId': warId,
+    'titleArabic': titleArabic,
+    'descriptionArabic': descriptionArabic,
+    'startingBidCoins': startingBidCoins,
+    'minimumBidIncrement': minimumBidIncrement,
+    'currentHighestBidCoins': currentHighestBidCoins,
+    'highestBidderUserId': highestBidderUserId,
+    'highestBidderDisplayName': highestBidderDisplayName,
+    'status': status.name,
+    'createdAt': createdAt.toIso8601String(),
+    'expiresAt': expiresAt.toIso8601String(),
+  };
 
   factory TacticalAuctionItem.fromMap(Map<String, dynamic> map) {
     return TacticalAuctionItem(
@@ -117,9 +118,11 @@ class TacticalAuctionItem {
         (s) => s.name == map['status'],
         orElse: () => AuctionStatus.active,
       ),
-      createdAt: DateTime.tryParse(map['createdAt']?.toString() ?? '') ??
+      createdAt:
+          DateTime.tryParse(map['createdAt']?.toString() ?? '') ??
           DateTime.now().toUtc(),
-      expiresAt: DateTime.tryParse(map['expiresAt']?.toString() ?? '') ??
+      expiresAt:
+          DateTime.tryParse(map['expiresAt']?.toString() ?? '') ??
           DateTime.now().toUtc(),
     );
   }
@@ -144,13 +147,13 @@ class AuctionBid {
   });
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'auctionId': auctionId,
-        'bidderUserId': bidderUserId,
-        'bidderDisplayName': bidderDisplayName,
-        'amountCoins': amountCoins,
-        'timestamp': timestamp.toIso8601String(),
-      };
+    'id': id,
+    'auctionId': auctionId,
+    'bidderUserId': bidderUserId,
+    'bidderDisplayName': bidderDisplayName,
+    'amountCoins': amountCoins,
+    'timestamp': timestamp.toIso8601String(),
+  };
 
   factory AuctionBid.fromMap(Map<String, dynamic> map) {
     return AuctionBid(
@@ -159,7 +162,8 @@ class AuctionBid {
       bidderUserId: map['bidderUserId']?.toString() ?? '',
       bidderDisplayName: map['bidderDisplayName']?.toString() ?? '',
       amountCoins: (map['amountCoins'] as num?)?.toDouble() ?? 0.0,
-      timestamp: DateTime.tryParse(map['timestamp']?.toString() ?? '') ??
+      timestamp:
+          DateTime.tryParse(map['timestamp']?.toString() ?? '') ??
           DateTime.now().toUtc(),
     );
   }

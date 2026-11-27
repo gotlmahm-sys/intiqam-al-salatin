@@ -17,12 +17,12 @@ class MarchSpeedupStep {
   });
 
   Map<String, dynamic> toMap() => {
-        'label': label,
-        'reductionFactor': reductionFactor,
-        'beforeSeconds': beforeSeconds,
-        'afterSeconds': afterSeconds,
-        'timestamp': timestamp.toIso8601String(),
-      };
+    'label': label,
+    'reductionFactor': reductionFactor,
+    'beforeSeconds': beforeSeconds,
+    'afterSeconds': afterSeconds,
+    'timestamp': timestamp.toIso8601String(),
+  };
 }
 
 /// نتيجة حساب المسيرة
@@ -70,7 +70,8 @@ class MarchSpeedupCalculatorEngine {
   /// حساب المسافة والزمن التقديري بين نقطتين إحداثيتين
   /// [secondsPerTile]: الثواني المستغرقة لقطع بلاطة واحدة بالسرعة الافتراضية
   /// [speedBonusPercent]: نسبة زيادة سرعة المسيرة (مثلاً 50% = 0.50)
-  static ({double distance, int marchDurationSeconds}) calculateCoordinateMarch({
+  static ({double distance, int marchDurationSeconds})
+  calculateCoordinateMarch({
     required int x1,
     required int y1,
     required int x2,
@@ -82,8 +83,10 @@ class MarchSpeedupCalculatorEngine {
     final dy = (y2 - y1).toDouble();
     final distance = math.sqrt(dx * dx + dy * dy);
 
-    final effectiveSpeedMultiplier = 1.0 + (speedBonusPercent / 100.0).clamp(0.0, 10.0);
-    final totalSeconds = (distance * secondsPerTile / effectiveSpeedMultiplier).round();
+    final effectiveSpeedMultiplier =
+        1.0 + (speedBonusPercent / 100.0).clamp(0.0, 10.0);
+    final totalSeconds = (distance * secondsPerTile / effectiveSpeedMultiplier)
+        .round();
 
     return (
       distance: double.parse(distance.toStringAsFixed(2)),

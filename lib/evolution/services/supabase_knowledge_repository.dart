@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -51,22 +52,20 @@ class ImageUploadResult {
   factory ImageUploadResult.success({
     required String storagePath,
     String? signedUrl,
-  }) =>
-      ImageUploadResult._(
-        isSuccess: true,
-        storagePath: storagePath,
-        signedUrl: signedUrl,
-      );
+  }) => ImageUploadResult._(
+    isSuccess: true,
+    storagePath: storagePath,
+    signedUrl: signedUrl,
+  );
 
   factory ImageUploadResult.failure(
     String error, {
     DatabaseDiagnosticError? diagnosticError,
-  }) =>
-      ImageUploadResult._(
-        isSuccess: false,
-        errorMessage: error,
-        diagnosticError: diagnosticError,
-      );
+  }) => ImageUploadResult._(
+    isSuccess: false,
+    errorMessage: error,
+    diagnosticError: diagnosticError,
+  );
 }
 
 /// نتيجة الحفظ السحابي (منشور + صورة)
@@ -106,9 +105,9 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
     SupabaseAuthService? authService,
     KnowledgeCacheService? cacheService,
     SupabaseClient? client,
-  })  : _authService = authService ?? SupabaseAuthService.instance,
-        _cacheService = cacheService ?? KnowledgeCacheService(),
-        _client = client ?? SupabaseService.client;
+  }) : _authService = authService ?? SupabaseAuthService.instance,
+       _cacheService = cacheService ?? KnowledgeCacheService(),
+       _client = client ?? SupabaseService.client;
 
   /// هل الاتصال السحابي متاح؟
   bool get _isCloudAvailable =>
@@ -141,8 +140,9 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
   /// التحقق من مطابقة المعرف لصيغة UUID القياسية
   static bool isValidUuid(String? id) {
     if (id == null || id.isEmpty) return false;
-    return RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
-        .hasMatch(id.trim());
+    return RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+    ).hasMatch(id.trim());
   }
 
   /// معرف المستخدم الموثق بـ Supabase Auth الحقيقي كـ UUID
@@ -177,7 +177,8 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
 
     if (!_isCloudAvailable) {
       return ImageUploadResult.failure(
-          'الاتصال السحابي غير متاح حالياً، تحقق من المفاتيح والاتصال.');
+        'الاتصال السحابي غير متاح حالياً، تحقق من المفاتيح والاتصال.',
+      );
     }
 
     // المسار: authUserId/postId.ext — يضمن عزل كل مالك في مجلده وفق سياسة Storage RLS
@@ -185,7 +186,9 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
     final mimeType = _mimeTypeFromExtension(extension);
 
     try {
-      await _client!.storage.from(_bucketName).uploadBinary(
+      await _client!.storage
+          .from(_bucketName)
+          .uploadBinary(
             storagePath,
             bytes,
             fileOptions: FileOptions(
@@ -209,7 +212,9 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
         operation: 'رفع الصورة إلى التخزين السحابي (uploadBinary)',
         targetEntity: 'storage.objects/$_bucketName',
       );
-      debugPrint('[SupabaseKnowledgeRepository] uploadImage StorageException: $diag');
+      debugPrint(
+        '[SupabaseKnowledgeRepository] uploadImage StorageException: $diag',
+      );
       return ImageUploadResult.failure(
         diag.userFriendlyArabicMessage,
         diagnosticError: diag,
@@ -293,7 +298,9 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
         await _cacheCategoriesToLocal(categories);
         return categories;
       } catch (e) {
-        debugPrint('[SupabaseKnowledgeRepository] getCategories cloud error: $e');
+        debugPrint(
+          '[SupabaseKnowledgeRepository] getCategories cloud error: $e',
+        );
         // التراجع للكاش المحلي
       }
     }
@@ -331,7 +338,8 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
   }
 
   Future<void> _cacheCategoriesToLocal(
-      List<EvolutionCategory> categories) async {
+    List<EvolutionCategory> categories,
+  ) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(
@@ -373,8 +381,10 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
   }
 
   @override
-  Future<void> saveCategory(EvolutionCategory category,
-      {AppRole? callerRole}) async {
+  Future<void> saveCategory(
+    EvolutionCategory category, {
+    AppRole? callerRole,
+  }) async {
     await _assertOwnerRole(callerRole);
 
     if (_isCloudAvailable) {
@@ -393,7 +403,9 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
         await getCategories(includeInactive: true); // يحدث الكاش
         return;
       } catch (e) {
-        debugPrint('[SupabaseKnowledgeRepository] saveCategory cloud error: $e');
+        debugPrint(
+          '[SupabaseKnowledgeRepository] saveCategory cloud error: $e',
+        );
       }
     }
 
@@ -418,8 +430,11 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
   }
 
   @override
-  Future<void> deleteCategory(String categoryId,
-      {AppRole? callerRole, bool permanent = false}) async {
+  Future<void> deleteCategory(
+    String categoryId, {
+    AppRole? callerRole,
+    bool permanent = false,
+  }) async {
     await _assertOwnerRole(callerRole);
 
     if (_isCloudAvailable) {
@@ -432,11 +447,13 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
         } else {
           await _client!
               .from('knowledge_categories')
-              .update({'is_active': false}).eq('id', categoryId);
+              .update({'is_active': false})
+              .eq('id', categoryId);
         }
       } catch (e) {
         debugPrint(
-            '[SupabaseKnowledgeRepository] deleteCategory cloud error: $e');
+          '[SupabaseKnowledgeRepository] deleteCategory cloud error: $e',
+        );
       }
     }
 
@@ -485,12 +502,15 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
           supaQuery = supaQuery.ilike('publisher_name', '%$publisherName%');
         }
         if (personName != null && personName.isNotEmpty) {
-          supaQuery =
-              supaQuery.ilike('associated_person_name', '%$personName%');
+          supaQuery = supaQuery.ilike(
+            'associated_person_name',
+            '%$personName%',
+          );
         }
         if (query != null && query.isNotEmpty) {
           supaQuery = supaQuery.or(
-              'title.ilike.%$query%,description.ilike.%$query%,raw_ocr_text.ilike.%$query%');
+            'title.ilike.%$query%,description.ilike.%$query%,raw_ocr_text.ilike.%$query%',
+          );
         }
 
         final response = await supaQuery
@@ -500,21 +520,21 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
         final posts = await Future.wait(
           (response as List).map(
             (row) => _postFromCloudRow(
-                row as Map<String, dynamic>, isOwner, effectiveUserId),
+              row as Map<String, dynamic>,
+              isOwner,
+              effectiveUserId,
+            ),
           ),
         );
 
-        final filtered = posts
-            .where((p) {
-              if (isOwner) {
-                return p.isPublished ||
-                    p.ownerUserId == effectiveUserId;
-              }
-              // للاعبين: المنشور فقط ومسموح بمملكته
-              return p.isPublished &&
-                  p.canViewForKingdom(userKingdomNumber, isOwner: false);
-            })
-            .toList();
+        final filtered = posts.where((p) {
+          if (isOwner) {
+            return p.isPublished || p.ownerUserId == effectiveUserId;
+          }
+          // للاعبين: المنشور فقط ومسموح بمملكته
+          return p.isPublished &&
+              p.canViewForKingdom(userKingdomNumber, isOwner: false);
+        }).toList();
 
         // حفظ في الكاش المحلي
         await _cachePostsToLocal(filtered);
@@ -558,15 +578,15 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
       // فلترة الصلاحيات
       if (!isOwner) {
         list = list
-            .where((p) =>
-                p.isPublished &&
-                p.canViewForKingdom(userKingdomNumber, isOwner: false))
+            .where(
+              (p) =>
+                  p.isPublished &&
+                  p.canViewForKingdom(userKingdomNumber, isOwner: false),
+            )
             .toList();
       } else {
         list = list
-            .where((p) =>
-                p.isPublished ||
-                p.ownerUserId == effectiveUserId)
+            .where((p) => p.isPublished || p.ownerUserId == effectiveUserId)
             .toList();
       }
 
@@ -578,33 +598,43 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
       }
       if (publisherName != null && publisherName.isNotEmpty) {
         list = list
-            .where((p) =>
-                p.publisherName.toLowerCase().contains(publisherName.toLowerCase()))
+            .where(
+              (p) => p.publisherName.toLowerCase().contains(
+                publisherName.toLowerCase(),
+              ),
+            )
             .toList();
       }
       if (personName != null && personName.isNotEmpty) {
         list = list
-            .where((p) =>
-                (p.associatedPersonName ?? '')
-                    .toLowerCase()
-                    .contains(personName.toLowerCase()))
+            .where(
+              (p) => (p.associatedPersonName ?? '').toLowerCase().contains(
+                personName.toLowerCase(),
+              ),
+            )
             .toList();
       }
       if (query != null && query.isNotEmpty) {
         final q = query.toLowerCase();
         list = list
-            .where((p) =>
-                p.title.toLowerCase().contains(q) ||
-                p.description.toLowerCase().contains(q) ||
-                p.rawOcrText.toLowerCase().contains(q) ||
-                p.keywords.any((k) => k.toLowerCase().contains(q)) ||
-                p.cards.any((c) =>
-                    c.cardName.toLowerCase().contains(q) ||
-                    c.fullAttributes.toLowerCase().contains(q) ||
-                    c.specialEffect.toLowerCase().contains(q)) ||
-                p.qaItems.any((qa) =>
-                    qa.question.toLowerCase().contains(q) ||
-                    qa.answer.toLowerCase().contains(q)))
+            .where(
+              (p) =>
+                  p.title.toLowerCase().contains(q) ||
+                  p.description.toLowerCase().contains(q) ||
+                  p.rawOcrText.toLowerCase().contains(q) ||
+                  p.keywords.any((k) => k.toLowerCase().contains(q)) ||
+                  p.cards.any(
+                    (c) =>
+                        c.cardName.toLowerCase().contains(q) ||
+                        c.fullAttributes.toLowerCase().contains(q) ||
+                        c.specialEffect.toLowerCase().contains(q),
+                  ) ||
+                  p.qaItems.any(
+                    (qa) =>
+                        qa.question.toLowerCase().contains(q) ||
+                        qa.answer.toLowerCase().contains(q),
+                  ),
+            )
             .toList();
       }
 
@@ -623,14 +653,18 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
       if (str != null && str.isNotEmpty) {
         try {
           final decoded = jsonDecode(str) as List<dynamic>;
-          existing.addAll(decoded
-              .map((m) => KnowledgePost.fromMap(m as Map<String, dynamic>)));
+          existing.addAll(
+            decoded.map(
+              (m) => KnowledgePost.fromMap(m as Map<String, dynamic>),
+            ),
+          );
         } catch (_) {}
       }
 
       // اندمج: الأحدث يفوز
       final merged = Map<String, KnowledgePost>.fromEntries(
-          existing.map((p) => MapEntry(p.id, p)));
+        existing.map((p) => MapEntry(p.id, p)),
+      );
       for (final p in posts) {
         final existing_ = merged[p.id];
         if (existing_ == null || p.version >= existing_.version) {
@@ -657,9 +691,9 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
             .timeout(const Duration(seconds: 10));
 
         if (response != null) {
-          final isOwner = await _authService.getEffectiveRole() == AppRole.owner;
-          return await _postFromCloudRow(
-              response, isOwner, _currentUserId);
+          final isOwner =
+              await _authService.getEffectiveRole() == AppRole.owner;
+          return await _postFromCloudRow(response, isOwner, _currentUserId);
         }
       } catch (e) {
         debugPrint('[SupabaseKnowledgeRepository] getPostById cloud error: $e');
@@ -681,15 +715,21 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
   }
 
   @override
-  Future<void> savePost(KnowledgePost post, {AppRole? callerRole, bool requireCloudAuth = false}) async {
+  Future<void> savePost(
+    KnowledgePost post, {
+    AppRole? callerRole,
+    bool requireCloudAuth = false,
+  }) async {
     await _assertOwnerRole(callerRole);
 
     final authUserId = _authenticatedSupabaseUserId;
-    final isPublishing = post.status == EvolutionTableStatus.published ||
+    final isPublishing =
+        post.status == EvolutionTableStatus.published ||
         post.status == EvolutionTableStatus.hidden;
 
     // 1. الحفظ المحلي الموثوق دائماً كمسودة أو سجل محلي لضمان عدم ضياع عمل وتعديلات المستخدم
-    final localOwnerId = authUserId ??
+    final localOwnerId =
+        authUserId ??
         (post.ownerUserId.isNotEmpty
             ? post.ownerUserId
             : (_currentUserId.isNotEmpty ? _currentUserId : 'local_owner'));
@@ -706,7 +746,8 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
     if (isPublishing && (_client != null || requireCloudAuth)) {
       if (!_isCloudAvailable || authUserId == null) {
         throw UnauthorizedOperationException(
-          message: 'تعذر النشر السحابي: لا توجد جلسة موثقة لمالك النظام بمعرّف UUID صالح في Supabase. '
+          message:
+              'تعذر النشر السحابي: لا توجد جلسة موثقة لمالك النظام بمعرّف UUID صالح في Supabase. '
               'الجلسة الحالية (${_currentUserId.isNotEmpty ? _currentUserId : "غير مسجل"}) محددة كحساب محلي أو تجريبي. '
               'تم حفظ التعديلات كمسودة محلية بأمان على هذا الجهاز. '
               'يجب تسجيل الدخول الفعلي بحساب المالك السحابي للنشر في السحابة.',
@@ -747,7 +788,9 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
       // حفظ المسودة (Draft): إذا كان الاتصال السحابي متاحاً ومعرف المالك صالح، نقوم بمزامنة المسودة سحابياً أيضاً
       if (_isCloudAvailable && authUserId != null) {
         try {
-          final cloudRow = _postToCloudRow(localPost.copyWith(ownerUserId: authUserId));
+          final cloudRow = _postToCloudRow(
+            localPost.copyWith(ownerUserId: authUserId),
+          );
           await _client!
               .from('knowledge_posts')
               .upsert(cloudRow)
@@ -768,7 +811,8 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
       try {
         final decoded = jsonDecode(str) as List<dynamic>;
         allPosts.addAll(
-            decoded.map((m) => KnowledgePost.fromMap(m as Map<String, dynamic>)));
+          decoded.map((m) => KnowledgePost.fromMap(m as Map<String, dynamic>)),
+        );
       } catch (_) {}
     }
     final idx = allPosts.indexWhere((p) => p.id == post.id);
@@ -795,7 +839,10 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
       try {
         await _client!
             .from('knowledge_posts')
-            .update({'status': status.name, 'updated_at': DateTime.now().toUtc().toIso8601String()})
+            .update({
+              'status': status.name,
+              'updated_at': DateTime.now().toUtc().toIso8601String(),
+            })
             .eq('id', postId)
             .timeout(const Duration(seconds: 10));
         _cacheService.invalidateItem(postId);
@@ -805,7 +852,8 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
         return;
       } catch (e) {
         debugPrint(
-            '[SupabaseKnowledgeRepository] updatePostStatus cloud error: $e');
+          '[SupabaseKnowledgeRepository] updatePostStatus cloud error: $e',
+        );
       }
     }
 
@@ -824,10 +872,13 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
 
     if (_isCloudAvailable) {
       try {
-        await _client!.from('knowledge_posts').update({
-          'category_id': targetCategoryId,
-          'updated_at': DateTime.now().toUtc().toIso8601String(),
-        }).eq('id', postId);
+        await _client!
+            .from('knowledge_posts')
+            .update({
+              'category_id': targetCategoryId,
+              'updated_at': DateTime.now().toUtc().toIso8601String(),
+            })
+            .eq('id', postId);
         _cacheService.invalidateItem(postId);
         final post = await getPostById(postId);
         if (post != null) {
@@ -835,7 +886,9 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
         }
         return;
       } catch (e) {
-        debugPrint('[SupabaseKnowledgeRepository] transferPost cloud error: $e');
+        debugPrint(
+          '[SupabaseKnowledgeRepository] transferPost cloud error: $e',
+        );
       }
     }
 
@@ -845,7 +898,11 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
   }
 
   @override
-  Future<void> deletePost(String postId, {AppRole? callerRole, bool permanent = false}) async {
+  Future<void> deletePost(
+    String postId, {
+    AppRole? callerRole,
+    bool permanent = false,
+  }) async {
     await _assertOwnerRole(callerRole);
 
     if (permanent) {
@@ -859,7 +916,9 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
           }
           await _client!.from('knowledge_posts').delete().eq('id', postId);
         } catch (e) {
-          debugPrint('[SupabaseKnowledgeRepository] deletePost cloud error: $e');
+          debugPrint(
+            '[SupabaseKnowledgeRepository] deletePost cloud error: $e',
+          );
         }
       }
 
@@ -882,8 +941,11 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
       _cacheService.clearAll();
     } else {
       // حذف ناعم: تغيير الحالة إلى 'hidden' للحفاظ على السجل التاريخي
-      await updatePostStatus(postId, EvolutionTableStatus.hidden,
-          callerRole: callerRole);
+      await updatePostStatus(
+        postId,
+        EvolutionTableStatus.hidden,
+        callerRole: callerRole,
+      );
     }
   }
 
@@ -935,7 +997,9 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
     if (postStr != null && postStr.isNotEmpty) {
       final authUserId = _authenticatedSupabaseUserId;
       if (authUserId == null) {
-        errors.add('تعذر ترحيل المنشورات سحابياً: لا توجد جلسة موثقة لمالك النظام بمعرّف UUID صالح في Supabase.');
+        errors.add(
+          'تعذر ترحيل المنشورات سحابياً: لا توجد جلسة موثقة لمالك النظام بمعرّف UUID صالح في Supabase.',
+        );
         return errors;
       }
       try {
@@ -950,7 +1014,9 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
             continue;
           }
           try {
-            final cloudRow = _postToCloudRow(post.copyWith(ownerUserId: authUserId));
+            final cloudRow = _postToCloudRow(
+              post.copyWith(ownerUserId: authUserId),
+            );
             await _client!.from('knowledge_posts').upsert(cloudRow);
           } catch (e) {
             errors.add('فشل ترحيل المنشور "${post.title}": $e');
@@ -967,43 +1033,44 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
   // ============================================================================
 
   Map<String, dynamic> _postToCloudRow(KnowledgePost post) => {
-        'id': post.id,
-        'title': post.title,
-        'description': post.description,
-        'publisher_name': post.publisherName,
-        'category_id': post.categoryId.isEmpty
-            ? 'cat_reference_images'
-            : post.categoryId,
-        'content_type': post.contentType.name,
-        // لا نحفظ Base64 في DB — فقط المسار في Storage
-        'image_storage_path': post.imageFingerprint != null &&
-                post.imageFingerprint!.startsWith('storage:')
-            ? post.imageFingerprint!.replaceFirst('storage:', '')
-            : null,
-        'image_file_name': post.imageFileName,
-        'image_fingerprint': post.imageFingerprint,
-        'keywords': post.keywords,
-        'status': post.status.name,
-        'raw_ocr_text': post.rawOcrText,
-        'cards': post.cards.map((c) => c.toMap()).toList(),
-        'qa_items': post.qaItems.map((q) => q.toMap()).toList(),
-        'structured_text': post.structuredText,
-        'table_id': post.tableId,
-        'associated_person_name': post.associatedPersonName,
-        'display_options': () {
-          final opts = Map<String, dynamic>.from(post.displayOptions);
-          if (post.targetKingdoms.isNotEmpty) {
-            opts['targetKingdoms'] = post.targetKingdoms;
-            opts['scope'] = 'selectedKingdoms';
-          }
-          return opts;
-        }(),
-        'original_discount_percentage': post.originalDiscountPercentage,
-        'version': post.version,
-        'owner_user_id': post.ownerUserId,
-        'created_at': post.createdAt.toIso8601String(),
-        'updated_at': post.updatedAt.toIso8601String(),
-      };
+    'id': post.id,
+    'title': post.title,
+    'description': post.description,
+    'publisher_name': post.publisherName,
+    'category_id': post.categoryId.isEmpty
+        ? 'cat_reference_images'
+        : post.categoryId,
+    'content_type': post.contentType.name,
+    // لا نحفظ Base64 في DB — فقط المسار في Storage
+    'image_storage_path':
+        post.imageFingerprint != null &&
+            post.imageFingerprint!.startsWith('storage:')
+        ? post.imageFingerprint!.replaceFirst('storage:', '')
+        : null,
+    'image_file_name': post.imageFileName,
+    'image_fingerprint': post.imageFingerprint,
+    'keywords': post.keywords,
+    'status': post.status.name,
+    'raw_ocr_text': post.rawOcrText,
+    'cards': post.cards.map((c) => c.toMap()).toList(),
+    'qa_items': post.qaItems.map((q) => q.toMap()).toList(),
+    'structured_text': post.structuredText,
+    'table_id': post.tableId,
+    'associated_person_name': post.associatedPersonName,
+    'display_options': () {
+      final opts = Map<String, dynamic>.from(post.displayOptions);
+      if (post.targetKingdoms.isNotEmpty) {
+        opts['targetKingdoms'] = post.targetKingdoms;
+        opts['scope'] = 'selectedKingdoms';
+      }
+      return opts;
+    }(),
+    'original_discount_percentage': post.originalDiscountPercentage,
+    'version': post.version,
+    'owner_user_id': post.ownerUserId,
+    'created_at': post.createdAt.toIso8601String(),
+    'updated_at': post.updatedAt.toIso8601String(),
+  };
 
   Future<KnowledgePost> _postFromCloudRow(
     Map<String, dynamic> row,
@@ -1019,7 +1086,9 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
             .from(_bucketName)
             .createSignedUrl(storagePath, _signedUrlExpirySeconds);
       } catch (e) {
-        debugPrint('[SupabaseKnowledgeRepository] createSignedUrl error for $storagePath: $e');
+        debugPrint(
+          '[SupabaseKnowledgeRepository] createSignedUrl error for $storagePath: $e',
+        );
       }
     }
 
@@ -1092,7 +1161,8 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
       imageFingerprint: storagePath != null && storagePath.isNotEmpty
           ? 'storage:$storagePath'
           : row['image_fingerprint']?.toString(),
-      keywords: (row['keywords'] as List<dynamic>?)
+      keywords:
+          (row['keywords'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
           const [],
@@ -1105,13 +1175,15 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
       associatedPersonName: row['associated_person_name']?.toString(),
       displayOptions: displayOptions,
       targetKingdoms: targetKingdoms,
-      originalDiscountPercentage:
-          (row['original_discount_percentage'] as num?)?.toDouble(),
+      originalDiscountPercentage: (row['original_discount_percentage'] as num?)
+          ?.toDouble(),
       version: (row['version'] as num?)?.toInt() ?? 1,
       ownerUserId: row['owner_user_id']?.toString() ?? '',
-      createdAt: DateTime.tryParse(row['created_at']?.toString() ?? '') ??
+      createdAt:
+          DateTime.tryParse(row['created_at']?.toString() ?? '') ??
           DateTime.now().toUtc(),
-      updatedAt: DateTime.tryParse(row['updated_at']?.toString() ?? '') ??
+      updatedAt:
+          DateTime.tryParse(row['updated_at']?.toString() ?? '') ??
           DateTime.now().toUtc(),
     );
   }
@@ -1122,14 +1194,17 @@ class SupabaseKnowledgeRepository implements KnowledgeBaseRepository {
       name: row['name']?.toString() ?? '',
       description: row['description']?.toString() ?? '',
       publisherName: row['publisher_name']?.toString() ?? 'الناشر الرسمي',
-      keywords: (row['keywords'] as List<dynamic>?)
+      keywords:
+          (row['keywords'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
           const [],
       isActive: row['is_active'] == true,
-      createdAt: DateTime.tryParse(row['created_at']?.toString() ?? '') ??
+      createdAt:
+          DateTime.tryParse(row['created_at']?.toString() ?? '') ??
           DateTime.now().toUtc(),
-      updatedAt: DateTime.tryParse(row['updated_at']?.toString() ?? '') ??
+      updatedAt:
+          DateTime.tryParse(row['updated_at']?.toString() ?? '') ??
           DateTime.now().toUtc(),
     );
   }

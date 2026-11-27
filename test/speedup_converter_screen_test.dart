@@ -35,7 +35,9 @@ void main() {
       await tester.drag(mainList, const Offset(0, -350));
       await tester.pumpAndSettle();
 
-      final section2Text = find.textContaining('2. موزع التسريعات وتحديد الاستهلاك');
+      final section2Text = find.textContaining(
+        '2. موزع التسريعات وتحديد الاستهلاك',
+      );
       expect(section2Text, findsOneWidget);
 
       await tester.drag(mainList, const Offset(0, -350));

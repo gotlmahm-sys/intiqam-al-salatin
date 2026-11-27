@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import '../models/evolution_table_models.dart';
 
 /// نتيجة فحص واستيراد بيانات جدول المارد الجديد 1-300
@@ -35,8 +36,11 @@ class Titan300ImportResult {
   int get totalRowsCount => rows.length;
   int get unconfirmedCount => unconfirmedLevels.length;
   int get milestoneCount => milestoneLevelsFound.length;
-  String get suggestedTableName => table?.tableName ?? Titan300JsonImporter.defaultTableName;
-  String get errorMessageArabic => errors.isNotEmpty ? errors.join('\n') : (warnings.isNotEmpty ? warnings.join('\n') : '');
+  String get suggestedTableName =>
+      table?.tableName ?? Titan300JsonImporter.defaultTableName;
+  String get errorMessageArabic => errors.isNotEmpty
+      ? errors.join('\n')
+      : (warnings.isNotEmpty ? warnings.join('\n') : '');
 }
 
 /// خدمة استيراد والتحقق من صحة بيانات جدول المارد الجديد بالتخفيض 1-300
@@ -84,7 +88,8 @@ class Titan300JsonImporter {
     final unconfirmedLevels = <int>[];
     final milestoneLevelsFound = <int>[];
 
-    final effectiveMilestoneName = (milestoneResourceName != null &&
+    final effectiveMilestoneName =
+        (milestoneResourceName != null &&
             milestoneResourceName.trim().isNotEmpty)
         ? milestoneResourceName.trim()
         : defaultMilestoneResourceName;
@@ -104,7 +109,8 @@ class Titan300JsonImporter {
         if (decoded is List) {
           rawList = decoded;
         } else if (decoded is Map<String, dynamic>) {
-          rawList = decoded['levels'] ??
+          rawList =
+              decoded['levels'] ??
               decoded['records'] ??
               decoded['stages'] ??
               decoded['data'] ??
@@ -112,7 +118,9 @@ class Titan300JsonImporter {
         } else {
           return const Titan300ImportResult(
             isValid: false,
-            errors: ['بنية JSON غير مدعومة. يجب أن تكون قائمة أو كائن يحتوي على سجلات.'],
+            errors: [
+              'بنية JSON غير مدعومة. يجب أن تكون قائمة أو كائن يحتوي على سجلات.',
+            ],
           );
         }
       } catch (e) {
@@ -124,7 +132,8 @@ class Titan300JsonImporter {
     } else if (jsonData is List) {
       rawList = jsonData;
     } else if (jsonData is Map<String, dynamic>) {
-      rawList = jsonData['levels'] ??
+      rawList =
+          jsonData['levels'] ??
           jsonData['records'] ??
           jsonData['stages'] ??
           jsonData['data'] ??
@@ -178,14 +187,16 @@ class Titan300JsonImporter {
       }
 
       // تحديد هل هذا سجل مفصلي إضافي
-      final isMilestoneExplicit = item['is_milestone'] == true ||
+      final isMilestoneExplicit =
+          item['is_milestone'] == true ||
           item['type'] == 'milestone' ||
           item['record_type'] == 'milestone' ||
           item.containsKey('milestone_cost') ||
           item.containsKey('milestone_value');
 
       // استخراج تكلفة المورد الأساسي (لهب)
-      final rawFlame = item['gold_cost'] ??
+      final rawFlame =
+          item['gold_cost'] ??
           item['flame_cost'] ??
           item['لهب'] ??
           item['اللهب'] ??
@@ -195,7 +206,8 @@ class Titan300JsonImporter {
           : num.tryParse(rawFlame?.toString() ?? '');
 
       // استخراج تكلفة المورد المفصلي إن وجدت كحقل مخصص
-      final rawMilestone = item['milestone_cost'] ??
+      final rawMilestone =
+          item['milestone_cost'] ??
           item['milestone_value'] ??
           item['مورد_مفصلي'] ??
           item['مورد مفصلي'];
@@ -205,7 +217,8 @@ class Titan300JsonImporter {
 
       // التحقق من حالة التأكيد (عدم الاكتفاء بـ validation_status: verified كدليل مطلق)
       final valStatus = item['validation_status']?.toString().toLowerCase();
-      final isExplicitlyConfirmed = item['is_confirmed'] == true ||
+      final isExplicitlyConfirmed =
+          item['is_confirmed'] == true ||
           item['confirmed'] == true ||
           item['is_verified'] == true;
       // إذا كانت الحالة غير مؤكدة صراحة
@@ -290,9 +303,7 @@ class Titan300JsonImporter {
       final mCost = milestoneCostByLevel[lvl];
       final isConfirmed = confirmationByLevel[lvl] ?? false;
 
-      final costsMap = <String, num>{
-        flameResourceName: fCost,
-      };
+      final costsMap = <String, num>{flameResourceName: fCost};
 
       if (mCost != null && mCost > 0) {
         costsMap[effectiveMilestoneName] = mCost;
@@ -329,8 +340,7 @@ class Titan300JsonImporter {
       tableName: tableName ?? defaultTableName,
       evolutionType: 'تطوير المارد بالتخفيض',
       publisherName: 'الناشر الرسمي',
-      description:
-          'جدول المارد الجديد بالتخفيض من ليفيل 1 إلى ليفيل 300 شامل تكاليف اللهب ومورد المستويات المفصلية كل 10 مستويات.',
+      description: 'جدول المارد الجديد بالتخفيض من ليفيل 1 إلى ليفيل 300 شامل تكاليف اللهب ومورد المستويات المفصلية كل 10 مستويات.',
       keywords: defaultKeywords,
       status: initialStatus,
       levelMeaning: LevelCostMeaning.transitionToLevel,

@@ -5,24 +5,26 @@
 library;
 
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 /// حالة سوبر اللاعب
 enum SuperAbilityState {
-  inactive,   // لم يُفعَّل بعد
-  active,     // نشط (60 دقيقة تعدّ)
-  cooldown,   // فترة الانتظار (بعد انتهاء الساعة)
-  depleted,   // انتهت خصائصه
+  inactive, // لم يُفعَّل بعد
+  active, // نشط (60 دقيقة تعدّ)
+  cooldown, // فترة الانتظار (بعد انتهاء الساعة)
+  depleted, // انتهت خصائصه
 }
 
 /// بيانات سوبر لاعب واحد
 class SuperAbilityEntry {
   final String playerId;
   final String playerName;
-  final int initialAttributes; // عدد الخصائص الابتدائي (عادة 5 مشاه + 5 رماه + 5 فرسان)
-  int remainingAttributes;     // الخصائص المتبقية
+  final int
+  initialAttributes; // عدد الخصائص الابتدائي (عادة 5 مشاه + 5 رماه + 5 فرسان)
+  int remainingAttributes; // الخصائص المتبقية
   SuperAbilityState state;
-  DateTime? activatedAt;       // وقت تفعيل السوبر (UTC)
+  DateTime? activatedAt; // وقت تفعيل السوبر (UTC)
 
   static const int superDurationSeconds = 3600; // ساعة كاملة
 
@@ -30,8 +32,8 @@ class SuperAbilityEntry {
     required this.playerId,
     required this.playerName,
     this.initialAttributes = 15,
-  })  : remainingAttributes = 15,
-        state = SuperAbilityState.inactive;
+  }) : remainingAttributes = 15,
+       state = SuperAbilityState.inactive;
 
   /// يُفعّل السوبر الآن
   void activate() {
@@ -56,11 +58,15 @@ class SuperAbilityEntry {
   }
 
   /// اكتمال السوبر
-  bool get isExpired => state == SuperAbilityState.active && remainingSeconds <= 0;
+  bool get isExpired =>
+      state == SuperAbilityState.active && remainingSeconds <= 0;
 
   /// يُقلّل عدد الخصائص المستخدمة
   void useAttribute(int count) {
-    remainingAttributes = (remainingAttributes - count).clamp(0, initialAttributes);
+    remainingAttributes = (remainingAttributes - count).clamp(
+      0,
+      initialAttributes,
+    );
     if (remainingAttributes <= 0) {
       state = SuperAbilityState.depleted;
     }
@@ -83,7 +89,8 @@ class SuperAbilityTimerWidget extends StatefulWidget {
   });
 
   @override
-  State<SuperAbilityTimerWidget> createState() => _SuperAbilityTimerWidgetState();
+  State<SuperAbilityTimerWidget> createState() =>
+      _SuperAbilityTimerWidgetState();
 }
 
 class _SuperAbilityTimerWidgetState extends State<SuperAbilityTimerWidget> {
@@ -176,7 +183,9 @@ class _SuperAbilityTimerWidgetState extends State<SuperAbilityTimerWidget> {
                 ),
               ] else ...[
                 Text(
-                  entry.state == SuperAbilityState.inactive ? 'لم يُفعَّل' : 'انتهى',
+                  entry.state == SuperAbilityState.inactive
+                      ? 'لم يُفعَّل'
+                      : 'انتهى',
                   style: TextStyle(color: _stateColor, fontSize: 14),
                 ),
               ],
@@ -210,7 +219,10 @@ class _SuperAbilityTimerWidgetState extends State<SuperAbilityTimerWidget> {
                   setState(() => entry.activate());
                   widget.onActivate?.call();
                 },
-                child: const Text('تفعيل السوبر', style: TextStyle(fontSize: 12)),
+                child: const Text(
+                  'تفعيل السوبر',
+                  style: TextStyle(fontSize: 12),
+                ),
               ),
             ),
           ],

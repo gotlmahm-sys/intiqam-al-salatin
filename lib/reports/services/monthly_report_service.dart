@@ -7,10 +7,8 @@ class MonthlyReportService {
   final WarRepository _warRepo;
   final SpeedupConsumptionRepository? speedupRepo;
 
-  MonthlyReportService({
-    WarRepository? warRepo,
-    this.speedupRepo,
-  }) : _warRepo = warRepo ?? LocalWarRepository();
+  MonthlyReportService({WarRepository? warRepo, this.speedupRepo})
+    : _warRepo = warRepo ?? LocalWarRepository();
 
   /// توليد التقرير الشهري لمملكة معينة وفترة شهرية محددة
   Future<MonthlyKingdomReport> generateReport({
@@ -35,13 +33,19 @@ class MonthlyReportService {
 
     for (final war in monthWars) {
       // جمع المشاركين الفريدين
-      final participants = await _warRepo.getParticipants(war.id, userId: overrideUserId);
+      final participants = await _warRepo.getParticipants(
+        war.id,
+        userId: overrideUserId,
+      );
       for (final p in participants) {
         participantUids.add(p.playerId);
       }
 
       // تجميع اللقطات وحساب الخسائر
-      final snapshots = await _warRepo.getSnapshots(war.id, userId: overrideUserId);
+      final snapshots = await _warRepo.getSnapshots(
+        war.id,
+        userId: overrideUserId,
+      );
       for (final s in snapshots) {
         totalLost += s.armyLost;
         totalHealed += s.armyHealed;
@@ -58,7 +62,9 @@ class MonthlyReportService {
     // استهلاك التسريعات الشهري
     double speedupHours = 0.0;
     if (speedupRepo != null) {
-      final speedupRecords = await speedupRepo!.getConsumptionRecords(userId: overrideUserId);
+      final speedupRecords = await speedupRepo!.getConsumptionRecords(
+        userId: overrideUserId,
+      );
       for (final rec in speedupRecords) {
         final recTime = rec.timestamp.toUtc();
         if (recTime.year == year && recTime.month == month) {

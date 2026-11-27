@@ -36,8 +36,10 @@ class WarLiveEvent {
 /// تفصل مصدر البيانات بين البث المحلي الفوري وقناة Supabase Realtime السحابية
 /// دون إنشاء نظام موازٍ ودون المساس بالإنتاج
 class WarEventStreamService {
-  static final WarEventStreamService _instance = WarEventStreamService._internal();
-  final StreamController<WarLiveEvent> _eventController = StreamController<WarLiveEvent>.broadcast();
+  static final WarEventStreamService _instance =
+      WarEventStreamService._internal();
+  final StreamController<WarLiveEvent> _eventController =
+      StreamController<WarLiveEvent>.broadcast();
 
   bool _isRealtimeConnected = false;
   String? _connectedKingdomId;

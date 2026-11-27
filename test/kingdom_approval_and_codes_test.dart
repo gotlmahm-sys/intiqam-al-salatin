@@ -16,24 +16,27 @@ void main() {
       approvalService.clearForTesting();
     });
 
-    test('1. Submits kingdom owner approval request with pending state', () async {
-      final req = await approvalService.submitKingdomOwnerRequest(
-        userId: 'usr-applicant-1',
-        userEmail: 'applicant1@game.com',
-        displayName: 'المتقدم الأول',
-        kingdomId: '1005',
-        notes: 'طلب اعتماد إدارة المملكة 1005',
-      );
+    test(
+      '1. Submits kingdom owner approval request with pending state',
+      () async {
+        final req = await approvalService.submitKingdomOwnerRequest(
+          userId: 'usr-applicant-1',
+          userEmail: 'applicant1@game.com',
+          displayName: 'المتقدم الأول',
+          kingdomId: '1005',
+          notes: 'طلب اعتماد إدارة المملكة 1005',
+        );
 
-      expect(req.id.isNotEmpty, isTrue);
-      expect(req.kingdomId, '1005');
-      expect(req.status, ApprovalStatus.pendingApproval);
-      expect(req.isPending, isTrue);
+        expect(req.id.isNotEmpty, isTrue);
+        expect(req.kingdomId, '1005');
+        expect(req.status, ApprovalStatus.pendingApproval);
+        expect(req.isPending, isTrue);
 
-      final pendingList = await approvalService.fetchPendingRequests();
-      expect(pendingList.length, 1);
-      expect(pendingList.first.id, req.id);
-    });
+        final pendingList = await approvalService.fetchPendingRequests();
+        expect(pendingList.length, 1);
+        expect(pendingList.first.id, req.id);
+      },
+    );
 
     test('2. Anti-Duplicate: Submitting duplicate pending request for same user and kingdom throws', () async {
       await approvalService.submitKingdomOwnerRequest(
@@ -93,7 +96,11 @@ void main() {
       // التحقق من منح العضوية في سياق المملكة النشطة
       final memberships = ActiveKingdomService.instance.availableMemberships;
       expect(
-        memberships.any((m) => m.kingdomNumber == 1010 && m.roleInKingdom == AppRole.kingdomOwner),
+        memberships.any(
+          (m) =>
+              m.kingdomNumber == 1010 &&
+              m.roleInKingdom == AppRole.kingdomOwner,
+        ),
         isTrue,
       );
     });
@@ -129,43 +136,52 @@ void main() {
       authService = SupabaseAuthService.instance;
     });
 
-    test('6. Creates standard invitation and redeems once successfully', () async {
-      final invite = await authService.createInvitation(
-        targetRole: 'player',
-        kingdomId: '1001',
-      );
+    test(
+      '6. Creates standard invitation and redeems once successfully',
+      () async {
+        final invite = await authService.createInvitation(
+          targetRole: 'player',
+          kingdomId: '1001',
+        );
 
-      expect(invite.rawCode, isNotNull);
-      expect(invite.rawCode!.length, 8);
-      expect(invite.isUsed, isFalse);
+        expect(invite.rawCode, isNotNull);
+        expect(invite.rawCode!.length, 8);
+        expect(invite.isUsed, isFalse);
 
-      // استهلاك الرمز لأول مرة
-      final result1 = await authService.redeemInvitationCode(invite.rawCode!);
-      expect(result1.success, isTrue);
-      expect(result1.role, 'player');
-      expect(result1.kingdomId, '1001');
+        // استهلاك الرمز لأول مرة
+        final result1 = await authService.redeemInvitationCode(invite.rawCode!);
+        expect(result1.success, isTrue);
+        expect(result1.role, 'player');
+        expect(result1.kingdomId, '1001');
 
-      // محاولة استهلاك الرمز مرة ثانية تفشل فوراً
-      final result2 = await authService.redeemInvitationCode(invite.rawCode!);
-      expect(result2.success, isFalse);
-      expect(result2.errorMessage, contains('مسبقاً'));
-    });
+        // محاولة استهلاك الرمز مرة ثانية تفشل فوراً
+        final result2 = await authService.redeemInvitationCode(invite.rawCode!);
+        expect(result2.success, isFalse);
+        expect(result2.errorMessage, contains('مسبقاً'));
+      },
+    );
 
-    test('7. Fast 1-minute linking code is instant and respects expiration', () async {
-      final fastToken = await authService.createFastLinkingCode(
-        kingdomId: '1002',
-        targetRole: 'assistant',
-      );
+    test(
+      '7. Fast 1-minute linking code is instant and respects expiration',
+      () async {
+        final fastToken = await authService.createFastLinkingCode(
+          kingdomId: '1002',
+          targetRole: 'assistant',
+        );
 
-      expect(fastToken.isInstantToken, isTrue);
-      expect(fastToken.rawCode, isNotNull);
-      expect(fastToken.rawCode!.length, 6); // 6-digit fast token
-      expect(fastToken.expiresAt.difference(fastToken.createdAt).inMinutes, 1);
+        expect(fastToken.isInstantToken, isTrue);
+        expect(fastToken.rawCode, isNotNull);
+        expect(fastToken.rawCode!.length, 6); // 6-digit fast token
+        expect(
+          fastToken.expiresAt.difference(fastToken.createdAt).inMinutes,
+          1,
+        );
 
-      // استهلاك صالح قبل انتهاء الدقيقة
-      final res = await authService.redeemInvitationCode(fastToken.rawCode!);
-      expect(res.success, isTrue);
-      expect(res.role, 'assistant');
-    });
+        // استهلاك صالح قبل انتهاء الدقيقة
+        final res = await authService.redeemInvitationCode(fastToken.rawCode!);
+        expect(res.success, isTrue);
+        expect(res.role, 'assistant');
+      },
+    );
   });
 }

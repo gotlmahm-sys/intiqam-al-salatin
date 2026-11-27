@@ -16,11 +16,12 @@ class VipService {
     StorageScopeResolver? scopeResolver,
     SupabaseAuthService? authService,
     String? scopedUserId,
-  }) : _scopeResolver = scopeResolver ??
-            StorageScopeResolver(
-              authService: authService,
-              fixedUserId: scopedUserId,
-            );
+  }) : _scopeResolver =
+           scopeResolver ??
+           StorageScopeResolver(
+             authService: authService,
+             fixedUserId: scopedUserId,
+           );
 
   /// جلب فئة الـ VIP للمستخدم الحالي
   /// في بيئة الإنتاج: الافتراضي دائماً هو VipTier.standard دون منح أي رتبة تلقائياً
@@ -60,7 +61,10 @@ class VipService {
   }
 
   /// التحقق من إمكانية حفظ تشكيلة جديدة وفرض الحد الأقصى للباقة
-  Future<void> enforcePresetsLimit(int currentPresetsCount, {String? userId}) async {
+  Future<void> enforcePresetsLimit(
+    int currentPresetsCount, {
+    String? userId,
+  }) async {
     final tier = await getVipTier(userId: userId);
     if (currentPresetsCount >= tier.maxSavedPresets) {
       throw VipLimitExceededException(
@@ -74,7 +78,10 @@ class VipService {
   }
 
   /// التحقق من إمكانية إنشاء قوالب حروب جديدة
-  Future<void> enforceWarTemplatesLimit(int currentTemplatesCount, {String? userId}) async {
+  Future<void> enforceWarTemplatesLimit(
+    int currentTemplatesCount, {
+    String? userId,
+  }) async {
     final tier = await getVipTier(userId: userId);
     if (currentTemplatesCount >= tier.maxWarTemplates) {
       throw VipLimitExceededException(

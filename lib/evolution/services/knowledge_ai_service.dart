@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -108,7 +109,9 @@ class KnowledgeAiService {
     String? publisherName,
   }) async {
     if (mode == KnowledgeExtractionMode.ocrOnly) {
-      return KnowledgeAiResult.failure('الوضع المحدد هو OCR فقط؛ لا يتطلب استدعاء AI.');
+      return KnowledgeAiResult.failure(
+        'الوضع المحدد هو OCR فقط؛ لا يتطلب استدعاء AI.',
+      );
     }
 
     if (_client == null || _client.auth.currentSession == null) {
@@ -121,7 +124,9 @@ class KnowledgeAiService {
       final base64Data = imageBytes != null ? base64Encode(imageBytes) : null;
 
       final payload = {
-        'mode': mode == KnowledgeExtractionMode.aiOnly ? 'ai_only' : 'ocr_plus_ai',
+        'mode': mode == KnowledgeExtractionMode.aiOnly
+            ? 'ai_only'
+            : 'ocr_plus_ai',
         'imageBytesBase64': base64Data,
         'mimeType': mimeType ?? 'image/png',
         'rawOcrText': rawOcrText ?? '',
@@ -143,7 +148,8 @@ class KnowledgeAiService {
       final success = data['success'] == true;
       final isConfigured = data['isConfigured'] != false;
       if (!success) {
-        final msg = data['messageArabic'] as String? ??
+        final msg =
+            data['messageArabic'] as String? ??
             data['error'] as String? ??
             'فشلت معالجة الطلب في خدمة الذكاء الاصطناعي.';
         return KnowledgeAiResult.failure(msg, isKeyConfigured: isConfigured);
@@ -170,7 +176,9 @@ class KnowledgeAiService {
           isKeyConfigured: details['isConfigured'] != false,
         );
       }
-      return KnowledgeAiResult.failure('خطأ أثناء استدعاء وظيفة الذكاء الاصطناعي: ${fe.status} ${fe.reasonPhrase ?? fe.details ?? ""}');
+      return KnowledgeAiResult.failure(
+        'خطأ أثناء استدعاء وظيفة الذكاء الاصطناعي: ${fe.status} ${fe.reasonPhrase ?? fe.details ?? ""}',
+      );
     } catch (e) {
       return KnowledgeAiResult.failure('تعذر إكمال التحليل الذكي: $e');
     }
@@ -207,9 +215,11 @@ class KnowledgeAiService {
       }
     }
 
-    final title = map['detectedTitle'] as String? ?? 'محتوى مستخرج عبر Gemini AI';
+    final title =
+        map['detectedTitle'] as String? ?? 'محتوى مستخرج عبر Gemini AI';
     final desc = map['detectedDescription'] as String? ?? '';
-    final keywords = (map['detectedKeywords'] as List?)
+    final keywords =
+        (map['detectedKeywords'] as List?)
             ?.map((e) => e.toString())
             .where((e) => e.isNotEmpty)
             .toList() ??
@@ -221,7 +231,8 @@ class KnowledgeAiService {
     ExtractedTableCandidate? tableCandidate;
     if (map['extractedTable'] is Map) {
       final tMap = map['extractedTable'] as Map<String, dynamic>;
-      final resources = (tMap['detectedResources'] as List?)
+      final resources =
+          (tMap['detectedResources'] as List?)
               ?.map((e) => e.toString())
               .where((e) => e.isNotEmpty)
               .toList() ??
@@ -241,11 +252,13 @@ class KnowledgeAiService {
                 }
               });
             }
-            rows.add(EvolutionTableRow(
-              level: lvl,
-              costs: costs,
-              isConfirmed: r['isConfirmed'] == true,
-            ));
+            rows.add(
+              EvolutionTableRow(
+                level: lvl,
+                costs: costs,
+                isConfirmed: r['isConfirmed'] == true,
+              ),
+            );
           }
         }
       }
@@ -265,14 +278,16 @@ class KnowledgeAiService {
       int order = 1;
       for (final c in map['extractedCards']) {
         if (c is Map) {
-          cards.add(EvolutionCardRecord(
-            id: 'c_${DateTime.now().millisecondsSinceEpoch}_$order',
-            cardOrder: (c['cardOrder'] as num?)?.toInt() ?? order,
-            cardName: c['cardName'] as String? ?? 'بطاقة $order',
-            fullAttributes: c['fullAttributes'] as String? ?? '',
-            specialEffect: c['specialEffect'] as String? ?? '',
-            isConfirmed: c['isConfirmed'] == true,
-          ));
+          cards.add(
+            EvolutionCardRecord(
+              id: 'c_${DateTime.now().millisecondsSinceEpoch}_$order',
+              cardOrder: (c['cardOrder'] as num?)?.toInt() ?? order,
+              cardName: c['cardName'] as String? ?? 'بطاقة $order',
+              fullAttributes: c['fullAttributes'] as String? ?? '',
+              specialEffect: c['specialEffect'] as String? ?? '',
+              isConfirmed: c['isConfirmed'] == true,
+            ),
+          );
           order++;
         }
       }
@@ -284,12 +299,14 @@ class KnowledgeAiService {
       int idx = 1;
       for (final q in map['extractedQA']) {
         if (q is Map) {
-          qaList.add(KnowledgeQAItem(
-            id: 'qa_${DateTime.now().millisecondsSinceEpoch}_$idx',
-            question: q['question'] as String? ?? '',
-            answer: q['answer'] as String? ?? '',
-            isConfirmed: true,
-          ));
+          qaList.add(
+            KnowledgeQAItem(
+              id: 'qa_${DateTime.now().millisecondsSinceEpoch}_$idx',
+              question: q['question'] as String? ?? '',
+              answer: q['answer'] as String? ?? '',
+              isConfirmed: true,
+            ),
+          );
           idx++;
         }
       }
@@ -305,7 +322,8 @@ class KnowledgeAiService {
       extractedQA: qaList,
       extractedTable: tableCandidate,
       confidenceScore: confidence,
-      unconfirmedCount: cards.where((c) => !c.isConfirmed).length +
+      unconfirmedCount:
+          cards.where((c) => !c.isConfirmed).length +
           (tableCandidate?.unconfirmedCount ?? 0),
       rawOcrText: rawText,
     );

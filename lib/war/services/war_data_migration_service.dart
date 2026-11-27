@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:intiqam_flutter/war/models/war_models.dart';
 
 /// خدمة ترحيل وتوافق البيانات المحلية القديمة والجديدة لمعارك «انتقام السلاطين»
@@ -154,7 +155,8 @@ class WarDataMigrationService {
       return base;
     }
 
-    final derivedCreatedAt = base.createdAt ?? (defaultWarTime ?? DateTime.now()).toUtc();
+    final derivedCreatedAt =
+        base.createdAt ?? (defaultWarTime ?? DateTime.now()).toUtc();
     final derivedUpdatedAt = base.updatedAt ?? derivedCreatedAt;
 
     return base.copyWith(
@@ -173,9 +175,7 @@ class WarDataMigrationService {
     for (final raw in rawJsonList) {
       try {
         final map = jsonDecode(raw) as Map<String, dynamic>;
-        result.add(
-          migrateParticipantMap(map, defaultWarTime: defaultWarTime),
-        );
+        result.add(migrateParticipantMap(map, defaultWarTime: defaultWarTime));
       } catch (_) {}
     }
     return result;

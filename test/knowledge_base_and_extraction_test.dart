@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -23,7 +24,9 @@ class MockImagePickerService extends KnowledgeImagePickerService {
   MockImagePickerService(this.pickResult);
 
   @override
-  Future<KnowledgeImagePickResult> pickImage({ImageSource source = ImageSource.gallery}) async {
+  Future<KnowledgeImagePickResult> pickImage({
+    ImageSource source = ImageSource.gallery,
+  }) async {
     return pickResult;
   }
 }
@@ -37,20 +40,26 @@ void main() {
 
   group('مجموعة الاختبارات الـ 16 الشاملة لمكتبة الصور والمعلومات وحاسبة التطوير', () {
     // 1. استخراج جداول الأرقام
-    test('1. استخراج جداول الأرقام من الصورة بدقة للمستويات والتكاليف والموارد', () async {
-      final engine = GeneralKnowledgeImageExtractionEngine();
-      final result = await engine.extract(
-        imageBytes: Uint8List.fromList([1, 2, 3]),
-        fileName: 'evolution_levels_table.png',
-        hintText: 'جدول تطوير القلعة للمستويات من 1 إلى 350',
-        explicitType: KnowledgeContentType.evolutionTable,
-      );
+    test(
+      '1. استخراج جداول الأرقام من الصورة بدقة للمستويات والتكاليف والموارد',
+      () async {
+        final engine = GeneralKnowledgeImageExtractionEngine();
+        final result = await engine.extract(
+          imageBytes: Uint8List.fromList([1, 2, 3]),
+          fileName: 'evolution_levels_table.png',
+          hintText: 'جدول تطوير القلعة للمستويات من 1 إلى 350',
+          explicitType: KnowledgeContentType.evolutionTable,
+        );
 
-      expect(result.detectedContentType, KnowledgeContentType.evolutionTable);
-      expect(result.extractedTable, isNotNull);
-      expect(result.extractedTable!.extractedRows.isNotEmpty, isTrue);
-      expect(result.extractedTable!.detectedResources.contains('اللهب'), isTrue);
-    });
+        expect(result.detectedContentType, KnowledgeContentType.evolutionTable);
+        expect(result.extractedTable, isNotNull);
+        expect(result.extractedTable!.extractedRows.isNotEmpty, isTrue);
+        expect(
+          result.extractedTable!.detectedResources.contains('اللهب'),
+          isTrue,
+        );
+      },
+    );
 
     // 2. استخراج أسماء البطاقات وخصائصها وتأثيراتها
     test('2. استخراج أسماء البطاقات وخصائصها وتأثيراتها («قمع الحرب» - 179.4 - نزع السلاح)', () async {
@@ -64,10 +73,15 @@ void main() {
       expect(result.detectedContentType, KnowledgeContentType.cardProperties);
       expect(result.extractedCards.isNotEmpty, isTrue);
 
-      final card1 = result.extractedCards.firstWhere((c) => c.cardName == 'قمع الحرب');
+      final card1 = result.extractedCards.firstWhere(
+        (c) => c.cardName == 'قمع الحرب',
+      );
       expect(card1.cardOrder, 1);
       expect(card1.fullAttributes, '179.4');
-      expect(card1.specialEffect, contains('احتمال 100% لنزع سلاح 10% من الجنود'));
+      expect(
+        card1.specialEffect,
+        contains('احتمال 100% لنزع سلاح 10% من الجنود'),
+      );
       // تمييز بعض السجلات كغير مؤكدة لإتاحة مراجعة المالك
       expect(result.extractedCards.any((c) => !c.isConfirmed), isTrue);
     });
@@ -116,17 +130,29 @@ void main() {
     });
 
     // 5. اختيار سؤال وإظهار الإجابة الصحيحة
-    test('5. اختيار سؤال وإظهار الإجابة الصحيحة ديناميكياً بناءً على الحقول', () async {
-      final repo = LocalKnowledgeBaseRepository();
-      final posts = await repo.getPosts();
-      final titanPost = posts.firstWhere((p) => p.title.contains('بطاقات المارد'));
+    test(
+      '5. اختيار سؤال وإظهار الإجابة الصحيحة ديناميكياً بناءً على الحقول',
+      () async {
+        final repo = LocalKnowledgeBaseRepository();
+        final posts = await repo.getPosts();
+        final titanPost = posts.firstWhere(
+          (p) => p.title.contains('بطاقات المارد'),
+        );
 
-      final qa = titanPost.qaItems.firstWhere((q) => q.question.contains('الخصائص الكاملة'));
-      expect(qa.answer, '179.4');
+        final qa = titanPost.qaItems.firstWhere(
+          (q) => q.question.contains('الخصائص الكاملة'),
+        );
+        expect(qa.answer, '179.4');
 
-      final effectQa = titanPost.qaItems.firstWhere((q) => q.question.contains('قمع الحرب'));
-      expect(effectQa.answer, contains('احتمال 100% لنزع سلاح 10% من الجنود'));
-    });
+        final effectQa = titanPost.qaItems.firstWhere(
+          (q) => q.question.contains('قمع الحرب'),
+        );
+        expect(
+          effectQa.answer,
+          contains('احتمال 100% لنزع سلاح 10% من الجنود'),
+        );
+      },
+    );
 
     // 6. التعامل مع الأسئلة التي لا توجد لها إجابة معتمدة
     test('6. التعامل مع الأسئلة التي لا توجد لها إجابة معتمدة («لا توجد بيانات معتمدة لهذه المعلومة»)', () {
@@ -140,7 +166,9 @@ void main() {
         isConfirmed: false,
       );
 
-      final answer = (cardWithoutEffect.isConfirmed && cardWithoutEffect.specialEffect.trim().isNotEmpty)
+      final answer =
+          (cardWithoutEffect.isConfirmed &&
+              cardWithoutEffect.specialEffect.trim().isNotEmpty)
           ? cardWithoutEffect.specialEffect
           : 'لا توجد بيانات معتمدة لهذه المعلومة';
 
@@ -148,18 +176,25 @@ void main() {
     });
 
     // 7. فصل بيانات الصور والجداول دون خلط
-    test('7. فصل بيانات الصور والجداول دون خلط بين السجلات أو المجموعات', () async {
-      final repo = LocalKnowledgeBaseRepository();
-      final posts = await repo.getPosts();
+    test(
+      '7. فصل بيانات الصور والجداول دون خلط بين السجلات أو المجموعات',
+      () async {
+        final repo = LocalKnowledgeBaseRepository();
+        final posts = await repo.getPosts();
 
-      final cardPost = posts.firstWhere((p) => p.contentType == KnowledgeContentType.cardProperties);
-      final imageOnlyPost = posts.firstWhere((p) => p.contentType == KnowledgeContentType.imageOnly);
+        final cardPost = posts.firstWhere(
+          (p) => p.contentType == KnowledgeContentType.cardProperties,
+        );
+        final imageOnlyPost = posts.firstWhere(
+          (p) => p.contentType == KnowledgeContentType.imageOnly,
+        );
 
-      expect(cardPost.id, isNot(equals(imageOnlyPost.id)));
-      expect(cardPost.cards.isNotEmpty, isTrue);
-      expect(imageOnlyPost.cards.isEmpty, isTrue);
-      expect(imageOnlyPost.contentType, KnowledgeContentType.imageOnly);
-    });
+        expect(cardPost.id, isNot(equals(imageOnlyPost.id)));
+        expect(cardPost.cards.isNotEmpty, isTrue);
+        expect(imageOnlyPost.cards.isEmpty, isTrue);
+        expect(imageOnlyPost.contentType, KnowledgeContentType.imageOnly);
+      },
+    );
 
     // 8. استعادة التكلفة الأصلية من الخصم (700 بخصم 30% -> 1000) ومنع خصم 100%
     test('8. استعادة التكلفة الأصلية من الخصم (معادلة الخصم العكسية ومنع 100%)', () {
@@ -211,14 +246,19 @@ void main() {
         updatedAt: now,
         ownerUserId: 'owner_1',
         rates: const [
-          EvolutionRate(id: 'rate_0', name: 'بدون خصم إضافي', discountPercentage: 0),
-          EvolutionRate(id: 'rate_10', name: 'خصم إضافي 10%', discountPercentage: 10),
+          EvolutionRate(
+            id: 'rate_0',
+            name: 'بدون خصم إضافي',
+            discountPercentage: 0,
+          ),
+          EvolutionRate(
+            id: 'rate_10',
+            name: 'خصم إضافي 10%',
+            discountPercentage: 10,
+          ),
         ],
         rows: const [
-          EvolutionTableRow(
-            level: 1,
-            costs: {'اللهب': 0},
-          ),
+          EvolutionTableRow(level: 1, costs: {'اللهب': 0}),
           EvolutionTableRow(
             level: 2,
             costs: {'اللهب': 700}, // القيمة الظاهرة المخفضة بـ 30%
@@ -254,57 +294,80 @@ void main() {
 
       // مقارنة عدة مستويات متسقة
       final multiConsistent = calcService.compareMultiLevelDiscounts([
-        const DerivedDiscountInput(level: 10, visiblePrice: 700, referenceOriginalPrice: 1000),
-        const DerivedDiscountInput(level: 20, visiblePrice: 1400, referenceOriginalPrice: 2000),
-        const DerivedDiscountInput(level: 30, visiblePrice: 2100, referenceOriginalPrice: 3000),
+        const DerivedDiscountInput(
+          level: 10,
+          visiblePrice: 700,
+          referenceOriginalPrice: 1000,
+        ),
+        const DerivedDiscountInput(
+          level: 20,
+          visiblePrice: 1400,
+          referenceOriginalPrice: 2000,
+        ),
+        const DerivedDiscountInput(
+          level: 30,
+          visiblePrice: 2100,
+          referenceOriginalPrice: 3000,
+        ),
       ]);
       expect(multiConsistent.isConsistent, isTrue);
       expect(multiConsistent.averageDiscountPercentage, closeTo(30.0, 0.01));
 
       // مقارنة عدة مستويات غير متسقة
       final multiInconsistent = calcService.compareMultiLevelDiscounts([
-        const DerivedDiscountInput(level: 10, visiblePrice: 700, referenceOriginalPrice: 1000), // 30%
-        const DerivedDiscountInput(level: 20, visiblePrice: 1000, referenceOriginalPrice: 2000), // 50%
+        const DerivedDiscountInput(
+          level: 10,
+          visiblePrice: 700,
+          referenceOriginalPrice: 1000,
+        ), // 30%
+        const DerivedDiscountInput(
+          level: 20,
+          visiblePrice: 1000,
+          referenceOriginalPrice: 2000,
+        ), // 50%
       ]);
       expect(multiInconsistent.isConsistent, isFalse);
     });
 
     // 11. اختيار المستويات المتاحة فقط في الحاسبة
-    test('11. اختيار المستويات المتاحة فقط ورفض المستويات غير المعرفة أو تخمينها', () {
-      final calcService = EvolutionCalculationService();
-      final now = DateTime.now();
+    test(
+      '11. اختيار المستويات المتاحة فقط ورفض المستويات غير المعرفة أو تخمينها',
+      () {
+        final calcService = EvolutionCalculationService();
+        final now = DateTime.now();
 
-      final table = EvolutionTable(
-        id: 'tbl_fixed_levels',
-        categoryId: 'cat_war',
-        tableName: 'جدول محدد المستويات',
-        evolutionType: 'تطوير حربي',
-        description: 'مستويات من 1 إلى 3 فقط',
-        status: EvolutionTableStatus.published,
-        createdAt: now,
-        updatedAt: now,
-        ownerUserId: 'owner_1',
-        rates: const [
-          EvolutionRate(id: 'r0', name: 'أساسي', discountPercentage: 0),
-        ],
-        rows: const [
-          EvolutionTableRow(level: 1, costs: {'لهب': 0}),
-          EvolutionTableRow(level: 2, costs: {'لهب': 100}),
-          EvolutionTableRow(level: 3, costs: {'لهب': 200}),
-        ],
-      );
+        final table = EvolutionTable(
+          id: 'tbl_fixed_levels',
+          categoryId: 'cat_war',
+          tableName: 'جدول محدد المستويات',
+          evolutionType: 'تطوير حربي',
+          description: 'مستويات من 1 إلى 3 فقط',
+          status: EvolutionTableStatus.published,
+          createdAt: now,
+          updatedAt: now,
+          ownerUserId: 'owner_1',
+          rates: const [
+            EvolutionRate(id: 'r0', name: 'أساسي', discountPercentage: 0),
+          ],
+          rows: const [
+            EvolutionTableRow(level: 1, costs: {'لهب': 0}),
+            EvolutionTableRow(level: 2, costs: {'لهب': 100}),
+            EvolutionTableRow(level: 3, costs: {'لهب': 200}),
+          ],
+        );
 
-      // مستوى خارج النطاق (مثلاً مستوى 10)
-      expect(
-        () => calcService.calculate(
-          table: table,
-          fromLevel: 1,
-          toLevel: 10,
-          rate: table.rates.first,
-        ),
-        throwsA(isA<EvolutionCalculationException>()),
-      );
-    });
+        // مستوى خارج النطاق (مثلاً مستوى 10)
+        expect(
+          () => calcService.calculate(
+            table: table,
+            fromLevel: 1,
+            toLevel: 10,
+            rate: table.rates.first,
+          ),
+          throwsA(isA<EvolutionCalculationException>()),
+        );
+      },
+    );
 
     // 12. منع احتساب صفوف الإجماليات مرتين
     test('12. منع احتساب صفوف الإجماليات والمجاميع الفرعية مرتين في التكلفة التراكمية', () {
@@ -349,323 +412,444 @@ void main() {
     });
 
     // 13. عرض الصورة وتكبيرها وتصغيرها وحفظ الكاش
-    testWidgets('13. عرض الصورة الأصلية في نافذة المعاينة والتحقق من حفظ واسترجاع الكاش', (tester) async {
-      final cacheService = KnowledgeCacheService();
-      final sampleBytes = Uint8List.fromList([10, 20, 30, 40]);
+    testWidgets(
+      '13. عرض الصورة الأصلية في نافذة المعاينة والتحقق من حفظ واسترجاع الكاش',
+      (tester) async {
+        final cacheService = KnowledgeCacheService();
+        final sampleBytes = Uint8List.fromList([10, 20, 30, 40]);
 
-      // تخزين بايتات الصورة في الكاش
-      cacheService.cacheImage(imageId: 'img_titan_1', bytes: sampleBytes, version: 1);
+        // تخزين بايتات الصورة في الكاش
+        cacheService.cacheImage(
+          imageId: 'img_titan_1',
+          bytes: sampleBytes,
+          version: 1,
+        );
 
-      // استرجاع الكاش مع التحقق من الإصدار
-      final cachedBytes = cacheService.getCachedImage(imageId: 'img_titan_1', expectedVersion: 1);
-      expect(cachedBytes, isNotNull);
-      expect(cachedBytes!.length, 4);
+        // استرجاع الكاش مع التحقق من الإصدار
+        final cachedBytes = cacheService.getCachedImage(
+          imageId: 'img_titan_1',
+          expectedVersion: 1,
+        );
+        expect(cachedBytes, isNotNull);
+        expect(cachedBytes!.length, 4);
 
-      // إبطال الكاش عند تغير الإصدار
-      final outdatedBytes = cacheService.getCachedImage(imageId: 'img_titan_1', expectedVersion: 2);
-      expect(outdatedBytes, isNull);
+        // إبطال الكاش عند تغير الإصدار
+        final outdatedBytes = cacheService.getCachedImage(
+          imageId: 'img_titan_1',
+          expectedVersion: 2,
+        );
+        expect(outdatedBytes, isNull);
 
-      // اختبار نافذة المعاينة الرسومية
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: ReferenceImageViewerDialog(
-              title: 'معاينة صورة بطاقات المارد',
-              imageFileName: 'titan.png',
+        // اختبار نافذة المعاينة الرسومية
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: ReferenceImageViewerDialog(
+                title: 'معاينة صورة بطاقات المارد',
+                imageFileName: 'titan.png',
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(find.textContaining('معاينة صورة بطاقات المارد'), findsWidgets);
-      expect(find.byType(InteractiveViewer), findsOneWidget);
-    });
+        expect(find.textContaining('معاينة صورة بطاقات المارد'), findsWidgets);
+        expect(find.byType(InteractiveViewer), findsOneWidget);
+      },
+    );
 
     // 14. حماية بيانات المالك من تعديل اللاعبين
-    test('14. حماية بيانات المالك من تعديل اللاعبين وفرض الحماية في طبقة البيانات', () async {
-      final repo = LocalKnowledgeBaseRepository();
-      final now = DateTime.now();
+    test(
+      '14. حماية بيانات المالك من تعديل اللاعبين وفرض الحماية في طبقة البيانات',
+      () async {
+        final repo = LocalKnowledgeBaseRepository();
+        final now = DateTime.now();
 
-      // محاولة إنشاء منشور من حساب لاعب عادي
-      final newPost = KnowledgePost(
-        id: 'hack_post',
-        title: 'محاولة اختراق',
-        description: 'منشور غير مصرح',
-        publisherName: 'لاعب',
-        categoryId: 'cat_test',
-        contentType: KnowledgeContentType.cardProperties,
-        status: EvolutionTableStatus.published,
-        createdAt: now,
-        updatedAt: now,
-        ownerUserId: 'player_123',
-      );
+        // محاولة إنشاء منشور من حساب لاعب عادي
+        final newPost = KnowledgePost(
+          id: 'hack_post',
+          title: 'محاولة اختراق',
+          description: 'منشور غير مصرح',
+          publisherName: 'لاعب',
+          categoryId: 'cat_test',
+          contentType: KnowledgeContentType.cardProperties,
+          status: EvolutionTableStatus.published,
+          createdAt: now,
+          updatedAt: now,
+          ownerUserId: 'player_123',
+        );
 
-      expect(
-        () async => await repo.savePost(newPost, callerRole: AppRole.player),
-        throwsA(isA<UnauthorizedOperationException>()),
-      );
+        expect(
+          () async => await repo.savePost(newPost, callerRole: AppRole.player),
+          throwsA(isA<UnauthorizedOperationException>()),
+        );
 
-      expect(
-        () async => await repo.deletePost('post_titan_cards_1', callerRole: AppRole.player),
-        throwsA(isA<UnauthorizedOperationException>()),
-      );
-    });
+        expect(
+          () async => await repo.deletePost(
+            'post_titan_cards_1',
+            callerRole: AppRole.player,
+          ),
+          throwsA(isA<UnauthorizedOperationException>()),
+        );
+      },
+    );
 
     // 15. عدم إظهار المسودات أو العناصر المخفية للاعب
-    test('15. عدم إظهار المسودات أو العناصر المخفية للاعب وعرض المنشور فقط', () async {
-      final repo = LocalKnowledgeBaseRepository();
-      final now = DateTime.now();
+    test(
+      '15. عدم إظهار المسودات أو العناصر المخفية للاعب وعرض المنشور فقط',
+      () async {
+        final repo = LocalKnowledgeBaseRepository();
+        final now = DateTime.now();
 
-      // حفظ منشور كمسودة بواسطة المالك
-      final draftPost = KnowledgePost(
-        id: 'post_draft_secret',
-        title: 'مسودة سرية غير منشورة',
-        description: 'بيانات غير معتمدة بعد',
-        publisherName: 'الناشر الرسمي',
-        categoryId: 'cat_titan_cards',
-        contentType: KnowledgeContentType.cardProperties,
-        status: EvolutionTableStatus.draft,
-        createdAt: now,
-        updatedAt: now,
-        ownerUserId: 'owner_user',
-      );
-      await repo.savePost(draftPost, callerRole: AppRole.owner);
+        // حفظ منشور كمسودة بواسطة المالك
+        final draftPost = KnowledgePost(
+          id: 'post_draft_secret',
+          title: 'مسودة سرية غير منشورة',
+          description: 'بيانات غير معتمدة بعد',
+          publisherName: 'الناشر الرسمي',
+          categoryId: 'cat_titan_cards',
+          contentType: KnowledgeContentType.cardProperties,
+          status: EvolutionTableStatus.draft,
+          createdAt: now,
+          updatedAt: now,
+          ownerUserId: 'owner_user',
+        );
+        await repo.savePost(draftPost, callerRole: AppRole.owner);
 
-      // حساب اللاعب يقرأ المنشورات
-      final playerPosts = await repo.getPosts(callerRole: AppRole.player);
+        // حساب اللاعب يقرأ المنشورات
+        final playerPosts = await repo.getPosts(callerRole: AppRole.player);
 
-      // التحقق من أن المسودة لا تظهر للاعب مطلقاً
-      expect(playerPosts.any((p) => p.id == 'post_draft_secret'), isFalse);
-      // المنشور المعتمد يظهر بشكل طبيعي
-      expect(playerPosts.any((p) => p.id == 'post_titan_cards_1'), isTrue);
-    });
+        // التحقق من أن المسودة لا تظهر للاعب مطلقاً
+        expect(playerPosts.any((p) => p.id == 'post_draft_secret'), isFalse);
+        // المنشور المعتمد يظهر بشكل طبيعي
+        expect(playerPosts.any((p) => p.id == 'post_titan_cards_1'), isTrue);
+      },
+    );
 
     // 16. تقييد معدل طلبات اللاعب بحد أقصى 50 طلباً بالدقيقة
-    test('16. تقييد معدل طلبات اللاعب بحد أقصى 50 طلباً في الدقيقة وحظر الزيادة', () {
-      final limiter = KnowledgeRateLimiter();
-      const playerId = 'player_alpha_test_1';
-      limiter.reset(playerId);
+    test(
+      '16. تقييد معدل طلبات اللاعب بحد أقصى 50 طلباً في الدقيقة وحظر الزيادة',
+      () {
+        final limiter = KnowledgeRateLimiter();
+        const playerId = 'player_alpha_test_1';
+        limiter.reset(playerId);
 
-      // تنفيذ 50 طلباً مسموحاً
-      for (int i = 0; i < 50; i++) {
-        final status = limiter.checkAndRecord(playerId);
-        expect(status.isAllowed, isTrue, reason: 'الطلب رقم ${i + 1} يجب أن يكون مسموحاً');
-      }
+        // تنفيذ 50 طلباً مسموحاً
+        for (int i = 0; i < 50; i++) {
+          final status = limiter.checkAndRecord(playerId);
+          expect(
+            status.isAllowed,
+            isTrue,
+            reason: 'الطلب رقم ${i + 1} يجب أن يكون مسموحاً',
+          );
+        }
 
-      // الطلب رقم 51 يجب رفضه مع رسالة تنبيه
-      final blockedStatus = limiter.checkAndRecord(playerId);
-      expect(blockedStatus.isAllowed, isFalse);
-      expect(blockedStatus.remainingRequests, 0);
-      expect(blockedStatus.messageArabic, contains('تم تجاوز الحد المسموح به للطلبات (50 طلباً/دقيقة)'));
-    });
+        // الطلب رقم 51 يجب رفضه مع رسالة تنبيه
+        final blockedStatus = limiter.checkAndRecord(playerId);
+        expect(blockedStatus.isAllowed, isFalse);
+        expect(blockedStatus.remainingRequests, 0);
+        expect(
+          blockedStatus.messageArabic,
+          contains('تم تجاوز الحد المسموح به للطلبات (50 طلباً/دقيقة)'),
+        );
+      },
+    );
   });
 
   group('اختبارات الواجهات الرسومية لمكتبة المعرفة ولوحة المالك', () {
-    testWidgets('شاشة مكتبة المعرفة (KnowledgeLibraryScreen) تعرض البطاقات والبحث والأسئلة', (tester) async {
-      final repo = LocalKnowledgeBaseRepository();
+    testWidgets(
+      'شاشة مكتبة المعرفة (KnowledgeLibraryScreen) تعرض البطاقات والبحث والأسئلة',
+      (tester) async {
+        final repo = LocalKnowledgeBaseRepository();
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: KnowledgeLibraryScreen(
-            onToggleTheme: () {},
-            isDarkMode: true,
-            repository: repo,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: KnowledgeLibraryScreen(
+              onToggleTheme: () {},
+              isDarkMode: true,
+              repository: repo,
+            ),
           ),
-        ),
-      );
+        );
 
-      await tester.pumpAndSettle();
+        await tester.pumpAndSettle();
 
-      // التأكد من ظهور عنوان الشاشة وقسم البحث
-      expect(find.text('مكتبة المعلومات والخصائص'), findsOneWidget);
-      expect(find.byKey(const Key('knowledge_search_input')), findsOneWidget);
+        // التأكد من ظهور عنوان الشاشة وقسم البحث
+        expect(find.text('مكتبة المعلومات والخصائص'), findsOneWidget);
+        expect(find.byKey(const Key('knowledge_search_input')), findsOneWidget);
 
-      // التأكد من ظهور بطاقة «قمع الحرب»
-      expect(find.text('قمع الحرب'), findsWidgets);
+        // التأكد من ظهور بطاقة «قمع الحرب»
+        expect(find.text('قمع الحرب'), findsWidgets);
 
-      // التأكد من وجود القائمة المنسدلة للأسئلة الديناميكية
-      expect(find.byKey(const Key('dynamic_question_dropdown')), findsOneWidget);
-    });
+        // التأكد من وجود القائمة المنسدلة للأسئلة الديناميكية
+        expect(
+          find.byKey(const Key('dynamic_question_dropdown')),
+          findsOneWidget,
+        );
+      },
+    );
 
-    testWidgets('شاشة إدارة مكتبة المعرفة للمالك (OwnerKnowledgeManagementScreen) تفتح بنجاح للمالك', (tester) async {
-      final repo = LocalKnowledgeBaseRepository();
+    testWidgets(
+      'شاشة إدارة مكتبة المعرفة للمالك (OwnerKnowledgeManagementScreen) تفتح بنجاح للمالك',
+      (tester) async {
+        final repo = LocalKnowledgeBaseRepository();
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: OwnerKnowledgeManagementScreen(
-            onToggleTheme: () {},
-            isDarkMode: true,
-            repository: repo,
-            overrideRole: AppRole.owner,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: OwnerKnowledgeManagementScreen(
+              onToggleTheme: () {},
+              isDarkMode: true,
+              repository: repo,
+              overrideRole: AppRole.owner,
+            ),
           ),
-        ),
-      );
+        );
 
-      await tester.pumpAndSettle();
+        await tester.pumpAndSettle();
 
-      // التحقق من ظهور عناصر الإدارة للمالك
-      expect(find.textContaining('إدارة مكتبة الصور والمعلومات'), findsOneWidget);
-      expect(find.byKey(const Key('open_upload_post_dialog_btn')), findsOneWidget);
-      expect(find.byKey(const Key('owner_upload_image_header_btn')), findsOneWidget);
-      expect(find.byKey(const Key('owner_upload_image_fab')), findsOneWidget);
-      expect(find.byKey(const Key('open_create_category_dialog_btn')), findsOneWidget);
-    });
+        // التحقق من ظهور عناصر الإدارة للمالك
+        expect(
+          find.textContaining('إدارة مكتبة الصور والمعلومات'),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('open_upload_post_dialog_btn')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('owner_upload_image_header_btn')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('owner_upload_image_fab')), findsOneWidget);
+        expect(
+          find.byKey(const Key('open_create_category_dialog_btn')),
+          findsOneWidget,
+        );
+      },
+    );
   });
 
-  group('اختبارات التحسينات الشاملة لزر الرفع والنماذج والبحث والشخص المرتبط', () {
-    test('17. فحص خدمة اختيار الصور والتحقق من الصيغ المعتمدة ورفض غير المدعومة (PNG, JPG, WebP vs PDF, GIF)', () {
-      expect(KnowledgeImagePickerService.isExtensionSupported('card_titan.png'), isTrue);
-      expect(KnowledgeImagePickerService.isExtensionSupported('photo.jpg'), isTrue);
-      expect(KnowledgeImagePickerService.isExtensionSupported('photo.jpeg'), isTrue);
-      expect(KnowledgeImagePickerService.isExtensionSupported('graphic.webp'), isTrue);
+  group(
+    'اختبارات التحسينات الشاملة لزر الرفع والنماذج والبحث والشخص المرتبط',
+    () {
+      test('17. فحص خدمة اختيار الصور والتحقق من الصيغ المعتمدة ورفض غير المدعومة (PNG, JPG, WebP vs PDF, GIF)', () {
+        expect(
+          KnowledgeImagePickerService.isExtensionSupported('card_titan.png'),
+          isTrue,
+        );
+        expect(
+          KnowledgeImagePickerService.isExtensionSupported('photo.jpg'),
+          isTrue,
+        );
+        expect(
+          KnowledgeImagePickerService.isExtensionSupported('photo.jpeg'),
+          isTrue,
+        );
+        expect(
+          KnowledgeImagePickerService.isExtensionSupported('graphic.webp'),
+          isTrue,
+        );
 
-      expect(KnowledgeImagePickerService.isExtensionSupported('document.pdf'), isFalse);
-      expect(KnowledgeImagePickerService.isExtensionSupported('animation.gif'), isFalse);
-      expect(KnowledgeImagePickerService.isExtensionSupported('data.txt'), isFalse);
+        expect(
+          KnowledgeImagePickerService.isExtensionSupported('document.pdf'),
+          isFalse,
+        );
+        expect(
+          KnowledgeImagePickerService.isExtensionSupported('animation.gif'),
+          isFalse,
+        );
+        expect(
+          KnowledgeImagePickerService.isExtensionSupported('data.txt'),
+          isFalse,
+        );
 
-      final picker = KnowledgeImagePickerService();
-      final validBytes = Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10]); // PNG header
-      final successResult = picker.processImageBytes(bytes: validBytes, fileName: 'test_card.png');
-      expect(successResult.isSuccess, isTrue);
-      expect(successResult.fileName, 'test_card.png');
-      expect(successResult.extension, 'png');
-      expect(successResult.base64Data, isNotEmpty);
+        final picker = KnowledgeImagePickerService();
+        final validBytes = Uint8List.fromList([
+          137,
+          80,
+          78,
+          71,
+          13,
+          10,
+          26,
+          10,
+        ]); // PNG header
+        final successResult = picker.processImageBytes(
+          bytes: validBytes,
+          fileName: 'test_card.png',
+        );
+        expect(successResult.isSuccess, isTrue);
+        expect(successResult.fileName, 'test_card.png');
+        expect(successResult.extension, 'png');
+        expect(successResult.base64Data, isNotEmpty);
 
-      final invalidResult = picker.processImageBytes(bytes: validBytes, fileName: 'unsupported.pdf');
-      expect(invalidResult.isSuccess, isFalse);
-      expect(invalidResult.errorMessageArabic, contains('صيغة الملف غير مدعومة'));
-    });
+        final invalidResult = picker.processImageBytes(
+          bytes: validBytes,
+          fileName: 'unsupported.pdf',
+        );
+        expect(invalidResult.isSuccess, isFalse);
+        expect(
+          invalidResult.errorMessageArabic,
+          contains('صيغة الملف غير مدعومة'),
+        );
+      });
 
-    test('18. التحقق من منع تكرار الأصناف وتطبيع النصوص والمسافات (findOrCreateCategory)', () async {
-      final repo = LocalKnowledgeBaseRepository();
+      test('18. التحقق من منع تكرار الأصناف وتطبيع النصوص والمسافات (findOrCreateCategory)', () async {
+        final repo = LocalKnowledgeBaseRepository();
 
-      // إنشاء صنف أول
-      final cat1 = await repo.findOrCreateCategory(
-        'بطاقات الحرب',
-        callerRole: AppRole.owner,
-        publisherName: 'الناشر الرسمي',
+        // إنشاء صنف أول
+        final cat1 = await repo.findOrCreateCategory(
+          'بطاقات الحرب',
+          callerRole: AppRole.owner,
+          publisherName: 'الناشر الرسمي',
+        );
+        expect(cat1.name, 'بطاقات الحرب');
+
+        // محاولة إنشاء نفس الصنف مع مسافات زائدة
+        final cat2 = await repo.findOrCreateCategory(
+          '  بطاقات الحرب   ',
+          callerRole: AppRole.owner,
+        );
+        expect(cat2.id, cat1.id); // نفس الصنف تماماً لمنع التكرار
+
+        // محاولة إنشاء صنف باختلاف همزة
+        final cat3 = await repo.findOrCreateCategory(
+          'إدارة القلاع',
+          callerRole: AppRole.owner,
+        );
+        final cat4 = await repo.findOrCreateCategory(
+          'ادارة القلاع', // بدون همزة
+          callerRole: AppRole.owner,
+        );
+        expect(cat4.id, cat3.id); // تم اكتشاف التشابه ومنع التكرار
+      });
+
+      test('19. تجميع الصور والجداول تحت اسم الشخص والبحث والفلترة', () async {
+        final repo = LocalKnowledgeBaseRepository();
+        final now = DateTime.now();
+
+        // إنشاء منشورين لشخص معين «أبو فهد»
+        final post1 = KnowledgePost(
+          id: 'post_person_1',
+          title: 'بطاقات أبو فهد التكتيكية',
+          description: 'مجموعة بطاقات خاصة',
+          publisherName: 'الناشر الرسمي',
+          categoryId: 'cat_war_cards',
+          contentType: KnowledgeContentType.cardProperties,
+          associatedPersonName: 'أبو فهد',
+          status: EvolutionTableStatus.published,
+          createdAt: now,
+          updatedAt: now,
+          ownerUserId: 'owner_user',
+        );
+        await repo.savePost(post1, callerRole: AppRole.owner);
+
+        final post2 = KnowledgePost(
+          id: 'post_person_2',
+          title: 'جدول تطوير قلعة أبو فهد',
+          description: 'تطويرات القلعة',
+          publisherName: 'الناشر الرسمي',
+          categoryId: 'cat_castles',
+          contentType: KnowledgeContentType.evolutionTable,
+          associatedPersonName: 'أبو فهد',
+          status: EvolutionTableStatus.published,
+          createdAt: now,
+          updatedAt: now,
+          ownerUserId: 'owner_user',
+        );
+        await repo.savePost(post2, callerRole: AppRole.owner);
+
+        // البحث باسم الشخص عبر فلتر personName
+        final personPosts = await repo.getPosts(personName: 'أبو فهد');
+        expect(personPosts.length, 2);
+        expect(personPosts.any((p) => p.id == 'post_person_1'), isTrue);
+        expect(personPosts.any((p) => p.id == 'post_person_2'), isTrue);
+
+        // البحث باسم الشخص عبر نص البحث العام query
+        final queryPosts = await repo.getPosts(query: 'ابو فهد');
+        expect(queryPosts.any((p) => p.id == 'post_person_1'), isTrue);
+      });
+
+      testWidgets(
+        '20. التحقق من وجود التبويب الخامس وزر الرفع السريع في لوحة المالك (OwnerDashboardScreen)',
+        (tester) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: OwnerDashboardScreen(
+                onToggleTheme: () {},
+                isDarkMode: true,
+                overrideRole: AppRole.owner,
+              ),
+            ),
+          );
+
+          await tester.pumpAndSettle();
+
+          // التحقق من وجود التبويب الخامس «الصور والمعلومات»
+          expect(
+            find.byKey(const Key('owner_knowledge_library_tab')),
+            findsOneWidget,
+          );
+          expect(find.text('الصور والمعلومات'), findsOneWidget);
+
+          // التحقق من وجود زر الرفع السريع في واجهة المالك
+          expect(
+            find.byKey(const Key('owner_quick_upload_image_btn')),
+            findsOneWidget,
+          );
+        },
       );
-      expect(cat1.name, 'بطاقات الحرب');
 
-      // محاولة إنشاء نفس الصنف مع مسافات زائدة
-      final cat2 = await repo.findOrCreateCategory(
-        '  بطاقات الحرب   ',
-        callerRole: AppRole.owner,
+      testWidgets(
+        '21. شاشة المالك تعرض زر الرفع وتفتح نموذج إضافة الصورة مع الحقول المطلوبة',
+        (tester) async {
+          final repo = LocalKnowledgeBaseRepository();
+
+          await tester.pumpWidget(
+            MaterialApp(
+              home: OwnerKnowledgeManagementScreen(
+                onToggleTheme: () {},
+                isDarkMode: true,
+                repository: repo,
+                overrideRole: AppRole.owner,
+              ),
+            ),
+          );
+
+          await tester.pumpAndSettle();
+
+          // الضغط على زر رفع صورة جديدة
+          await tester.tap(
+            find.byKey(const Key('owner_upload_image_header_btn')),
+          );
+          await tester.pumpAndSettle();
+
+          // التحقق من ظهور حقول النموذج المطلوبة
+          expect(
+            find.byKey(const Key('select_image_file_btn')),
+            findsOneWidget,
+          );
+          expect(find.byKey(const Key('post_title_input')), findsOneWidget);
+          expect(
+            find.byKey(const Key('associated_person_input')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const Key('post_content_type_dropdown')),
+            findsOneWidget,
+          );
+          expect(find.byKey(const Key('post_status_dropdown')), findsOneWidget);
+          expect(
+            find.byKey(const Key('save_post_as_draft_btn')),
+            findsOneWidget,
+          );
+          expect(find.byKey(const Key('publish_post_btn')), findsOneWidget);
+
+          // التحقق من ظهور تنبيه التخزين المحلي
+          expect(find.textContaining('تخزين محلي'), findsOneWidget);
+        },
       );
-      expect(cat2.id, cat1.id); // نفس الصنف تماماً لمنع التكرار
-
-      // محاولة إنشاء صنف باختلاف همزة
-      final cat3 = await repo.findOrCreateCategory(
-        'إدارة القلاع',
-        callerRole: AppRole.owner,
-      );
-      final cat4 = await repo.findOrCreateCategory(
-        'ادارة القلاع', // بدون همزة
-        callerRole: AppRole.owner,
-      );
-      expect(cat4.id, cat3.id); // تم اكتشاف التشابه ومنع التكرار
-    });
-
-    test('19. تجميع الصور والجداول تحت اسم الشخص والبحث والفلترة', () async {
-      final repo = LocalKnowledgeBaseRepository();
-      final now = DateTime.now();
-
-      // إنشاء منشورين لشخص معين «أبو فهد»
-      final post1 = KnowledgePost(
-        id: 'post_person_1',
-        title: 'بطاقات أبو فهد التكتيكية',
-        description: 'مجموعة بطاقات خاصة',
-        publisherName: 'الناشر الرسمي',
-        categoryId: 'cat_war_cards',
-        contentType: KnowledgeContentType.cardProperties,
-        associatedPersonName: 'أبو فهد',
-        status: EvolutionTableStatus.published,
-        createdAt: now,
-        updatedAt: now,
-        ownerUserId: 'owner_user',
-      );
-      await repo.savePost(post1, callerRole: AppRole.owner);
-
-      final post2 = KnowledgePost(
-        id: 'post_person_2',
-        title: 'جدول تطوير قلعة أبو فهد',
-        description: 'تطويرات القلعة',
-        publisherName: 'الناشر الرسمي',
-        categoryId: 'cat_castles',
-        contentType: KnowledgeContentType.evolutionTable,
-        associatedPersonName: 'أبو فهد',
-        status: EvolutionTableStatus.published,
-        createdAt: now,
-        updatedAt: now,
-        ownerUserId: 'owner_user',
-      );
-      await repo.savePost(post2, callerRole: AppRole.owner);
-
-      // البحث باسم الشخص عبر فلتر personName
-      final personPosts = await repo.getPosts(personName: 'أبو فهد');
-      expect(personPosts.length, 2);
-      expect(personPosts.any((p) => p.id == 'post_person_1'), isTrue);
-      expect(personPosts.any((p) => p.id == 'post_person_2'), isTrue);
-
-      // البحث باسم الشخص عبر نص البحث العام query
-      final queryPosts = await repo.getPosts(query: 'ابو فهد');
-      expect(queryPosts.any((p) => p.id == 'post_person_1'), isTrue);
-    });
-
-    testWidgets('20. التحقق من وجود التبويب الخامس وزر الرفع السريع في لوحة المالك (OwnerDashboardScreen)', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: OwnerDashboardScreen(
-            onToggleTheme: () {},
-            isDarkMode: true,
-            overrideRole: AppRole.owner,
-          ),
-        ),
-      );
-
-      await tester.pumpAndSettle();
-
-      // التحقق من وجود التبويب الخامس «الصور والمعلومات»
-      expect(find.byKey(const Key('owner_knowledge_library_tab')), findsOneWidget);
-      expect(find.text('الصور والمعلومات'), findsOneWidget);
-
-      // التحقق من وجود زر الرفع السريع في واجهة المالك
-      expect(find.byKey(const Key('owner_quick_upload_image_btn')), findsOneWidget);
-    });
-
-    testWidgets('21. شاشة المالك تعرض زر الرفع وتفتح نموذج إضافة الصورة مع الحقول المطلوبة', (tester) async {
-      final repo = LocalKnowledgeBaseRepository();
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: OwnerKnowledgeManagementScreen(
-            onToggleTheme: () {},
-            isDarkMode: true,
-            repository: repo,
-            overrideRole: AppRole.owner,
-          ),
-        ),
-      );
-
-      await tester.pumpAndSettle();
-
-      // الضغط على زر رفع صورة جديدة
-      await tester.tap(find.byKey(const Key('owner_upload_image_header_btn')));
-      await tester.pumpAndSettle();
-
-      // التحقق من ظهور حقول النموذج المطلوبة
-      expect(find.byKey(const Key('select_image_file_btn')), findsOneWidget);
-      expect(find.byKey(const Key('post_title_input')), findsOneWidget);
-      expect(find.byKey(const Key('associated_person_input')), findsOneWidget);
-      expect(find.byKey(const Key('post_content_type_dropdown')), findsOneWidget);
-      expect(find.byKey(const Key('post_status_dropdown')), findsOneWidget);
-      expect(find.byKey(const Key('save_post_as_draft_btn')), findsOneWidget);
-      expect(find.byKey(const Key('publish_post_btn')), findsOneWidget);
-
-      // التحقق من ظهور تنبيه التخزين المحلي
-      expect(find.textContaining('تخزين محلي'), findsOneWidget);
-    });
-  });
+    },
+  );
 
   group('الاختبارات العملية الإلزامية الستة (A إلى F) لمنع تكرار مشاكل الصور والبيانات وعزل الحسابات', () {
     // الاختبار A: صورة جوهر اللهب
@@ -724,8 +908,16 @@ void main() {
       );
 
       // التحقق من أن بياناتها لا تحتوي تلقائياً على اسم جوهر اللهب أو خصائصه أو قمع الحرب
-      expect(extractionResult.extractedCards.any((c) => c.cardName.contains('اللهب')), isFalse);
-      expect(extractionResult.extractedCards.any((c) => c.cardName == 'قمع الحرب'), isFalse);
+      expect(
+        extractionResult.extractedCards.any(
+          (c) => c.cardName.contains('اللهب'),
+        ),
+        isFalse,
+      );
+      expect(
+        extractionResult.extractedCards.any((c) => c.cardName == 'قمع الحرب'),
+        isFalse,
+      );
 
       const shieldPostId = 'post_shield_test_b';
       final shieldPost = KnowledgePost(
@@ -972,103 +1164,187 @@ void main() {
     });
 
     // الاختبار F: واجهة المستخدم (Desktop & Mobile)
-    testWidgets('الاختبار F: واجهة المستخدم - التحقق من زر الإضافة واختيار صورة حقيقية والمعاينة والإدخال اليدوي وشاشة الهاتف', (tester) async {
-      final repo = LocalKnowledgeBaseRepository();
+    testWidgets(
+      'الاختبار F: واجهة المستخدم - التحقق من زر الإضافة واختيار صورة حقيقية والمعاينة والإدخال اليدوي وشاشة الهاتف',
+      (tester) async {
+        final repo = LocalKnowledgeBaseRepository();
 
-      // بكسل 1x1 بصيغة PNG صالحة ومكتملة تماماً
-      final validPngBytes = Uint8List.fromList(const [
-        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
-        0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-        0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
-        0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-        0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
-        0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
-      ]);
+        // بكسل 1x1 بصيغة PNG صالحة ومكتملة تماماً
+        final validPngBytes = Uint8List.fromList(const [
+          0x89,
+          0x50,
+          0x4E,
+          0x47,
+          0x0D,
+          0x0A,
+          0x1A,
+          0x0A,
+          0x00,
+          0x00,
+          0x00,
+          0x0D,
+          0x49,
+          0x48,
+          0x44,
+          0x52,
+          0x00,
+          0x00,
+          0x00,
+          0x01,
+          0x00,
+          0x00,
+          0x00,
+          0x01,
+          0x08,
+          0x06,
+          0x00,
+          0x00,
+          0x00,
+          0x1F,
+          0x15,
+          0xC4,
+          0x89,
+          0x00,
+          0x00,
+          0x00,
+          0x0A,
+          0x49,
+          0x44,
+          0x41,
+          0x54,
+          0x78,
+          0x9C,
+          0x63,
+          0x00,
+          0x01,
+          0x00,
+          0x00,
+          0x05,
+          0x00,
+          0x01,
+          0x0D,
+          0x0A,
+          0x2D,
+          0xB4,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x49,
+          0x45,
+          0x4E,
+          0x44,
+          0xAE,
+          0x42,
+          0x60,
+          0x82,
+        ]);
 
-      final mockPicker = MockImagePickerService(
-        KnowledgeImagePickResult.success(
-          bytes: validPngBytes,
-          fileName: 'real_user_card.png',
-          extension: 'png',
-        ),
-      );
-
-      // 1. اختبار سطح المكتب
-      tester.view.physicalSize = const Size(1280, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() {
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      });
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: OwnerKnowledgeManagementScreen(
-            onToggleTheme: () {},
-            isDarkMode: true,
-            repository: repo,
-            imagePickerService: mockPicker,
-            overrideRole: AppRole.owner,
+        final mockPicker = MockImagePickerService(
+          KnowledgeImagePickResult.success(
+            bytes: validPngBytes,
+            fileName: 'real_user_card.png',
+            extension: 'png',
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
 
-      // التحقق من وجود الزر الواضح «إضافة صورة لاستخراج البيانات»
-      final addBtnFinder = find.byKey(const Key('owner_add_image_for_extraction_btn'));
-      expect(addBtnFinder, findsOneWidget);
-      expect(find.text('إضافة صورة لاستخراج البيانات'), findsWidgets);
+        // 1. اختبار سطح المكتب
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
 
-      // الضغط لفتح نافذة الإضافة
-      await tester.tap(addBtnFinder);
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: OwnerKnowledgeManagementScreen(
+              onToggleTheme: () {},
+              isDarkMode: true,
+              repository: repo,
+              imagePickerService: mockPicker,
+              overrideRole: AppRole.owner,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      // التحقق من حالة "لم يتم اختيار صورة"
-      expect(find.byKey(const Key('extraction_status_no_image')), findsOneWidget);
+        // التحقق من وجود الزر الواضح «إضافة صورة لاستخراج البيانات»
+        final addBtnFinder = find.byKey(
+          const Key('owner_add_image_for_extraction_btn'),
+        );
+        expect(addBtnFinder, findsOneWidget);
+        expect(find.text('إضافة صورة لاستخراج البيانات'), findsWidgets);
 
-      // الضغط على اختيار صورة من الجهاز
-      await tester.tap(find.byKey(const Key('select_image_file_btn')));
-      await tester.pumpAndSettle();
+        // الضغط لفتح نافذة الإضافة
+        await tester.tap(addBtnFinder);
+        await tester.pumpAndSettle();
 
-      // التحقق من حالة "صورة مختارة" وظهور اسم الملف
-      expect(find.byKey(const Key('extraction_status_image_selected')), findsOneWidget);
-      expect(find.text('real_user_card.png'), findsOneWidget);
+        // التحقق من حالة "لم يتم اختيار صورة"
+        expect(
+          find.byKey(const Key('extraction_status_no_image')),
+          findsOneWidget,
+        );
 
-      // الضغط على زر إضافة بطاقة يدوياً بعد التمرير إليه
-      final addManualBtn = find.byKey(const Key('add_card_manually_btn'));
-      await tester.ensureVisible(addManualBtn);
-      await tester.tap(addManualBtn);
-      await tester.pumpAndSettle();
+        // الضغط على اختيار صورة من الجهاز
+        await tester.tap(find.byKey(const Key('select_image_file_btn')));
+        await tester.pumpAndSettle();
 
-      // التحقق من ظهور حقول مراجعة البطاقة وأن التأكيد معطل افتراضياً
-      expect(find.byKey(const Key('review_card_name_input')), findsOneWidget);
-      final checkboxFinder = find.byKey(const Key('confirm_card_item_checkbox'));
-      await tester.ensureVisible(checkboxFinder);
-      expect(checkboxFinder, findsOneWidget);
-      final checkboxWidget = tester.widget<Checkbox>(checkboxFinder);
-      expect(checkboxWidget.value, isFalse); // مسودة غير معتمدة افتراضياً
+        // التحقق من حالة "صورة مختارة" وظهور اسم الملف
+        expect(
+          find.byKey(const Key('extraction_status_image_selected')),
+          findsOneWidget,
+        );
+        expect(find.text('real_user_card.png'), findsOneWidget);
 
-      // تأكيد البطاقة صراحة من قبل المالك
-      await tester.tap(checkboxFinder);
-      await tester.pumpAndSettle();
-      expect(tester.widget<Checkbox>(find.byKey(const Key('confirm_card_item_checkbox'))).value, isTrue);
+        // الضغط على زر إضافة بطاقة يدوياً بعد التمرير إليه
+        final addManualBtn = find.byKey(const Key('add_card_manually_btn'));
+        await tester.ensureVisible(addManualBtn);
+        await tester.tap(addManualBtn);
+        await tester.pumpAndSettle();
 
-      // حفظ كمسودة
-      final saveDraftBtn = find.byKey(const Key('save_post_as_draft_btn'));
-      await tester.ensureVisible(saveDraftBtn);
-      await tester.tap(saveDraftBtn);
-      await tester.pumpAndSettle();
+        // التحقق من ظهور حقول مراجعة البطاقة وأن التأكيد معطل افتراضياً
+        expect(find.byKey(const Key('review_card_name_input')), findsOneWidget);
+        final checkboxFinder = find.byKey(
+          const Key('confirm_card_item_checkbox'),
+        );
+        await tester.ensureVisible(checkboxFinder);
+        expect(checkboxFinder, findsOneWidget);
+        final checkboxWidget = tester.widget<Checkbox>(checkboxFinder);
+        expect(checkboxWidget.value, isFalse); // مسودة غير معتمدة افتراضياً
 
-      // التحقق من ظهور المنشور في القائمة بحالة مسودة
-      expect(find.text('real_user_card'), findsOneWidget);
+        // تأكيد البطاقة صراحة من قبل المالك
+        await tester.tap(checkboxFinder);
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<Checkbox>(
+                find.byKey(const Key('confirm_card_item_checkbox')),
+              )
+              .value,
+          isTrue,
+        );
 
-      // 2. اختبار شاشة الهاتف (390px عرض) للتأكد من عدم حدوث تجاوز في المساحة (overflow)
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1.0;
-      await tester.pumpAndSettle();
+        // حفظ كمسودة
+        final saveDraftBtn = find.byKey(const Key('save_post_as_draft_btn'));
+        await tester.ensureVisible(saveDraftBtn);
+        await tester.tap(saveDraftBtn);
+        await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('owner_add_image_for_extraction_fab')), findsOneWidget);
-      expect(tester.takeException(), isNull); // لا يوجد أي خطأ overflow
-    });
+        // التحقق من ظهور المنشور في القائمة بحالة مسودة
+        expect(find.text('real_user_card'), findsOneWidget);
+
+        // 2. اختبار شاشة الهاتف (390px عرض) للتأكد من عدم حدوث تجاوز في المساحة (overflow)
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('owner_add_image_for_extraction_fab')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull); // لا يوجد أي خطأ overflow
+      },
+    );
   });
 }

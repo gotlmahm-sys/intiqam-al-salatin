@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intiqam_flutter/core/services/cloud_data_sync_service.dart';
@@ -16,22 +17,24 @@ void main() {
       SharedPreferences.setMockInitialValues({});
     });
 
-    test('1. Sync service defaults to offline mode when cloud client is null', () async {
-      final syncService = CloudDataSyncService();
-      expect(syncService.isCloudAvailable, isFalse);
+    test(
+      '1. Sync service defaults to offline mode when cloud client is null',
+      () async {
+        final syncService = CloudDataSyncService();
+        expect(syncService.isCloudAvailable, isFalse);
 
-      final result = await syncService.performFullSync();
-      expect(result.success, isTrue);
-      expect(result.message.contains('Offline-First'), isTrue);
-    });
+        final result = await syncService.performFullSync();
+        expect(result.success, isTrue);
+        expect(result.message.contains('Offline-First'), isTrue);
+      },
+    );
 
     test('2. Player profile sync does not fail in offline mode and preserves local state', () async {
       final profileRepo = LocalPlayerProfileRepository();
       final original = await profileRepo.getProfile();
-      await profileRepo.saveProfile(original.copyWith(
-        playerUid: 'test_uid_999',
-        playerName: 'سلطان العرب',
-      ));
+      await profileRepo.saveProfile(
+        original.copyWith(playerUid: 'test_uid_999', playerName: 'سلطان العرب'),
+      );
 
       final syncService = CloudDataSyncService(profileRepo: profileRepo);
       final success = await syncService.syncCurrentPlayerProfile();
@@ -42,30 +45,35 @@ void main() {
       expect(after.playerName, 'سلطان العرب');
     });
 
-    test('3. War records and coordinator army data sync smoothly offline', () async {
-      final warRepo = LocalWarRepository();
-      await warRepo.saveWar(WarEntity(
-        id: 'war_sync_test_1',
-        title: 'معركة الدفاع الكبرى',
-        warType: WarType.speedupsOnly,
-        status: WarStatus.active,
-        startTime: DateTime.now(),
-        durationHours: 24,
-        updateCount: 4,
-        graceMinutes: 15,
-        entryMode: EntryMode.duringInterval,
-        coordinatorInstructions: 'تعليمات المعركة',
-      ));
+    test(
+      '3. War records and coordinator army data sync smoothly offline',
+      () async {
+        final warRepo = LocalWarRepository();
+        await warRepo.saveWar(
+          WarEntity(
+            id: 'war_sync_test_1',
+            title: 'معركة الدفاع الكبرى',
+            warType: WarType.speedupsOnly,
+            status: WarStatus.active,
+            startTime: DateTime.now(),
+            durationHours: 24,
+            updateCount: 4,
+            graceMinutes: 15,
+            entryMode: EntryMode.duringInterval,
+            coordinatorInstructions: 'تعليمات المعركة',
+          ),
+        );
 
-      final armyRepo = LocalCoordinatorArmyRepository();
-      final syncService = CloudDataSyncService(
-        warRepo: warRepo,
-        armyRepo: armyRepo,
-      );
+        final armyRepo = LocalCoordinatorArmyRepository();
+        final syncService = CloudDataSyncService(
+          warRepo: warRepo,
+          armyRepo: armyRepo,
+        );
 
-      final count = await syncService.syncWars();
-      expect(count, greaterThanOrEqualTo(1));
-    });
+        final count = await syncService.syncWars();
+        expect(count, greaterThanOrEqualTo(1));
+      },
+    );
 
     test('4. Storage attachment upload enforces 5MB size limit', () async {
       final syncService = CloudDataSyncService();
@@ -79,11 +87,13 @@ void main() {
           fileBytes: oversizedBytes,
           mimeType: 'application/pdf',
         ),
-        throwsA(isA<Exception>().having(
-          (e) => e.toString(),
-          'message',
-          contains('5 ميجابايت'),
-        )),
+        throwsA(
+          isA<Exception>().having(
+            (e) => e.toString(),
+            'message',
+            contains('5 ميجابايت'),
+          ),
+        ),
       );
     });
 
@@ -123,8 +133,14 @@ void main() {
 
       // 4. إنشاء الممالك: محصور حصراً بمالك النظام
       expect(RBACAuthorityManager.canCreateKingdom(AppRole.owner), isTrue);
-      expect(RBACAuthorityManager.canCreateKingdom(AppRole.kingdomOwner), isFalse);
-      expect(RBACAuthorityManager.canCreateKingdom(AppRole.coordinator), isFalse);
+      expect(
+        RBACAuthorityManager.canCreateKingdom(AppRole.kingdomOwner),
+        isFalse,
+      );
+      expect(
+        RBACAuthorityManager.canCreateKingdom(AppRole.coordinator),
+        isFalse,
+      );
 
       // 5. صلاحيات المساعد الجزئية الفعلية
       final assistantPerms = {
@@ -159,44 +175,47 @@ void main() {
       );
     });
 
-    test('6. REQ-42 Player Privacy enforcement and sync compatibility', () async {
-      final profileRepo = LocalPlayerProfileRepository();
-      final base = await profileRepo.getProfile();
+    test(
+      '6. REQ-42 Player Privacy enforcement and sync compatibility',
+      () async {
+        final profileRepo = LocalPlayerProfileRepository();
+        final base = await profileRepo.getProfile();
 
-      // تجربة حفظ القلعة مع تفعيل الخصوصية (الافتراضي)
-      await profileRepo.saveProfile(base.copyWith(isPrivacyEnabled: true));
-      final syncService = CloudDataSyncService(profileRepo: profileRepo);
-      final syncSuccess = await syncService.syncCurrentPlayerProfile();
-      expect(syncSuccess, isTrue);
+        // تجربة حفظ القلعة مع تفعيل الخصوصية (الافتراضي)
+        await profileRepo.saveProfile(base.copyWith(isPrivacyEnabled: true));
+        final syncService = CloudDataSyncService(profileRepo: profileRepo);
+        final syncSuccess = await syncService.syncCurrentPlayerProfile();
+        expect(syncSuccess, isTrue);
 
-      var current = await profileRepo.getProfile();
-      expect(current.isPrivacyEnabled, isTrue);
-      expect(
-        RBACAuthorityManager.canAccessPlayerTacticalRecords(
-          viewerRole: AppRole.coordinator,
-          viewerId: 'coord_1',
-          targetPlayerId: current.id,
-          isPlayerPrivacyEnabled: current.isPrivacyEnabled,
-        ),
-        isFalse,
-      );
+        var current = await profileRepo.getProfile();
+        expect(current.isPrivacyEnabled, isTrue);
+        expect(
+          RBACAuthorityManager.canAccessPlayerTacticalRecords(
+            viewerRole: AppRole.coordinator,
+            viewerId: 'coord_1',
+            targetPlayerId: current.id,
+            isPlayerPrivacyEnabled: current.isPrivacyEnabled,
+          ),
+          isFalse,
+        );
 
-      // تجربة إلغاء الخصوصية ومزامنة الحالة
-      await profileRepo.saveProfile(base.copyWith(isPrivacyEnabled: false));
-      final syncSuccess2 = await syncService.syncCurrentPlayerProfile();
-      expect(syncSuccess2, isTrue);
+        // تجربة إلغاء الخصوصية ومزامنة الحالة
+        await profileRepo.saveProfile(base.copyWith(isPrivacyEnabled: false));
+        final syncSuccess2 = await syncService.syncCurrentPlayerProfile();
+        expect(syncSuccess2, isTrue);
 
-      current = await profileRepo.getProfile();
-      expect(current.isPrivacyEnabled, isFalse);
-      expect(
-        RBACAuthorityManager.canAccessPlayerTacticalRecords(
-          viewerRole: AppRole.coordinator,
-          viewerId: 'coord_1',
-          targetPlayerId: current.id,
-          isPlayerPrivacyEnabled: current.isPrivacyEnabled,
-        ),
-        isTrue,
-      );
-    });
+        current = await profileRepo.getProfile();
+        expect(current.isPrivacyEnabled, isFalse);
+        expect(
+          RBACAuthorityManager.canAccessPlayerTacticalRecords(
+            viewerRole: AppRole.coordinator,
+            viewerId: 'coord_1',
+            targetPlayerId: current.id,
+            isPlayerPrivacyEnabled: current.isPrivacyEnabled,
+          ),
+          isTrue,
+        );
+      },
+    );
   });
 }

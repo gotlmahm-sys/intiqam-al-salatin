@@ -89,7 +89,8 @@ void main() {
       () async {
         final repo = LocalPlayerProfileRepository();
         final initial = await repo.getProfile();
-        expect(initial.castleName, 'قلعة الأمير');
+        expect(initial.castleName, isEmpty);
+        expect(initial.isInitialized, isFalse);
 
         final updated = initial.copyWith(
           castleName: 'صقر قريش',
@@ -131,7 +132,9 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(
-          find.text('أرصدة الموارد السبعة (الشريط العلوي، الحقيبة، والمتاح الفعلي)'),
+          find.text(
+            'أرصدة الموارد السبعة (الشريط العلوي، الحقيبة، والمتاح الفعلي)',
+          ),
           findsOneWidget,
         );
         expect(find.text('القمح'), findsOneWidget);
@@ -144,7 +147,9 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(
-          find.text('مخزون فئات التسريع المعتمدة (الحر، التدريب، العلاج، وصناديق 2س)'),
+          find.text(
+            'مخزون فئات التسريع المعتمدة (الحر، التدريب، العلاج، وصناديق 2س)',
+          ),
           findsOneWidget,
         );
         expect(find.text('صناديق 2س'), findsOneWidget);
@@ -205,32 +210,26 @@ void main() {
       },
     );
 
-    test(
-      '7. PlayerProfile defaults isPrivacyEnabled to true and preserves it in toMap/fromMap/copyWith (REQ-42)',
-      () {
-        final profile = PlayerProfile(
-          id: 'test_p1',
-          updatedAt: DateTime.now(),
-        );
-        // الافتراضي الصارم هو true لحماية خصوصية بيانات اللاعب ومخزونه
-        expect(profile.isPrivacyEnabled, isTrue);
+    test('7. PlayerProfile defaults isPrivacyEnabled to true and preserves it in toMap/fromMap/copyWith (REQ-42)', () {
+      final profile = PlayerProfile(id: 'test_p1', updatedAt: DateTime.now());
+      // الافتراضي الصارم هو true لحماية خصوصية بيانات اللاعب ومخزونه
+      expect(profile.isPrivacyEnabled, isTrue);
 
-        final mapped = profile.toMap();
-        expect(mapped['is_privacy_enabled'], isTrue);
+      final mapped = profile.toMap();
+      expect(mapped['is_privacy_enabled'], isTrue);
 
-        // إلغاء الخصوصية عبر copyWith
-        final toggled = profile.copyWith(isPrivacyEnabled: false);
-        expect(toggled.isPrivacyEnabled, isFalse);
-        expect(toggled.toMap()['is_privacy_enabled'], isFalse);
+      // إلغاء الخصوصية عبر copyWith
+      final toggled = profile.copyWith(isPrivacyEnabled: false);
+      expect(toggled.isPrivacyEnabled, isFalse);
+      expect(toggled.toMap()['is_privacy_enabled'], isFalse);
 
-        // الاستعادة من الخريطة
-        final restored = PlayerProfile.fromMap(toggled.toMap());
-        expect(restored.isPrivacyEnabled, isFalse);
+      // الاستعادة من الخريطة
+      final restored = PlayerProfile.fromMap(toggled.toMap());
+      expect(restored.isPrivacyEnabled, isFalse);
 
-        final restoredDefault = PlayerProfile.fromMap({'id': 'empty_test'});
-        expect(restoredDefault.isPrivacyEnabled, isTrue);
-      },
-    );
+      final restoredDefault = PlayerProfile.fromMap({'id': 'empty_test'});
+      expect(restoredDefault.isPrivacyEnabled, isTrue);
+    });
 
     testWidgets(
       '8. PlayerProfileScreen renders castle privacy toggle (REQ-42) and persists toggle changes',
@@ -247,14 +246,22 @@ void main() {
         await tester.pumpAndSettle();
 
         // 1. مفتاح الخصوصية ظاهر في قسم بيانات القلعة
-        final privacySwitchFinder = find.byKey(const Key('castle_privacy_switch'));
+        final privacySwitchFinder = find.byKey(
+          const Key('castle_privacy_switch'),
+        );
         expect(privacySwitchFinder, findsOneWidget);
-        expect(find.textContaining('خصوصية القلعة والمخزون (REQ-42)'), findsOneWidget);
+        expect(
+          find.textContaining('خصوصية القلعة والمخزون (REQ-42)'),
+          findsOneWidget,
+        );
 
         // الحالة الافتراضية مفعلة
         Switch switchWidget = tester.widget<Switch>(privacySwitchFinder);
         expect(switchWidget.value, isTrue);
-        expect(find.textContaining('الخصوصية مفعلة: تُحجب بيانات القلعة والمخزون'), findsOneWidget);
+        expect(
+          find.textContaining('الخصوصية مفعلة: تُحجب بيانات القلعة والمخزون'),
+          findsOneWidget,
+        );
 
         // 2. النقر لتعطيل الخصوصية
         await tester.ensureVisible(privacySwitchFinder);
@@ -264,9 +271,17 @@ void main() {
 
         switchWidget = tester.widget<Switch>(privacySwitchFinder);
         expect(switchWidget.value, isFalse);
-        expect(find.textContaining('الخصوصية معطلة: يُسمح لمنسق المملكة بالاطلاع'), findsOneWidget);
+        expect(
+          find.textContaining('الخصوصية معطلة: يُسمح لمنسق المملكة بالاطلاع'),
+          findsOneWidget,
+        );
 
-        // 3. الحفظ والتحقق من التخزين
+        // 3. إدخال اسم القلعة وتأكيد الحفظ والتحقق من التخزين
+        final nameInput = find.byKey(const Key('profile_castle_name_input'));
+        await tester.ensureVisible(nameInput);
+        await tester.enterText(nameInput, 'قلعة الاختبار');
+        await tester.pumpAndSettle();
+
         final saveBtn = find.byKey(const Key('profile_save_btn'));
         await tester.ensureVisible(saveBtn);
         await tester.pumpAndSettle();

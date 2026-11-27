@@ -74,22 +74,27 @@ void main() {
       expect(report.hasActivity, isTrue);
     });
 
-    test('2. Returns zero activity gracefully for empty months without data', () async {
-      final emptyReport = await reportService.generateReport(
-        kingdomId: '1001',
-        year: 2026,
-        month: 5,
-      );
+    test(
+      '2. Returns zero activity gracefully for empty months without data',
+      () async {
+        final emptyReport = await reportService.generateReport(
+          kingdomId: '1001',
+          year: 2026,
+          month: 5,
+        );
 
-      expect(emptyReport.totalWarsCount, equals(0));
-      expect(emptyReport.uniqueParticipantsCount, equals(0));
-      expect(emptyReport.totalTroopsLost, equals(0));
-      expect(emptyReport.hasActivity, isFalse);
-    });
+        expect(emptyReport.totalWarsCount, equals(0));
+        expect(emptyReport.uniqueParticipantsCount, equals(0));
+        expect(emptyReport.totalTroopsLost, equals(0));
+        expect(emptyReport.hasActivity, isFalse);
+      },
+    );
   });
 
   group('REQ-54: MonthlyReportsScreen Widget Tests', () {
-    testWidgets('Renders MonthlyReportsScreen with KPIs and period selector', (tester) async {
+    testWidgets('Renders MonthlyReportsScreen with KPIs and period selector', (
+      tester,
+    ) async {
       SharedPreferences.setMockInitialValues({});
       final warRepo = LocalWarRepository();
       final reportService = MonthlyReportService(warRepo: warRepo);
@@ -108,7 +113,10 @@ void main() {
 
       expect(find.text('التقارير الشهرية المجمعة'), findsOneWidget);
       expect(find.text('فترة التقرير:'), findsOneWidget);
-      expect(find.byKey(const Key('refresh_monthly_report_btn')), findsOneWidget);
+      expect(
+        find.byKey(const Key('refresh_monthly_report_btn')),
+        findsOneWidget,
+      );
     });
   });
 }

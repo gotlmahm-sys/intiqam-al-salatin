@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+
 import 'war_models.dart';
 
 /// نوع ودقة قيمة الخاصية في تقرير الخصم
@@ -35,8 +36,11 @@ class OpponentReportStat {
     this.valueType = StatValueType.missingNotAvailable,
   });
 
-  bool get isConfirmed => valueType == StatValueType.confirmedReport || valueType == StatValueType.userCorrected;
-  bool get isAvailable => value != null && valueType != StatValueType.missingNotAvailable;
+  bool get isConfirmed =>
+      valueType == StatValueType.confirmedReport ||
+      valueType == StatValueType.userCorrected;
+  bool get isAvailable =>
+      value != null && valueType != StatValueType.missingNotAvailable;
 
   OpponentReportStat copyWith({
     String? statKey,
@@ -114,7 +118,8 @@ class OpponentCombatReport {
     return OpponentCombatReport(
       id: id ?? this.id,
       warId: warId ?? this.warId,
-      opponentKingdomNumber: opponentKingdomNumber ?? this.opponentKingdomNumber,
+      opponentKingdomNumber:
+          opponentKingdomNumber ?? this.opponentKingdomNumber,
       opponentName: opponentName ?? this.opponentName,
       traits: traits ?? this.traits,
       stats: stats ?? this.stats,
@@ -122,7 +127,8 @@ class OpponentCombatReport {
       analyzedAt: analyzedAt ?? this.analyzedAt,
       reviewedBy: reviewedBy ?? this.reviewedBy,
       imageSource: imageSource ?? this.imageSource,
-      isVerifiedByCoordinator: isVerifiedByCoordinator ?? this.isVerifiedByCoordinator,
+      isVerifiedByCoordinator:
+          isVerifiedByCoordinator ?? this.isVerifiedByCoordinator,
     );
   }
 }

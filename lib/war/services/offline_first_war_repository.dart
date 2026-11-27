@@ -15,13 +15,7 @@ import 'war_conflict_resolution_policy.dart';
 import 'war_repository.dart';
 
 /// مراحل حالة المزامنة السحابية للحروب
-enum WarSyncPhase {
-  idle,
-  syncing,
-  synced,
-  offline,
-  error,
-}
+enum WarSyncPhase { idle, syncing, synced, offline, error }
 
 /// معلومات حالة المزامنة المتاحة للواجهات ولمراقبة النظام
 class WarSyncStatusInfo {
@@ -89,17 +83,18 @@ class WarSyncResult {
   });
 
   factory WarSyncResult.offline({String? message}) => WarSyncResult(
-        success: true,
-        message: message ?? 'التطبيق يعمل في وضع التخزين المحلي الآمن (Offline-First).',
-        timestamp: DateTime.now().toUtc(),
-      );
+    success: true,
+    message:
+        message ?? 'التطبيق يعمل في وضع التخزين المحلي الآمن (Offline-First).',
+    timestamp: DateTime.now().toUtc(),
+  );
 
   factory WarSyncResult.failure(String error) => WarSyncResult(
-        success: false,
-        message: 'فشلت المزامنة: $error',
-        error: error,
-        timestamp: DateTime.now().toUtc(),
-      );
+    success: false,
+    message: 'فشلت المزامنة: $error',
+    error: error,
+    timestamp: DateTime.now().toUtc(),
+  );
 }
 
 /// مستودع الحروب الهجين القائم على الأولوية المحلية مع المزامنة السحابية ثنائية الاتجاه
@@ -144,19 +139,28 @@ class OfflineFirstWarRepository implements WarRepository {
     this.autoSyncOnWrite = true,
     this.initialRetryDelay = const Duration(milliseconds: 300),
     this.maxRetryAttempts = 3,
-  })  : remote = remote ?? _resolveDefaultRemote(),
-        local = localRepo ?? LocalWarRepository(kingdomService: kingdomService ?? ActiveKingdomService.instance),
-        conflictPolicy = conflictPolicy ?? const WarConflictResolutionPolicy(),
-        kingdomService = kingdomService ?? ActiveKingdomService.instance,
-        connectivityMonitor = connectivityMonitor ?? SimpleNetworkConnectivityMonitor(),
-        authService = authService ?? SupabaseAuthService.instance,
-        _ownsMonitor = connectivityMonitor == null,
-        _syncStatusNotifier = ValueNotifier<WarSyncStatusInfo>(
-          WarSyncStatusInfo(
-            phase: (remote ?? _resolveDefaultRemote()) == null ? WarSyncPhase.offline : WarSyncPhase.idle,
-            isOnline: (connectivityMonitor?.isConnected ?? false) && (remote ?? _resolveDefaultRemote()) != null,
-          ),
-        ) {
+  }) : remote = remote ?? _resolveDefaultRemote(),
+       local =
+           localRepo ??
+           LocalWarRepository(
+             kingdomService: kingdomService ?? ActiveKingdomService.instance,
+           ),
+       conflictPolicy = conflictPolicy ?? const WarConflictResolutionPolicy(),
+       kingdomService = kingdomService ?? ActiveKingdomService.instance,
+       connectivityMonitor =
+           connectivityMonitor ?? SimpleNetworkConnectivityMonitor(),
+       authService = authService ?? SupabaseAuthService.instance,
+       _ownsMonitor = connectivityMonitor == null,
+       _syncStatusNotifier = ValueNotifier<WarSyncStatusInfo>(
+         WarSyncStatusInfo(
+           phase: (remote ?? _resolveDefaultRemote()) == null
+               ? WarSyncPhase.offline
+               : WarSyncPhase.idle,
+           isOnline:
+               (connectivityMonitor?.isConnected ?? false) &&
+               (remote ?? _resolveDefaultRemote()) != null,
+         ),
+       ) {
     _initListeners();
   }
 
@@ -167,29 +171,34 @@ class OfflineFirstWarRepository implements WarRepository {
     return null;
   }
 
-  ValueListenable<WarSyncStatusInfo> get syncStatusNotifier => _syncStatusNotifier;
+  ValueListenable<WarSyncStatusInfo> get syncStatusNotifier =>
+      _syncStatusNotifier;
   WarSyncStatusInfo get currentSyncStatus => _syncStatusNotifier.value;
-  bool get isCloudAvailable => remote != null && connectivityMonitor.isConnected;
+  bool get isCloudAvailable =>
+      remote != null && connectivityMonitor.isConnected;
   bool get isSyncing => _activeSyncFuture != null;
   bool get _isSyncing => _activeSyncFuture != null;
 
   void _initListeners() {
-    _connectivitySubscription = connectivityMonitor.onConnectivityChanged.listen((isConnected) {
-      if (_isDisposed) return;
-      _syncStatusNotifier.value = _syncStatusNotifier.value.copyWith(
-        isOnline: isConnected && remote != null,
-        phase: (!isConnected || remote == null)
-            ? WarSyncPhase.offline
-            : (_isSyncing ? WarSyncPhase.syncing : WarSyncPhase.idle),
-      );
-      if (isConnected && remote != null && !_isSyncing) {
-        syncAll();
-      }
-    });
+    _connectivitySubscription = connectivityMonitor.onConnectivityChanged
+        .listen((isConnected) {
+          if (_isDisposed) return;
+          _syncStatusNotifier.value = _syncStatusNotifier.value.copyWith(
+            isOnline: isConnected && remote != null,
+            phase: (!isConnected || remote == null)
+                ? WarSyncPhase.offline
+                : (_isSyncing ? WarSyncPhase.syncing : WarSyncPhase.idle),
+          );
+          if (isConnected && remote != null && !_isSyncing) {
+            syncAll();
+          }
+        });
 
     _sessionListener = () {
       final newUserId = authService.currentSession.userId;
-      debugPrint('ℹ️ [OfflineFirstWarRepo] تم رصد تبديل جلسة المستخدم ($newUserId). إلغاء المؤقتات.');
+      debugPrint(
+        'ℹ️ [OfflineFirstWarRepo] تم رصد تبديل جلسة المستخدم ($newUserId). إلغاء المؤقتات.',
+      );
       _retryTimer?.cancel();
       _retryTimer = null;
       _retryAttempts = 0;
@@ -198,7 +207,9 @@ class OfflineFirstWarRepository implements WarRepository {
 
     _kingdomListener = () {
       final newKingdom = kingdomService.activeKingdomNumber;
-      debugPrint('ℹ️ [OfflineFirstWarRepo] تم رصد تبديل المملكة (#$newKingdom).');
+      debugPrint(
+        'ℹ️ [OfflineFirstWarRepo] تم رصد تبديل المملكة (#$newKingdom).',
+      );
       _retryTimer?.cancel();
       _retryTimer = null;
       _retryAttempts = 0;
@@ -240,14 +251,20 @@ class OfflineFirstWarRepository implements WarRepository {
       return _activeSyncFuture!;
     }
 
-    final future = _executeSyncAll(userId: userId, kingdomNumber: kingdomNumber);
+    final future = _executeSyncAll(
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
     _activeSyncFuture = future;
     return future.whenComplete(() {
       _activeSyncFuture = null;
     });
   }
 
-  Future<WarSyncResult> _executeSyncAll({String? userId, int? kingdomNumber}) async {
+  Future<WarSyncResult> _executeSyncAll({
+    String? userId,
+    int? kingdomNumber,
+  }) async {
     if (_isDisposed) return WarSyncResult.failure('المستودع تم إغلاقه.');
 
     // وضع عدم الاتصال / غياب العميل السحابي
@@ -263,8 +280,10 @@ class OfflineFirstWarRepository implements WarRepository {
 
     // التحقق من الجلسة النشطة
     final session = authService.currentSession;
-    final effectiveUserId = userId ?? (session.isAuthenticated ? session.userId : null);
-    final effectiveKingdom = kingdomNumber ?? kingdomService.activeKingdomNumber;
+    final effectiveUserId =
+        userId ?? (session.isAuthenticated ? session.userId : null);
+    final effectiveKingdom =
+        kingdomNumber ?? kingdomService.activeKingdomNumber;
     final startingEpoch = kingdomService.activeEpoch;
 
     if (!_isDisposed) {
@@ -290,7 +309,14 @@ class OfflineFirstWarRepository implements WarRepository {
       );
 
       for (final rWar in remoteWars) {
-        if (_isDisposed || kingdomService.isEpochStale(startingEpoch)) break;
+        if (_isDisposed || kingdomService.isEpochStale(startingEpoch)) {
+          return WarSyncResult(
+            success: false,
+            message: 'تم إلغاء المزامنة بأمان لتغير سياق المملكة النشطة أثناء العملية.',
+            timestamp: DateTime.now().toUtc(),
+            error: 'kingdom_epoch_changed',
+          );
+        }
 
         // عزل الممالك: التحقق من تطابق المملكة
         if (effectiveKingdom != null &&
@@ -317,19 +343,35 @@ class OfflineFirstWarRepository implements WarRepository {
           // جلب المشاركين والفترات والخصوم
           final rIntervals = await remote!.fetchIntervals(rWar.id);
           for (final itv in rIntervals) {
-            await local.saveInterval(itv, userId: effectiveUserId);
+            await local.saveInterval(
+              itv,
+              userId: effectiveUserId,
+              kingdomNumber: effectiveKingdom,
+            );
           }
           final rParticipants = await remote!.fetchParticipants(rWar.id);
           for (final p in rParticipants) {
-            await local.saveParticipant(p, userId: effectiveUserId);
+            await local.saveParticipant(
+              p,
+              userId: effectiveUserId,
+              kingdomNumber: effectiveKingdom,
+            );
           }
           final rOpponents = await remote!.fetchOpponents(rWar.id);
           for (final opp in rOpponents) {
-            await local.saveOpponent(opp, userId: effectiveUserId);
+            await local.saveOpponent(
+              opp,
+              userId: effectiveUserId,
+              kingdomNumber: effectiveKingdom,
+            );
           }
           final rSnapshots = await remote!.fetchSnapshots(rWar.id);
           for (final snap in rSnapshots) {
-            await local.saveSnapshot(snap, userId: effectiveUserId);
+            await local.saveSnapshot(
+              snap,
+              userId: effectiveUserId,
+              kingdomNumber: effectiveKingdom,
+            );
           }
         } else {
           // حرب موجودة محلياً: دمج وفق سياسة التعارض
@@ -338,7 +380,8 @@ class OfflineFirstWarRepository implements WarRepository {
             incoming: rWar,
             activeKingdomContext: effectiveKingdom,
           );
-          if (warMergeResult.strategy != ConflictResolutionStrategy.staleRejected) {
+          if (warMergeResult.strategy !=
+              ConflictResolutionStrategy.staleRejected) {
             await local.saveWar(
               warMergeResult.mergedRecord,
               userId: effectiveUserId,
@@ -359,11 +402,22 @@ class OfflineFirstWarRepository implements WarRepository {
 
         // سحب إدخالات هذه المعركة ودمجها
         final remoteEntries = await remote!.fetchEntries(rWar.id);
-        final localEntries = await local.getEntries(rWar.id, userId: effectiveUserId);
+        final localEntries = await local.getEntries(
+          rWar.id,
+          userId: effectiveUserId,
+          kingdomNumber: effectiveKingdom,
+        );
         final localEntryMap = {for (final e in localEntries) e.id: e};
 
         for (final rEntry in remoteEntries) {
-          if (_isDisposed || kingdomService.isEpochStale(startingEpoch)) break;
+          if (_isDisposed || kingdomService.isEpochStale(startingEpoch)) {
+            return WarSyncResult(
+              success: false,
+              message: 'تم إلغاء المزامنة بأمان لتغير سياق المملكة النشطة أثناء العملية.',
+              timestamp: DateTime.now().toUtc(),
+              error: 'kingdom_epoch_changed',
+            );
+          }
 
           final lEntry = localEntryMap[rEntry.id];
           if (lEntry == null) {
@@ -371,16 +425,19 @@ class OfflineFirstWarRepository implements WarRepository {
             await local.saveEntry(
               rEntry.copyWith(syncStatus: EntrySyncStatus.synced),
               userId: effectiveUserId,
+              kingdomNumber: effectiveKingdom,
             );
             pulledEntries++;
           } else {
             // إدخال موجود محلياً: دمج ثلاثي الاتجاه
-            final entryMergeResult = WarConflictResolutionPolicy.resolveEntryConflict(
-              existing: lEntry,
-              incoming: rEntry,
-              activeKingdomContext: effectiveKingdom,
-            );
-            if (entryMergeResult.strategy != ConflictResolutionStrategy.staleRejected) {
+            final entryMergeResult =
+                WarConflictResolutionPolicy.resolveEntryConflict(
+                  existing: lEntry,
+                  incoming: rEntry,
+                  activeKingdomContext: effectiveKingdom,
+                );
+            if (entryMergeResult.strategy !=
+                ConflictResolutionStrategy.staleRejected) {
               await local.saveEntry(
                 entryMergeResult.mergedRecord.copyWith(
                   syncStatus: entryMergeResult.hasConflicts
@@ -388,6 +445,7 @@ class OfflineFirstWarRepository implements WarRepository {
                       : EntrySyncStatus.synced,
                 ),
                 userId: effectiveUserId,
+                kingdomNumber: effectiveKingdom,
               );
               pulledEntries++;
               if (entryMergeResult.hasConflicts) {
@@ -407,7 +465,14 @@ class OfflineFirstWarRepository implements WarRepository {
       );
 
       for (final lWar in allLocalWars) {
-        if (_isDisposed || kingdomService.isEpochStale(startingEpoch)) break;
+        if (_isDisposed || kingdomService.isEpochStale(startingEpoch)) {
+          return WarSyncResult(
+            success: false,
+            message: 'تم إلغاء المزامنة بأمان لتغير سياق المملكة النشطة أثناء العملية.',
+            timestamp: DateTime.now().toUtc(),
+            error: 'kingdom_epoch_changed',
+          );
+        }
 
         // عزل الممالك: رفض رفع حرب تنتمي لمملكة أخرى
         if (effectiveKingdom != null &&
@@ -418,33 +483,63 @@ class OfflineFirstWarRepository implements WarRepository {
 
         // رفع الحرب إذا كانت معلقة
         if (_pendingWarIds.contains(lWar.id)) {
-          await remote!.upsertWar(lWar, kingdomId: kingdomService.activeKingdomId);
+          await remote!.upsertWar(
+            lWar,
+            kingdomId: kingdomService.activeKingdomId,
+          );
           _pendingWarIds.remove(lWar.id);
           pushedWars++;
         }
 
         // رفع المشاركين والفترات التابعة
-        final intervals = await local.getIntervals(lWar.id, userId: effectiveUserId);
+        final intervals = await local.getIntervals(
+          lWar.id,
+          userId: effectiveUserId,
+          kingdomNumber: effectiveKingdom,
+        );
         for (final itv in intervals) {
           await remote!.upsertInterval(itv);
         }
-        final participants = await local.getParticipants(lWar.id, userId: effectiveUserId);
+        final participants = await local.getParticipants(
+          lWar.id,
+          userId: effectiveUserId,
+          kingdomNumber: effectiveKingdom,
+        );
         for (final p in participants) {
           await remote!.upsertParticipant(p);
         }
-        final opponents = await local.getOpponents(lWar.id, userId: effectiveUserId);
+        final opponents = await local.getOpponents(
+          lWar.id,
+          userId: effectiveUserId,
+          kingdomNumber: effectiveKingdom,
+        );
         for (final opp in opponents) {
           await remote!.upsertOpponent(opp);
         }
-        final snapshots = await local.getSnapshots(lWar.id, userId: effectiveUserId);
+        final snapshots = await local.getSnapshots(
+          lWar.id,
+          userId: effectiveUserId,
+          kingdomNumber: effectiveKingdom,
+        );
         for (final snap in snapshots) {
           await remote!.upsertSnapshot(snap);
         }
 
         // رفع إدخالات المعركة المعلقة حصراً
-        final entries = await local.getEntries(lWar.id, userId: effectiveUserId);
+        final entries = await local.getEntries(
+          lWar.id,
+          userId: effectiveUserId,
+          kingdomNumber: effectiveKingdom,
+        );
         for (final entry in entries) {
-          if (_isDisposed || kingdomService.isEpochStale(startingEpoch)) break;
+          if (_isDisposed || kingdomService.isEpochStale(startingEpoch)) {
+            return WarSyncResult(
+              success: false,
+              message: 'تم إلغاء المزامنة بأمان لتغير سياق المملكة النشطة أثناء العملية.',
+              timestamp: DateTime.now().toUtc(),
+              error: 'kingdom_epoch_changed',
+            );
+          }
 
           // استبعاد إدخالات الفترات المغلقة المرفوضة
           if (entry.syncStatus == EntrySyncStatus.rejectedIntervalClosed) {
@@ -465,6 +560,7 @@ class OfflineFirstWarRepository implements WarRepository {
             await local.saveEntry(
               entry.copyWith(syncStatus: EntrySyncStatus.synced),
               userId: effectiveUserId,
+              kingdomNumber: effectiveKingdom,
             );
             pushedEntries++;
           }
@@ -489,7 +585,8 @@ class OfflineFirstWarRepository implements WarRepository {
 
       return WarSyncResult(
         success: true,
-        message: 'تمت المزامنة بنجاح (رفع $pushedWars حرب و $pushedEntries إدخال، جلب $pulledWars حرب و $pulledEntries إدخال).',
+        message:
+            'تمت المزامنة بنجاح (رفع $pushedWars حرب و $pushedEntries إدخال، جلب $pulledWars حرب و $pulledEntries إدخال).',
         pushedWarsCount: pushedWars,
         pushedEntriesCount: pushedEntries,
         pulledWarsCount: pulledWars,
@@ -514,15 +611,20 @@ class OfflineFirstWarRepository implements WarRepository {
   void _scheduleRetry() {
     if (_isDisposed) return;
     if (_retryAttempts >= maxRetryAttempts) {
-      debugPrint('⚠️ [OfflineFirstWarRepo] تم بلوغ الحد الأقصى لمحاولات إعادة المزامنة ($maxRetryAttempts).');
+      debugPrint(
+        '⚠️ [OfflineFirstWarRepo] تم بلوغ الحد الأقصى لمحاولات إعادة المزامنة ($maxRetryAttempts).',
+      );
       return;
     }
 
-    final delayMillis = initialRetryDelay.inMilliseconds * pow(2, _retryAttempts).toInt();
+    final delayMillis =
+        initialRetryDelay.inMilliseconds * pow(2, _retryAttempts).toInt();
     final delay = Duration(milliseconds: delayMillis);
     _retryAttempts++;
 
-    debugPrint('⏳ [OfflineFirstWarRepo] جدولة إعادة المزامنة (محاولة $_retryAttempts من $maxRetryAttempts) بعد ${delay.inMilliseconds}ms');
+    debugPrint(
+      '⏳ [OfflineFirstWarRepo] جدولة إعادة المزامنة (محاولة $_retryAttempts من $maxRetryAttempts) بعد ${delay.inMilliseconds}ms',
+    );
 
     _retryTimer?.cancel();
     _retryTimer = Timer(delay, () {
@@ -548,7 +650,11 @@ class OfflineFirstWarRepository implements WarRepository {
   }
 
   @override
-  Future<WarEntity?> getWarById(String id, {String? userId, int? kingdomNumber}) {
+  Future<WarEntity?> getWarById(
+    String id, {
+    String? userId,
+    int? kingdomNumber,
+  }) {
     return local.getWarById(id, userId: userId, kingdomNumber: kingdomNumber);
   }
 
@@ -569,7 +675,9 @@ class OfflineFirstWarRepository implements WarRepository {
           userId: userId,
           kingdomNumber: kingdomNumber,
         );
-        throw const OnlineFirstSyncException('لا يوجد اتصال بالخادم؛ لم يتم حفظ التغييرات سحابياً');
+        throw const OnlineFirstSyncException(
+          'لا يوجد اتصال بالخادم؛ لم يتم حفظ التغييرات سحابياً',
+        );
       }
 
       try {
@@ -608,7 +716,11 @@ class OfflineFirstWarRepository implements WarRepository {
   }
 
   @override
-  Future<void> deleteWar(String id, {String? userId, int? kingdomNumber}) async {
+  Future<void> deleteWar(
+    String id, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
     _pendingWarIds.remove(id);
     await local.deleteWar(id, userId: userId, kingdomNumber: kingdomNumber);
     if (isCloudAvailable) {
@@ -621,13 +733,29 @@ class OfflineFirstWarRepository implements WarRepository {
   }
 
   @override
-  Future<List<WarSnapshot>> getSnapshots(String warId, {String? userId}) {
-    return local.getSnapshots(warId, userId: userId);
+  Future<List<WarSnapshot>> getSnapshots(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) {
+    return local.getSnapshots(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
   }
 
   @override
-  Future<void> saveSnapshot(WarSnapshot snapshot, {String? userId}) async {
-    await local.saveSnapshot(snapshot, userId: userId);
+  Future<void> saveSnapshot(
+    WarSnapshot snapshot, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    await local.saveSnapshot(
+      snapshot,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
     if (isCloudAvailable) {
       try {
         await remote?.upsertSnapshot(snapshot);
@@ -651,13 +779,29 @@ class OfflineFirstWarRepository implements WarRepository {
   }
 
   @override
-  Future<List<WarParticipant>> getParticipants(String warId, {String? userId}) {
-    return local.getParticipants(warId, userId: userId);
+  Future<List<WarParticipant>> getParticipants(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) {
+    return local.getParticipants(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
   }
 
   @override
-  Future<void> saveParticipant(WarParticipant participant, {String? userId}) async {
-    await local.saveParticipant(participant, userId: userId);
+  Future<void> saveParticipant(
+    WarParticipant participant, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    await local.saveParticipant(
+      participant,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
     if (isCloudAvailable) {
       try {
         await remote?.upsertParticipant(participant);
@@ -667,13 +811,29 @@ class OfflineFirstWarRepository implements WarRepository {
 
   // ------------------------- المباني والأهداف التكتيكية (REQ §5) -------------------------
   @override
-  Future<List<WarBuildingObjective>> getObjectives(String warId, {String? userId}) {
-    return local.getObjectives(warId, userId: userId);
+  Future<List<WarBuildingObjective>> getObjectives(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) {
+    return local.getObjectives(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
   }
 
   @override
-  Future<void> saveObjective(WarBuildingObjective objective, {String? userId}) async {
-    await local.saveObjective(objective, userId: userId);
+  Future<void> saveObjective(
+    WarBuildingObjective objective, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    await local.saveObjective(
+      objective,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
     if (isCloudAvailable) {
       try {
         await remote?.upsertObjective(objective);
@@ -684,8 +844,16 @@ class OfflineFirstWarRepository implements WarRepository {
   }
 
   @override
-  Future<void> deleteObjective(String id, {String? userId}) async {
-    await local.deleteObjective(id, userId: userId);
+  Future<void> deleteObjective(
+    String id, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    await local.deleteObjective(
+      id,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
     if (isCloudAvailable) {
       try {
         await remote?.deleteObjective(id);
@@ -700,16 +868,27 @@ class OfflineFirstWarRepository implements WarRepository {
     String warId, {
     String? objectiveId,
     String? userId,
+    int? kingdomNumber,
   }) {
-    return local.getObjectiveAssignments(warId, objectiveId: objectiveId, userId: userId);
+    return local.getObjectiveAssignments(
+      warId,
+      objectiveId: objectiveId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
   }
 
   @override
   Future<void> assignPlayerToObjective(
     PlayerObjectiveAssignment assignment, {
     String? userId,
+    int? kingdomNumber,
   }) {
-    return local.assignPlayerToObjective(assignment, userId: userId);
+    return local.assignPlayerToObjective(
+      assignment,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
   }
 
   @override
@@ -720,6 +899,7 @@ class OfflineFirstWarRepository implements WarRepository {
     required String reason,
     required String reassignedBy,
     String? userId,
+    int? kingdomNumber,
   }) {
     return local.reassignPlayerObjective(
       assignmentId: assignmentId,
@@ -728,17 +908,34 @@ class OfflineFirstWarRepository implements WarRepository {
       reason: reason,
       reassignedBy: reassignedBy,
       userId: userId,
+      kingdomNumber: kingdomNumber,
     );
   }
 
   @override
-  Future<List<WarInterval>> getIntervals(String warId, {String? userId}) {
-    return local.getIntervals(warId, userId: userId);
+  Future<List<WarInterval>> getIntervals(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) {
+    return local.getIntervals(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
   }
 
   @override
-  Future<void> saveInterval(WarInterval interval, {String? userId}) async {
-    await local.saveInterval(interval, userId: userId);
+  Future<void> saveInterval(
+    WarInterval interval, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    await local.saveInterval(
+      interval,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
     if (isCloudAvailable) {
       try {
         await remote?.upsertInterval(interval);
@@ -747,18 +944,44 @@ class OfflineFirstWarRepository implements WarRepository {
   }
 
   @override
-  Future<void> generateDefaultIntervals(WarEntity war, {String? userId}) {
-    return local.generateDefaultIntervals(war, userId: userId);
+  Future<void> generateDefaultIntervals(
+    WarEntity war, {
+    String? userId,
+    int? kingdomNumber,
+  }) {
+    return local.generateDefaultIntervals(
+      war,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
   }
 
   @override
-  Future<List<WarEntry>> getEntries(String warId, {String? userId}) {
-    return local.getEntries(warId, userId: userId);
+  Future<List<WarEntry>> getEntries(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) {
+    return local.getEntries(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
   }
 
   @override
-  Future<List<WarEntry>> getAuthoritativeEntries(String warId, {String? userId}) {
-    return local.getAuthoritativeEntries(warId, userId: userId);
+  Future<List<WarEntry>> getAuthoritativeEntries(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+    bool approvedOnly = false,
+  }) {
+    return local.getAuthoritativeEntries(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+      approvedOnly: approvedOnly,
+    );
   }
 
   @override
@@ -768,7 +991,11 @@ class OfflineFirstWarRepository implements WarRepository {
     DateTime? serverTimeUtc,
     bool isCoordinatorAction = false,
     String? userId,
+    int? kingdomNumber,
     bool requireOnlineConfirmation = false,
+    AppRole? callerRole,
+    Set<AssistantPermission>? callerPermissions,
+    bool isAssistantExpired = false,
   }) async {
     if (requireOnlineConfirmation) {
       if (!isCloudAvailable) {
@@ -779,19 +1006,31 @@ class OfflineFirstWarRepository implements WarRepository {
           serverTimeUtc: serverTimeUtc,
           isCoordinatorAction: isCoordinatorAction,
           userId: userId,
+          kingdomNumber: kingdomNumber,
+          callerRole: callerRole,
+          callerPermissions: callerPermissions,
+          isAssistantExpired: isAssistantExpired,
         );
-        throw const OnlineFirstSyncException('لا يوجد اتصال بالخادم؛ تم حفظ التغييرات كمسودة محلية فقط ولم تعتمد سحابياً');
+        throw const OnlineFirstSyncException(
+          'لا يوجد اتصال بالخادم؛ تم حفظ التغييرات كمسودة محلية فقط ولم تعتمد سحابياً',
+        );
       }
 
       try {
         await remote!.upsertEntry(entry);
-        final confirmedEntry = entry.copyWith(syncStatus: EntrySyncStatus.synced);
+        final confirmedEntry = entry.copyWith(
+          syncStatus: EntrySyncStatus.synced,
+        );
         await local.saveEntry(
           confirmedEntry,
           interval: interval,
           serverTimeUtc: serverTimeUtc,
           isCoordinatorAction: isCoordinatorAction,
           userId: userId,
+          kingdomNumber: kingdomNumber,
+          callerRole: callerRole,
+          callerPermissions: callerPermissions,
+          isAssistantExpired: isAssistantExpired,
         );
         return;
       } catch (e) {
@@ -802,6 +1041,10 @@ class OfflineFirstWarRepository implements WarRepository {
           serverTimeUtc: serverTimeUtc,
           isCoordinatorAction: isCoordinatorAction,
           userId: userId,
+          kingdomNumber: kingdomNumber,
+          callerRole: callerRole,
+          callerPermissions: callerPermissions,
+          isAssistantExpired: isAssistantExpired,
         );
         throw OnlineFirstSyncException('فشل حفظ السجل في الخادم: $e', e);
       }
@@ -819,6 +1062,10 @@ class OfflineFirstWarRepository implements WarRepository {
       serverTimeUtc: serverTimeUtc,
       isCoordinatorAction: isCoordinatorAction,
       userId: userId,
+      kingdomNumber: kingdomNumber,
+      callerRole: callerRole,
+      callerPermissions: callerPermissions,
+      isAssistantExpired: isAssistantExpired,
     );
 
     // 2. محاولة الدفع التلقائي في الخلفية إذا كانت مقبولة وليست مرفوضة
@@ -849,24 +1096,46 @@ class OfflineFirstWarRepository implements WarRepository {
 
     if (isCloudAvailable && remote != null && warId != null) {
       try {
-        final entries = await local.getEntries(warId, userId: userId);
+        final entries = await local.getEntries(
+          warId,
+          userId: userId,
+          kingdomNumber: kingdomNumber,
+        );
         final approved = entries.firstWhere((e) => e.id == entryId);
         await remote!.upsertEntry(approved);
       } catch (e) {
-        debugPrint('⚠️ [OfflineFirstWarRepo] فشل رفع اعتماد الإدخال سحابياً: $e');
+        debugPrint(
+          '⚠️ [OfflineFirstWarRepo] فشل رفع اعتماد الإدخال سحابياً: $e',
+        );
       }
     }
     _triggerAutoPush();
   }
 
   @override
-  Future<List<WarOpponentKingdom>> getOpponents(String warId, {String? userId}) {
-    return local.getOpponents(warId, userId: userId);
+  Future<List<WarOpponentKingdom>> getOpponents(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) {
+    return local.getOpponents(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
   }
 
   @override
-  Future<void> saveOpponent(WarOpponentKingdom opponent, {String? userId}) async {
-    await local.saveOpponent(opponent, userId: userId);
+  Future<void> saveOpponent(
+    WarOpponentKingdom opponent, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    await local.saveOpponent(
+      opponent,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
     if (isCloudAvailable) {
       try {
         await remote?.upsertOpponent(opponent);
@@ -875,23 +1144,55 @@ class OfflineFirstWarRepository implements WarRepository {
   }
 
   @override
-  Future<List<CoordinatorAuditLog>> getAuditLogs(String warId, {String? userId}) {
-    return local.getAuditLogs(warId, userId: userId);
+  Future<List<CoordinatorAuditLog>> getAuditLogs(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) {
+    return local.getAuditLogs(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
   }
 
   @override
-  Future<void> logCoordinatorAction(CoordinatorAuditLog log, {String? userId}) {
-    return local.logCoordinatorAction(log, userId: userId);
+  Future<void> logCoordinatorAction(
+    CoordinatorAuditLog log, {
+    String? userId,
+    int? kingdomNumber,
+  }) {
+    return local.logCoordinatorAction(
+      log,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
   }
 
   @override
-  Future<List<WarAttachment>> getAttachments(String warId, {String? userId}) {
-    return local.getAttachments(warId, userId: userId);
+  Future<List<WarAttachment>> getAttachments(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) {
+    return local.getAttachments(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
   }
 
   @override
-  Future<void> saveAttachment(WarAttachment attachment, {String? userId}) {
-    return local.saveAttachment(attachment, userId: userId);
+  Future<void> saveAttachment(
+    WarAttachment attachment, {
+    String? userId,
+    int? kingdomNumber,
+  }) {
+    return local.saveAttachment(
+      attachment,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
   }
 
   @override
@@ -900,7 +1201,11 @@ class OfflineFirstWarRepository implements WarRepository {
     String? userId,
     int? kingdomNumber,
   }) {
-    return local.previewWarSettlement(warId, userId: userId, kingdomNumber: kingdomNumber);
+    return local.previewWarSettlement(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
   }
 
   @override
@@ -931,11 +1236,71 @@ class OfflineFirstWarRepository implements WarRepository {
     String? userId,
     int? kingdomNumber,
   }) {
-    return local.getWarSettlement(warId, userId: userId, kingdomNumber: kingdomNumber);
+    return local.getWarSettlement(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
   }
 
   @override
-  Future<List<KingdomWarSchedule>> getWarSchedules({String? kingdomId, String? userId}) {
+  Future<WarCorrectionRecord> correctWarSettlement({
+    required String warId,
+    required String settlementId,
+    required String operatorId,
+    required String reason,
+    required String affectedPlayerId,
+    Map<String, dynamic> correctionDetails = const {},
+    AppRole? callerRole,
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    final record = await local.correctWarSettlement(
+      warId: warId,
+      settlementId: settlementId,
+      operatorId: operatorId,
+      reason: reason,
+      affectedPlayerId: affectedPlayerId,
+      correctionDetails: correctionDetails,
+      callerRole: callerRole,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
+    _triggerAutoPush();
+    return record;
+  }
+
+  @override
+  Future<List<WarCorrectionRecord>> getWarCorrections(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) {
+    return local.getWarCorrections(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
+  }
+
+  @override
+  Future<List<ConsumptionTransaction>> getWarConsumptionTransactions(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) {
+    return local.getWarConsumptionTransactions(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
+  }
+
+  @override
+  Future<List<KingdomWarSchedule>> getWarSchedules({
+    String? kingdomId,
+    String? userId,
+  }) {
     return local.getWarSchedules(kingdomId: kingdomId, userId: userId);
   }
 
@@ -948,6 +1313,4 @@ class OfflineFirstWarRepository implements WarRepository {
   Future<void> deleteWarSchedule(String id, {String? userId}) {
     return local.deleteWarSchedule(id, userId: userId);
   }
-
 }
-

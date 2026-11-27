@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -28,7 +29,8 @@ class EvolutionCalculatorScreen extends StatefulWidget {
   });
 
   @override
-  State<EvolutionCalculatorScreen> createState() => _EvolutionCalculatorScreenState();
+  State<EvolutionCalculatorScreen> createState() =>
+      _EvolutionCalculatorScreenState();
 }
 
 class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
@@ -45,26 +47,38 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
 
   int _activeMode = 0; // 0: حساب التكلفة، 1: اكتشاف نسبة الخصم
   String _discountMode = 'tableRate'; // 'noDiscount', 'tableRate', 'custom'
-  final TextEditingController _customDiscountController = TextEditingController(text: '20');
+  final TextEditingController _customDiscountController = TextEditingController(
+    text: '20',
+  );
 
   // حقول الخصم الإضافي وطرق العرض
   double? _additionalDiscountPercentage;
-  final TextEditingController _additionalDiscountController = TextEditingController();
+  final TextEditingController _additionalDiscountController =
+      TextEditingController();
   final Set<String> _additionalDiscountResources = {};
-  int _resultsDisplayMode = 0; // 0: بعد الخصم الإضافي، 1: قبل الخصم الإضافي، 2: مقارنة وتوفير
+  int _resultsDisplayMode =
+      0; // 0: بعد الخصم الإضافي، 1: قبل الخصم الإضافي، 2: مقارنة وتوفير
   String? _additionalDiscountError;
   String? _saveStatusMessage;
 
   // حقول وضع اكتشاف نسبة الخصم
-  final TextEditingController _discoveryLevelCtrl = TextEditingController(text: '10');
-  final TextEditingController _discoveryVisiblePriceCtrl = TextEditingController(text: '700');
-  final TextEditingController _discoveryOriginalPriceCtrl = TextEditingController(text: '1000');
+  final TextEditingController _discoveryLevelCtrl = TextEditingController(
+    text: '10',
+  );
+  final TextEditingController _discoveryVisiblePriceCtrl =
+      TextEditingController(text: '700');
+  final TextEditingController _discoveryOriginalPriceCtrl =
+      TextEditingController(text: '1000');
   DerivedDiscountResult? _derivedDiscountResult;
   MultiLevelDiscountComparison? _multiLevelComparison;
 
   final TextEditingController _searchController = TextEditingController();
-  final TextEditingController _fromLevelController = TextEditingController(text: '1');
-  final TextEditingController _toLevelController = TextEditingController(text: '20');
+  final TextEditingController _fromLevelController = TextEditingController(
+    text: '1',
+  );
+  final TextEditingController _toLevelController = TextEditingController(
+    text: '20',
+  );
 
   int? _selectedFromLevel = 1;
   int? _selectedToLevel = 20;
@@ -76,9 +90,16 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
 
   // حقول حاسبة المستوى الممكن الوصول إليه والخصم الشخصي
   EvolutionReachableLevelResult? _reachableResult;
-  final TextEditingController _reachableCurrentLevelCtrl = TextEditingController(text: '1');
-  final TextEditingController _reachableTargetGoalCtrl = TextEditingController(text: '20');
+  final TextEditingController _reachableCurrentLevelCtrl =
+      TextEditingController(text: '1');
+  final TextEditingController _reachableTargetGoalCtrl = TextEditingController(
+    text: '20',
+  );
   double? _storedPersonalDiscount;
+
+  // حقول ومدخلات مخصصة تابعة لتعريف الجدول المحدد
+  final Map<String, dynamic> _customFieldValues = {};
+  final Map<String, TextEditingController> _customFieldControllers = {};
 
   EvolutionCalculationResult? _result;
   String? _errorMessage;
@@ -89,6 +110,21 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
     _repository = widget.repository ?? LocalEvolutionTableRepository();
     _calcService = widget.calculationService ?? EvolutionCalculationService();
     _loadData();
+  }
+
+  @override
+  void didUpdateWidget(covariant EvolutionCalculatorScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialTableId != oldWidget.initialTableId) {
+      if (widget.initialTableId != null &&
+          _publishedTables.any((t) => t.id == widget.initialTableId)) {
+        _selectTable(
+          _publishedTables.firstWhere((t) => t.id == widget.initialTableId),
+        );
+      } else {
+        _loadData();
+      }
+    }
   }
 
   @override
@@ -104,6 +140,9 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
     _reachableCurrentLevelCtrl.dispose();
     _reachableTargetGoalCtrl.dispose();
     for (final c in _balanceControllers.values) {
+      c.dispose();
+    }
+    for (final c in _customFieldControllers.values) {
       c.dispose();
     }
     super.dispose();
@@ -127,7 +166,9 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
         if (tables.isNotEmpty) {
           if (widget.initialTableId != null &&
               tables.any((t) => t.id == widget.initialTableId)) {
-            _selectTable(tables.firstWhere((t) => t.id == widget.initialTableId));
+            _selectTable(
+              tables.firstWhere((t) => t.id == widget.initialTableId),
+            );
           } else {
             _selectTable(tables.first);
           }
@@ -159,6 +200,28 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
         }
       }
 
+      // تهيئة المدخلات والحقول المخصصة لتعريف الجدول
+      _customFieldValues.clear();
+      for (final field in table.fieldDefinitions) {
+        if (field.defaultValue != null) {
+          _customFieldValues[field.id] = field.defaultValue;
+        } else if (field.dataType == FieldDataType.boolean) {
+          _customFieldValues[field.id] = false;
+        } else if (field.dataType == FieldDataType.dropdown &&
+            field.dropdownOptions != null &&
+            field.dropdownOptions!.isNotEmpty) {
+          _customFieldValues[field.id] = field.dropdownOptions!.first;
+        }
+        if (!_customFieldControllers.containsKey(field.id)) {
+          _customFieldControllers[field.id] = TextEditingController(
+            text: field.defaultValue?.toString() ?? '',
+          );
+        } else {
+          _customFieldControllers[field.id]!.text =
+              field.defaultValue?.toString() ?? '';
+        }
+      }
+
       // ضبط المستوى الافتراضي للنطاق من المستويات المتاحة فقط
       final avail = table.availableLevels;
       if (avail.isNotEmpty) {
@@ -176,6 +239,48 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
         _toLevelController.text = _selectedToLevel.toString();
       }
 
+      // مواءمة وضع الحساب النشط مع طرق الحساب المدعومة في الجدول المختار ديناميكياً
+      if (_activeMode == 0 &&
+          !table.isCalculationMethodSupported(
+            TableCalculationMethod.rangeCost,
+          )) {
+        if (table.isCalculationMethodSupported(
+          TableCalculationMethod.reachableLevel,
+        )) {
+          _activeMode = 2;
+        } else if (table.isCalculationMethodSupported(
+          TableCalculationMethod.discountDiscovery,
+        )) {
+          _activeMode = 1;
+        }
+      } else if (_activeMode == 1 &&
+          !table.isCalculationMethodSupported(
+            TableCalculationMethod.discountDiscovery,
+          )) {
+        if (table.isCalculationMethodSupported(
+          TableCalculationMethod.rangeCost,
+        )) {
+          _activeMode = 0;
+        } else if (table.isCalculationMethodSupported(
+          TableCalculationMethod.reachableLevel,
+        )) {
+          _activeMode = 2;
+        }
+      } else if (_activeMode == 2 &&
+          !table.isCalculationMethodSupported(
+            TableCalculationMethod.reachableLevel,
+          )) {
+        if (table.isCalculationMethodSupported(
+          TableCalculationMethod.rangeCost,
+        )) {
+          _activeMode = 0;
+        } else if (table.isCalculationMethodSupported(
+          TableCalculationMethod.discountDiscovery,
+        )) {
+          _activeMode = 1;
+        }
+      }
+
       _result = null;
       _errorMessage = null;
       _additionalDiscountError = null;
@@ -189,14 +294,19 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
       return;
     }
 
-    final fromLvl = int.tryParse(_fromLevelController.text.trim()) ?? _selectedFromLevel ?? 0;
-    final toLvl = int.tryParse(_toLevelController.text.trim()) ?? _selectedToLevel ?? 0;
+    final fromLvl =
+        int.tryParse(_fromLevelController.text.trim()) ??
+        _selectedFromLevel ??
+        0;
+    final toLvl =
+        int.tryParse(_toLevelController.text.trim()) ?? _selectedToLevel ?? 0;
 
     // 1. التحقق من أن مستوى النهاية أعلى من مستوى البداية (وفق الشرط 4)
     if (toLvl <= fromLvl) {
       setState(() {
         _result = null;
-        _errorMessage = 'مستوى النهاية ($toLvl) يجب أن يكون أعلى من مستوى البداية ($fromLvl).';
+        _errorMessage =
+            'مستوى النهاية ($toLvl) يجب أن يكون أعلى من مستوى البداية ($fromLvl).';
       });
       return;
     }
@@ -205,7 +315,8 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
     if (!_selectedTable!.availableLevels.contains(fromLvl)) {
       setState(() {
         _result = null;
-        _errorMessage = 'مستوى البداية ($fromLvl) غير مدعوم في بيانات هذا الجدول (${_selectedTable!.tableName}). المستويات المتاحة فقط هي المدعومة.';
+        _errorMessage =
+            'مستوى البداية ($fromLvl) غير مدعوم في بيانات هذا الجدول (${_selectedTable!.tableName}). المستويات المتاحة فقط هي المدعومة.';
       });
       return;
     }
@@ -213,7 +324,8 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
     if (!_selectedTable!.availableLevels.contains(toLvl)) {
       setState(() {
         _result = null;
-        _errorMessage = 'المستوى المستهدف ($toLvl) غير مدعوم في بيانات هذا الجدول (${_selectedTable!.tableName}). المستويات المتاحة فقط هي المدعومة.';
+        _errorMessage =
+            'المستوى المستهدف ($toLvl) غير مدعوم في بيانات هذا الجدول (${_selectedTable!.tableName}). المستويات المتاحة فقط هي المدعومة.';
       });
       return;
     }
@@ -222,9 +334,66 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
     if (!_selectedTable!.hasAllIntermediateLevels(fromLvl, toLvl)) {
       setState(() {
         _result = null;
-        _errorMessage = 'بيانات الجدول غير مكتملة، توجد مستويات أو تكاليف ناقصة داخل النطاق المحدد ($fromLvl ← $toLvl).';
+        _errorMessage =
+            'بيانات الجدول غير مكتملة، توجد مستويات أو تكاليف ناقصة داخل النطاق المحدد ($fromLvl ← $toLvl).';
       });
       return;
+    }
+
+    // 4. التحقق من الحقول المخصصة الإلزامية والقيود
+    for (final field in _selectedTable!.fieldDefinitions) {
+      final ctrl = _customFieldControllers[field.id];
+      final valStr = ctrl?.text.trim() ?? '';
+      final val = _customFieldValues[field.id];
+
+      if (field.isRequired) {
+        if (field.dataType == FieldDataType.boolean) {
+          // booleans are always true/false
+        } else if (field.dataType == FieldDataType.dropdown) {
+          if (val == null || val.toString().trim().isEmpty) {
+            setState(() {
+              _result = null;
+              _errorMessage = 'الحقل الإلزامي "${field.label}" لم يتم اختياره.';
+            });
+            return;
+          }
+        } else {
+          if (valStr.isEmpty && val == null) {
+            setState(() {
+              _result = null;
+              _errorMessage =
+                  'الحقل الإلزامي "${field.label}" مطلوب ولا يمكن تركه فارغاً.';
+            });
+            return;
+          }
+        }
+      }
+
+      if (valStr.isNotEmpty &&
+          (field.dataType == FieldDataType.integer ||
+              field.dataType == FieldDataType.decimal ||
+              field.dataType == FieldDataType.percentage ||
+              field.dataType == FieldDataType.durationMinutes)) {
+        final parsedNum = num.tryParse(valStr);
+        if (parsedNum != null) {
+          if (field.minValue != null && parsedNum < field.minValue!) {
+            setState(() {
+              _result = null;
+              _errorMessage =
+                  'قيمة "${field.label}" ($parsedNum) أقل من الحد الأدنى (${field.minValue}).';
+            });
+            return;
+          }
+          if (field.maxValue != null && parsedNum > field.maxValue!) {
+            setState(() {
+              _result = null;
+              _errorMessage =
+                  'قيمة "${field.label}" ($parsedNum) أكبر من الحد الأقصى (${field.maxValue}).';
+            });
+            return;
+          }
+        }
+      }
     }
 
     final userBalances = <String, num>{};
@@ -239,7 +408,8 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
     if (_discountMode == 'noDiscount') {
       customDiscountPct = 0.0;
     } else if (_discountMode == 'custom') {
-      customDiscountPct = double.tryParse(_customDiscountController.text.trim()) ?? 0.0;
+      customDiscountPct =
+          double.tryParse(_customDiscountController.text.trim()) ?? 0.0;
     }
 
     // التحقق من نسبة الخصم الإضافي إن تم إدخالها
@@ -283,7 +453,9 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
     } catch (e) {
       setState(() {
         _result = null;
-        _errorMessage = e is EvolutionCalculationException ? e.messageArabic : e.toString();
+        _errorMessage = e is EvolutionCalculationException
+            ? e.messageArabic
+            : e.toString();
       });
     }
   }
@@ -310,7 +482,9 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('تم حفظ نتيجة الحساب محلياً على جهازك بنجاح! تم حفظ النتيجة محلياً.'),
+            content: Text(
+              'تم حفظ نتيجة الحساب محلياً على جهازك بنجاح! تم حفظ النتيجة محلياً.',
+            ),
             backgroundColor: AppColors.statusSuccess,
           ),
         );
@@ -318,7 +492,10 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('خطأ في الحفظ المحلي: $e'), backgroundColor: Colors.redAccent),
+          SnackBar(
+            content: Text('خطأ في الحفظ المحلي: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
         );
       }
     }
@@ -339,7 +516,8 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
       return;
     }
     setState(() {
-      _saveStatusMessage = 'تمت مزامنة وحفظ نتيجة الحساب في السحابة لحسابك بنجاح!';
+      _saveStatusMessage =
+          'تمت مزامنة وحفظ نتيجة الحساب في السحابة لحسابك بنجاح!';
     });
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -366,7 +544,10 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
             IconButton(
               key: const Key('open_calculator_reference_image_btn'),
               tooltip: 'عرض الصورة المرجعية الأصلية',
-              icon: const Icon(Icons.photo_library_outlined, color: AppColors.primaryGold),
+              icon: const Icon(
+                Icons.photo_library_outlined,
+                color: AppColors.primaryGold,
+              ),
               onPressed: () {
                 ReferenceImageViewerDialog.show(
                   context,
@@ -377,91 +558,132 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
             ),
           IconButton(
             tooltip: isDark ? 'الوضع الفاتح' : 'الوضع الداكن',
-            icon: Icon(isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+            icon: Icon(
+              isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+            ),
             onPressed: widget.onToggleTheme,
           ),
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: AppColors.primaryGold))
+          ? const Center(
+              child: CircularProgressIndicator(color: AppColors.primaryGold),
+            )
           : _publishedTables.isEmpty
-              ? _buildEmptyState()
-              : SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // أزرار التبديل بين وضع حساب التكلفة ووضع اكتشاف نسبة الخصم
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 16),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: ElevatedButton.icon(
-                                key: const Key('calculator_mode_calc_btn'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: _activeMode == 0 ? AppColors.primaryGold : cardBg,
-                                  foregroundColor: _activeMode == 0 ? Colors.black : Colors.white,
-                                ),
-                                onPressed: () => setState(() => _activeMode = 0),
-                                icon: const Icon(Icons.calculate, size: 16),
-                                label: const Text('حساب التكلفة', style: TextStyle(fontSize: 12)),
+          ? _buildEmptyState()
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // أزرار التبديل بين أوضاع الحساب المدعومة لهذا الجدول ديناميكياً
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 16),
+                    child: Row(
+                      children: [
+                        if (_selectedTable == null ||
+                            _selectedTable!.isCalculationMethodSupported(
+                              TableCalculationMethod.rangeCost,
+                            )) ...[
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              key: const Key('calculator_mode_calc_btn'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _activeMode == 0
+                                    ? AppColors.primaryGold
+                                    : cardBg,
+                                foregroundColor: _activeMode == 0
+                                    ? Colors.black
+                                    : Colors.white,
+                              ),
+                              onPressed: () => setState(() => _activeMode = 0),
+                              icon: const Icon(Icons.calculate, size: 16),
+                              label: const Text(
+                                'حساب التكلفة',
+                                style: TextStyle(fontSize: 12),
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: ElevatedButton.icon(
-                                key: const Key('calculator_mode_reachable_btn'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: _activeMode == 2 ? AppColors.primaryGold : cardBg,
-                                  foregroundColor: _activeMode == 2 ? Colors.black : Colors.white,
-                                ),
-                                onPressed: () => setState(() => _activeMode = 2),
-                                icon: const Icon(Icons.trending_up, size: 16),
-                                label: const Text('المستوى الممكن', style: TextStyle(fontSize: 12)),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        if (_selectedTable == null ||
+                            _selectedTable!.isCalculationMethodSupported(
+                              TableCalculationMethod.reachableLevel,
+                            )) ...[
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              key: const Key('calculator_mode_reachable_btn'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _activeMode == 2
+                                    ? AppColors.primaryGold
+                                    : cardBg,
+                                foregroundColor: _activeMode == 2
+                                    ? Colors.black
+                                    : Colors.white,
+                              ),
+                              onPressed: () => setState(() => _activeMode = 2),
+                              icon: const Icon(Icons.trending_up, size: 16),
+                              label: const Text(
+                                'المستوى الممكن',
+                                style: TextStyle(fontSize: 12),
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: ElevatedButton.icon(
-                                key: const Key('calculator_mode_discovery_btn'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: _activeMode == 1 ? AppColors.primaryGold : cardBg,
-                                  foregroundColor: _activeMode == 1 ? Colors.black : Colors.white,
-                                ),
-                                onPressed: () => setState(() => _activeMode = 1),
-                                icon: const Icon(Icons.search_outlined, size: 16),
-                                label: const Text('اكتشاف الخصم', style: TextStyle(fontSize: 12)),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        if (_selectedTable == null ||
+                            _selectedTable!.isCalculationMethodSupported(
+                              TableCalculationMethod.discountDiscovery,
+                            )) ...[
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              key: const Key('calculator_mode_discovery_btn'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _activeMode == 1
+                                    ? AppColors.primaryGold
+                                    : cardBg,
+                                foregroundColor: _activeMode == 1
+                                    ? Colors.black
+                                    : Colors.white,
+                              ),
+                              onPressed: () => setState(() => _activeMode = 1),
+                              icon: const Icon(Icons.search_outlined, size: 16),
+                              label: const Text(
+                                'اكتشاف الخصم',
+                                style: TextStyle(fontSize: 12),
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-
-                      if (_activeMode == 1) ...[
-                        // بطاقة وضع اكتشاف نسبة الخصم
-                        _buildDiscountDiscoveryCard(cardBg, borderColor),
-                      ] else if (_activeMode == 2) ...[
-                        // بطاقة وضع حساب أقصى مستوى يمكن الوصول إليه
-                        _buildReachableLevelCard(cardBg, borderColor),
-                      ] else ...[
-                        // 1. بطاقة اختيار القسم والجدول ومعدل التخفيض
-                        _buildSelectorCard(cardBg, borderColor),
-                        const SizedBox(height: 16),
-
-                        // 2. بطاقة نطاق المستويات وأرصدة الموارد وخيارات الخصم
-                        _buildInputsCard(cardBg, borderColor),
-                        const SizedBox(height: 16),
-
-                        // 3. عرض رسالة الخطأ إن وُجدت
-                        if (_errorMessage != null) _buildErrorBanner(),
-
-                        // 4. عرض النتائج التراكمية وتفاصيل المستويات
-                        if (_result != null) _buildResultsSection(cardBg, borderColor),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
+
+                  if (_activeMode == 1) ...[
+                    // بطاقة وضع اكتشاف نسبة الخصم
+                    _buildDiscountDiscoveryCard(cardBg, borderColor),
+                  ] else if (_activeMode == 2) ...[
+                    // بطاقة وضع حساب أقصى مستوى يمكن الوصول إليه
+                    _buildReachableLevelCard(cardBg, borderColor),
+                  ] else ...[
+                    // 1. بطاقة اختيار القسم والجدول ومعدل التخفيض
+                    _buildSelectorCard(cardBg, borderColor),
+                    const SizedBox(height: 16),
+
+                    // 2. بطاقة نطاق المستويات وأرصدة الموارد وخيارات الخصم
+                    _buildInputsCard(cardBg, borderColor),
+                    const SizedBox(height: 16),
+
+                    // 3. عرض رسالة الخطأ إن وُجدت
+                    if (_errorMessage != null) _buildErrorBanner(),
+
+                    // 4. عرض النتائج التراكمية وتفاصيل المستويات
+                    if (_result != null)
+                      _buildResultsSection(cardBg, borderColor),
+                  ],
+                ],
+              ),
+            ),
     );
   }
 
@@ -505,7 +727,11 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
       final rawQ = _searchController.text.trim().toLowerCase();
       if (rawQ.isNotEmpty) {
         final q = rawQ.replaceAll('لـ', '').replaceAll('ل ', '').trim();
-        final nameNorm = t.tableName.toLowerCase().replaceAll('لـ', '').replaceAll('ل ', '').trim();
+        final nameNorm = t.tableName
+            .toLowerCase()
+            .replaceAll('لـ', '')
+            .replaceAll('ل ', '')
+            .trim();
         return nameNorm.contains(q) ||
             t.tableName.toLowerCase().contains(rawQ) ||
             t.evolutionType.toLowerCase().contains(rawQ) ||
@@ -543,7 +769,9 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                       )
                     : null,
                 isDense: true,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
               onChanged: (_) => setState(() {}),
             ),
@@ -553,7 +781,11 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
             if (_searchController.text.trim().isNotEmpty) ...[
               Text(
                 'الجداول المطابقة للبحث (${filteredTables.length}):',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.primaryGold),
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                  color: AppColors.primaryGold,
+                ),
               ),
               const SizedBox(height: 6),
               if (filteredTables.isEmpty)
@@ -578,7 +810,9 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                           selectedColor: AppColors.primaryGold,
                           labelStyle: TextStyle(
                             color: isSel ? Colors.black : Colors.white,
-                            fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
+                            fontWeight: isSel
+                                ? FontWeight.bold
+                                : FontWeight.normal,
                           ),
                           onSelected: (_) => _selectTable(tbl),
                         ),
@@ -603,12 +837,17 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                     padding: const EdgeInsets.only(left: 6),
                     child: FilterChip(
                       label: const Text('كافة الأقسام'),
-                      selected: _selectedCategoryId == null || _selectedCategoryId!.isEmpty,
+                      selected:
+                          _selectedCategoryId == null ||
+                          _selectedCategoryId!.isEmpty,
                       onSelected: (_) {
                         setState(() => _selectedCategoryId = '');
-                        if (filteredTables.isNotEmpty) _selectTable(filteredTables.first);
+                        if (filteredTables.isNotEmpty)
+                          _selectTable(filteredTables.first);
                       },
-                      selectedColor: AppColors.primaryGold.withValues(alpha: 0.3),
+                      selectedColor: AppColors.primaryGold.withValues(
+                        alpha: 0.3,
+                      ),
                     ),
                   ),
                   for (final cat in _categories)
@@ -619,10 +858,14 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                         selected: _selectedCategoryId == cat.id,
                         onSelected: (_) {
                           setState(() => _selectedCategoryId = cat.id);
-                          final matching = _publishedTables.where((t) => t.categoryId == cat.id).toList();
+                          final matching = _publishedTables
+                              .where((t) => t.categoryId == cat.id)
+                              .toList();
                           if (matching.isNotEmpty) _selectTable(matching.first);
                         },
-                        selectedColor: AppColors.primaryGold.withValues(alpha: 0.3),
+                        selectedColor: AppColors.primaryGold.withValues(
+                          alpha: 0.3,
+                        ),
                       ),
                     ),
                 ],
@@ -640,10 +883,17 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
               key: const Key('table_selector_dropdown'),
               isExpanded: true,
               // ignore: deprecated_member_use
-              value: _selectedTable != null && filteredTables.any((t) => t.id == _selectedTable!.id)
+              value:
+                  _selectedTable != null &&
+                      filteredTables.any((t) => t.id == _selectedTable!.id)
                   ? _selectedTable!.id
-                  : (filteredTables.isNotEmpty ? filteredTables.first.id : null),
-              decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
+                  : (filteredTables.isNotEmpty
+                        ? filteredTables.first.id
+                        : null),
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
               items: filteredTables.map((t) {
                 return DropdownMenuItem(
                   value: t.id,
@@ -666,26 +916,39 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                 decoration: BoxDecoration(
                   color: AppColors.primaryGold.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.primaryGold.withValues(alpha: 0.3)),
+                  border: Border.all(
+                    color: AppColors.primaryGold.withValues(alpha: 0.3),
+                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.table_chart, color: AppColors.primaryGold, size: 20),
+                        const Icon(
+                          Icons.table_chart,
+                          color: AppColors.primaryGold,
+                          size: 20,
+                        ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             _selectedTable!.tableName,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.primaryGold),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                              color: AppColors.primaryGold,
+                            ),
                           ),
                         ),
                         ElevatedButton.icon(
                           key: const Key('calculator_view_image_btn'),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppColors.primaryGold,
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
                           ),
                           onPressed: () {
                             ReferenceImageViewerDialog.show(
@@ -694,10 +957,18 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                               imageFileName: _selectedTable!.imageFileName,
                             );
                           },
-                          icon: const Icon(Icons.zoom_in, size: 16, color: Colors.black),
+                          icon: const Icon(
+                            Icons.zoom_in,
+                            size: 16,
+                            color: Colors.black,
+                          ),
                           label: const Text(
                             'الصورة الأصلية',
-                            style: TextStyle(color: Colors.black, fontSize: 12, fontWeight: FontWeight.bold),
+                            style: TextStyle(
+                              color: Colors.black,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ],
@@ -710,22 +981,40 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Text('المستويات المتاحة: ', style: TextStyle(fontSize: 12, color: Colors.white70)),
+                            const Text(
+                              'المستويات المتاحة: ',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.white70,
+                              ),
+                            ),
                             Text(
                               'من ${_selectedTable!.minLevel} إلى ${_selectedTable!.maxLevel} (${_selectedTable!.availableLevels.length} مستوى مدعوم)',
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ],
                         ),
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Text('الموارد المستهلكة: ', style: TextStyle(fontSize: 12, color: Colors.white70)),
+                            const Text(
+                              'الموارد المستهلكة: ',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.white70,
+                              ),
+                            ),
                             for (final r in _selectedTable!.resources)
                               Padding(
                                 padding: const EdgeInsets.only(left: 4),
                                 child: Chip(
-                                  label: Text(r, style: const TextStyle(fontSize: 11)),
+                                  label: Text(
+                                    r,
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
                                   padding: EdgeInsets.zero,
                                   visualDensity: VisualDensity.compact,
                                 ),
@@ -757,13 +1046,17 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                       child: ChoiceChip(
                         label: Text(
                           rate.name +
-                              (rate.discountPercentage > 0 ? ' (-${rate.discountPercentage.toInt()}%)' : ''),
+                              (rate.discountPercentage > 0
+                                  ? ' (-${rate.discountPercentage.toInt()}%)'
+                                  : ''),
                         ),
                         selected: isSel,
                         selectedColor: AppColors.primaryGold,
                         labelStyle: TextStyle(
                           color: isSel ? Colors.black : Colors.white,
-                          fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
+                          fontWeight: isSel
+                              ? FontWeight.bold
+                              : FontWeight.normal,
                         ),
                         onSelected: (_) {
                           setState(() => _selectedRate = rate);
@@ -841,11 +1134,15 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                         setState(() {
                           _selectedFromLevel = val;
                           _fromLevelController.text = val.toString();
-                          if (_selectedToLevel != null && _selectedToLevel! <= val) {
-                            final nextLevels = availLevels.where((l) => l > val).toList();
+                          if (_selectedToLevel != null &&
+                              _selectedToLevel! <= val) {
+                            final nextLevels = availLevels
+                                .where((l) => l > val)
+                                .toList();
                             if (nextLevels.isNotEmpty) {
                               _selectedToLevel = nextLevels.first;
-                              _toLevelController.text = _selectedToLevel.toString();
+                              _toLevelController.text = _selectedToLevel
+                                  .toString();
                             }
                           }
                         });
@@ -861,9 +1158,15 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                     // ignore: deprecated_member_use
                     value: availLevels.contains(_selectedToLevel)
                         ? _selectedToLevel
-                        : (availLevels.where((l) => l > (_selectedFromLevel ?? 0)).isNotEmpty
-                            ? availLevels.where((l) => l > (_selectedFromLevel ?? 0)).first
-                            : (availLevels.isNotEmpty ? availLevels.last : null)),
+                        : (availLevels
+                                  .where((l) => l > (_selectedFromLevel ?? 0))
+                                  .isNotEmpty
+                              ? availLevels
+                                    .where((l) => l > (_selectedFromLevel ?? 0))
+                                    .first
+                              : (availLevels.isNotEmpty
+                                    ? availLevels.last
+                                    : null)),
                     isExpanded: true,
                     decoration: const InputDecoration(
                       labelText: 'إلى مستوى (قائمة المستويات) *',
@@ -944,7 +1247,10 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                 runSpacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  const Text('نطاقات سريعة: ', style: TextStyle(fontSize: 12, color: Colors.white70)),
+                  const Text(
+                    'نطاقات سريعة: ',
+                    style: TextStyle(fontSize: 12, color: Colors.white70),
+                  ),
                   _buildQuickRangeChip(1, 10),
                   _buildQuickRangeChip(10, 20),
                   if (availLevels.contains(150) && availLevels.contains(160))
@@ -959,46 +1265,70 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
             // خيارات الموارد والرصيد الحالي
             const Text(
               'الموارد المطلوبة والرصيد الحالي (اختياري لكشف العجز):',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.white70),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+                color: Colors.white70,
+              ),
             ),
             const SizedBox(height: 8),
             for (final res in _selectedTable!.resources) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    FilterChip(
-                      label: Text(res),
-                      selected: _selectedResources.contains(res),
-                      onSelected: (sel) {
-                        setState(() {
-                          if (sel) {
-                            _selectedResources.add(res);
-                          } else if (_selectedResources.length > 1) {
-                            _selectedResources.remove(res);
-                          }
-                        });
-                      },
-                      selectedColor: AppColors.primaryGold.withValues(alpha: 0.3),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextField(
-                        key: Key('balance_input_$res'),
-                        controller: _balanceControllers[res],
-                        keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                          labelText: 'رصيدك الحالي من ($res)',
-                          hintText: 'مثال: 5000',
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                          border: const OutlineInputBorder(),
+              Builder(
+                builder: (context) {
+                  final resDef = _selectedTable!.getResourceDefinition(res);
+                  final unitSuffix =
+                      (resDef?.unit != null && resDef!.unit!.trim().isNotEmpty)
+                      ? ' (${resDef.unit})'
+                      : '';
+                  final displayName = (resDef?.displayName ?? res) + unitSuffix;
+
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        FilterChip(
+                          label: Text(displayName),
+                          selected: _selectedResources.contains(res),
+                          onSelected: (sel) {
+                            setState(() {
+                              if (sel) {
+                                _selectedResources.add(res);
+                              } else if (_selectedResources.length > 1) {
+                                _selectedResources.remove(res);
+                              }
+                            });
+                          },
+                          selectedColor: AppColors.primaryGold.withValues(
+                            alpha: 0.3,
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextField(
+                            key: Key('balance_input_$res'),
+                            controller: _balanceControllers[res],
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              labelText: 'رصيدك الحالي من ($displayName)',
+                              hintText: 'مثال: 5000',
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 10,
+                              ),
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  );
+                },
               ),
+            ],
+            if (_selectedTable!.fieldDefinitions.isNotEmpty) ...[
+              const Divider(height: 24),
+              _buildCustomFieldsSection(),
             ],
             const Divider(height: 24),
             // خيار الخصم المطبق (بدون خصم، خصم الجدول الجاهز، خصم مخصص 1%-100%)
@@ -1017,8 +1347,12 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                   selected: _discountMode == 'noDiscount',
                   selectedColor: AppColors.primaryGold,
                   labelStyle: TextStyle(
-                    color: _discountMode == 'noDiscount' ? Colors.black : Colors.white,
-                    fontWeight: _discountMode == 'noDiscount' ? FontWeight.bold : FontWeight.normal,
+                    color: _discountMode == 'noDiscount'
+                        ? Colors.black
+                        : Colors.white,
+                    fontWeight: _discountMode == 'noDiscount'
+                        ? FontWeight.bold
+                        : FontWeight.normal,
                   ),
                   onSelected: (_) {
                     setState(() => _discountMode = 'noDiscount');
@@ -1031,8 +1365,12 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                   selected: _discountMode == 'tableRate',
                   selectedColor: AppColors.primaryGold,
                   labelStyle: TextStyle(
-                    color: _discountMode == 'tableRate' ? Colors.black : Colors.white,
-                    fontWeight: _discountMode == 'tableRate' ? FontWeight.bold : FontWeight.normal,
+                    color: _discountMode == 'tableRate'
+                        ? Colors.black
+                        : Colors.white,
+                    fontWeight: _discountMode == 'tableRate'
+                        ? FontWeight.bold
+                        : FontWeight.normal,
                   ),
                   onSelected: (_) {
                     setState(() => _discountMode = 'tableRate');
@@ -1045,8 +1383,12 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                   selected: _discountMode == 'custom',
                   selectedColor: AppColors.primaryGold,
                   labelStyle: TextStyle(
-                    color: _discountMode == 'custom' ? Colors.black : Colors.white,
-                    fontWeight: _discountMode == 'custom' ? FontWeight.bold : FontWeight.normal,
+                    color: _discountMode == 'custom'
+                        ? Colors.black
+                        : Colors.white,
+                    fontWeight: _discountMode == 'custom'
+                        ? FontWeight.bold
+                        : FontWeight.normal,
                   ),
                   onSelected: (_) {
                     setState(() => _discountMode = 'custom');
@@ -1085,19 +1427,247 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                 key: const Key('calculate_evolution_cost_btn'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primaryGold,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                 ),
                 onPressed: _calculate,
                 icon: const Icon(Icons.calculate, color: Colors.black),
                 label: const Text(
                   'احسب التكلفة التراكمية',
-                  style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 15),
+                  style: TextStyle(
+                    color: Colors.black,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
                 ),
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildCustomFieldsSection() {
+    final fields = _selectedTable?.fieldDefinitions ?? [];
+    if (fields.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Row(
+          children: [
+            Icon(Icons.tune, color: AppColors.primaryGold, size: 16),
+            SizedBox(width: 6),
+            Text(
+              'المدخلات والمحددات الإضافية للجدول:',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 13,
+                color: AppColors.primaryGold,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        for (final field in fields) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Builder(
+              builder: (ctx) {
+                final label =
+                    field.label + (field.isRequired ? ' *' : ' (اختياري)');
+                final ctrl = _customFieldControllers.putIfAbsent(
+                  field.id,
+                  () => TextEditingController(
+                    text: field.defaultValue?.toString() ?? '',
+                  ),
+                );
+
+                switch (field.dataType) {
+                  case FieldDataType.boolean:
+                    final isChecked = _customFieldValues[field.id] == true;
+                    return Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.04),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: SwitchListTile(
+                          key: Key('custom_field_bool_${field.id}'),
+                          title: Text(
+                            label,
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                          subtitle: field.helpText != null
+                              ? Text(
+                                  field.helpText!,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.white60,
+                                  ),
+                                )
+                              : null,
+                          value: isChecked,
+                          // ignore: deprecated_member_use
+                          activeColor: AppColors.primaryGold,
+                          onChanged: (val) {
+                            setState(() {
+                              _customFieldValues[field.id] = val;
+                            });
+                            _calculate();
+                          },
+                        ),
+                      ),
+                    );
+
+                  case FieldDataType.dropdown:
+                    final options = field.dropdownOptions ?? [];
+                    final currentVal = _customFieldValues[field.id]?.toString();
+                    return DropdownButtonFormField<String>(
+                      key: Key('custom_field_dropdown_${field.id}'),
+                      // ignore: deprecated_member_use
+                      value: options.contains(currentVal)
+                          ? currentVal
+                          : (options.isNotEmpty ? options.first : null),
+                      decoration: InputDecoration(
+                        labelText: label,
+                        helperText: field.helpText,
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      items: options.map((opt) {
+                        return DropdownMenuItem<String>(
+                          value: opt,
+                          child: Text(opt),
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() {
+                            _customFieldValues[field.id] = val;
+                          });
+                          _calculate();
+                        }
+                      },
+                    );
+
+                  case FieldDataType.integer:
+                  case FieldDataType.startLevel:
+                  case FieldDataType.targetLevel:
+                    return TextField(
+                      key: Key('custom_field_input_${field.id}'),
+                      controller: ctrl,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: label,
+                        helperText:
+                            field.helpText ??
+                            (field.minValue != null
+                                ? 'أدنى: ${field.minValue}'
+                                : null),
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      onChanged: (text) {
+                        _customFieldValues[field.id] = int.tryParse(
+                          text.trim(),
+                        );
+                        _calculate();
+                      },
+                    );
+
+                  case FieldDataType.decimal:
+                    return TextField(
+                      key: Key('custom_field_input_${field.id}'),
+                      controller: ctrl,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: label,
+                        helperText: field.helpText,
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      onChanged: (text) {
+                        _customFieldValues[field.id] = double.tryParse(
+                          text.trim(),
+                        );
+                        _calculate();
+                      },
+                    );
+
+                  case FieldDataType.percentage:
+                  case FieldDataType.discountPercentage:
+                    return TextField(
+                      key: Key('custom_field_pct_${field.id}'),
+                      controller: ctrl,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: label,
+                        suffixText: '%',
+                        helperText: field.helpText,
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      onChanged: (text) {
+                        _customFieldValues[field.id] = double.tryParse(
+                          text.trim(),
+                        );
+                        _calculate();
+                      },
+                    );
+
+                  case FieldDataType.durationMinutes:
+                    return TextField(
+                      key: Key('custom_field_duration_${field.id}'),
+                      controller: ctrl,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: label,
+                        suffixText: 'دقيقة',
+                        helperText: field.helpText,
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      onChanged: (text) {
+                        _customFieldValues[field.id] = int.tryParse(
+                          text.trim(),
+                        );
+                        _calculate();
+                      },
+                    );
+
+                  case FieldDataType.text:
+                  case FieldDataType.resourceBalance:
+                  default:
+                    return TextField(
+                      key: Key('custom_field_input_${field.id}'),
+                      controller: ctrl,
+                      keyboardType: TextInputType.text,
+                      decoration: InputDecoration(
+                        labelText: label,
+                        helperText: field.helpText,
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      onChanged: (text) {
+                        _customFieldValues[field.id] = text.trim();
+                        _calculate();
+                      },
+                    );
+                }
+              },
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -1145,11 +1715,19 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
               children: [
                 const Row(
                   children: [
-                    Icon(Icons.visibility_outlined, color: AppColors.primaryGold, size: 18),
+                    Icon(
+                      Icons.visibility_outlined,
+                      color: AppColors.primaryGold,
+                      size: 18,
+                    ),
                     SizedBox(width: 8),
                     Text(
                       'طريقة عرض التكاليف والنتائج:',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.primaryGold),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                        color: AppColors.primaryGold,
+                      ),
                     ),
                   ],
                 ),
@@ -1164,10 +1742,15 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                       selected: _resultsDisplayMode == 0,
                       selectedColor: AppColors.primaryGold,
                       labelStyle: TextStyle(
-                        color: _resultsDisplayMode == 0 ? Colors.black : Colors.white,
-                        fontWeight: _resultsDisplayMode == 0 ? FontWeight.bold : FontWeight.normal,
+                        color: _resultsDisplayMode == 0
+                            ? Colors.black
+                            : Colors.white,
+                        fontWeight: _resultsDisplayMode == 0
+                            ? FontWeight.bold
+                            : FontWeight.normal,
                       ),
-                      onSelected: (_) => setState(() => _resultsDisplayMode = 0),
+                      onSelected: (_) =>
+                          setState(() => _resultsDisplayMode = 0),
                     ),
                     ChoiceChip(
                       key: const Key('display_mode_before'),
@@ -1175,10 +1758,15 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                       selected: _resultsDisplayMode == 1,
                       selectedColor: AppColors.primaryGold,
                       labelStyle: TextStyle(
-                        color: _resultsDisplayMode == 1 ? Colors.black : Colors.white,
-                        fontWeight: _resultsDisplayMode == 1 ? FontWeight.bold : FontWeight.normal,
+                        color: _resultsDisplayMode == 1
+                            ? Colors.black
+                            : Colors.white,
+                        fontWeight: _resultsDisplayMode == 1
+                            ? FontWeight.bold
+                            : FontWeight.normal,
                       ),
-                      onSelected: (_) => setState(() => _resultsDisplayMode = 1),
+                      onSelected: (_) =>
+                          setState(() => _resultsDisplayMode = 1),
                     ),
                     ChoiceChip(
                       key: const Key('display_mode_comparison'),
@@ -1186,10 +1774,15 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                       selected: _resultsDisplayMode == 2,
                       selectedColor: AppColors.primaryGold,
                       labelStyle: TextStyle(
-                        color: _resultsDisplayMode == 2 ? Colors.black : Colors.white,
-                        fontWeight: _resultsDisplayMode == 2 ? FontWeight.bold : FontWeight.normal,
+                        color: _resultsDisplayMode == 2
+                            ? Colors.black
+                            : Colors.white,
+                        fontWeight: _resultsDisplayMode == 2
+                            ? FontWeight.bold
+                            : FontWeight.normal,
                       ),
-                      onSelected: (_) => setState(() => _resultsDisplayMode = 2),
+                      onSelected: (_) =>
+                          setState(() => _resultsDisplayMode = 2),
                     ),
                   ],
                 ),
@@ -1217,7 +1810,10 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                     const SizedBox(width: 8),
                     const Text(
                       'ملخص الترقية التراكمية',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
                     ),
                     const Spacer(),
                     TextButton.icon(
@@ -1228,8 +1824,18 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                           imageFileName: res.table.imageFileName,
                         );
                       },
-                      icon: const Icon(Icons.photo_library, size: 16, color: AppColors.primaryGold),
-                      label: const Text('الصورة المرجعية', style: TextStyle(color: AppColors.primaryGold, fontSize: 12)),
+                      icon: const Icon(
+                        Icons.photo_library,
+                        size: 16,
+                        color: AppColors.primaryGold,
+                      ),
+                      label: const Text(
+                        'الصورة المرجعية',
+                        style: TextStyle(
+                          color: AppColors.primaryGold,
+                          fontSize: 12,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -1242,7 +1848,11 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.info_outline, color: AppColors.primaryGold, size: 18),
+                      const Icon(
+                        Icons.info_outline,
+                        color: AppColors.primaryGold,
+                        size: 18,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -1265,30 +1875,43 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                     _buildSummaryItem('الجدول', res.table.tableName),
                     _buildSummaryItem(
                       'المجموعة',
-                      _categories.firstWhere(
-                        (c) => c.id == res.table.categoryId,
-                        orElse: () => EvolutionCategory(
-                          id: '',
-                          name: 'عام',
-                          createdAt: DateTime.now(),
-                          updatedAt: DateTime.now(),
-                        ),
-                      ).name,
+                      _categories
+                          .firstWhere(
+                            (c) => c.id == res.table.categoryId,
+                            orElse: () => EvolutionCategory(
+                              id: '',
+                              name: 'عام',
+                              createdAt: DateTime.now(),
+                              updatedAt: DateTime.now(),
+                            ),
+                          )
+                          .name,
                     ),
                     _buildSummaryItem('المعدل', res.rate.name),
                     _buildSummaryItem('من مستوى', res.fromLevel.toString()),
                     _buildSummaryItem('إلى مستوى', res.toLevel.toString()),
                     _buildSummaryItem('الخصم المستخدم', res.discountSource),
                     if (res.additionalDiscountPercentage > 0) ...[
-                      _buildSummaryItem('الخصم الإضافي', '${res.additionalDiscountPercentage.toInt()}%'),
-                      _buildSummaryItem('الموارد المخصومة', res.discountedResources.join(', ')),
+                      _buildSummaryItem(
+                        'الخصم الإضافي',
+                        '${res.additionalDiscountPercentage.toInt()}%',
+                      ),
+                      _buildSummaryItem(
+                        'الموارد المخصومة',
+                        res.discountedResources.join(', '),
+                      ),
                     ],
                     _buildSummaryItem('حالة الدقة', res.accuracyStatusArabic),
-                    _buildSummaryItem('عدد الانتقالات', res.transitionsCount.toString()),
+                    _buildSummaryItem(
+                      'عدد الانتقالات',
+                      res.transitionsCount.toString(),
+                    ),
                     if (res.originalTotalCosts.isNotEmpty)
                       _buildSummaryItem(
                         'التكلفة الأصلية (100%)',
-                        res.originalTotalCosts.entries.map((e) => '${e.key}: ${e.value}').join(', '),
+                        res.originalTotalCosts.entries
+                            .map((e) => '${e.key}: ${e.value}')
+                            .join(', '),
                       ),
                   ],
                 ),
@@ -1302,7 +1925,9 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
         Card(
           key: const Key('comparison_savings_card'),
           color: cardBg,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -1310,14 +1935,19 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
               children: [
                 const Text(
                   'إجمالي تكلفة التطوير المطلوبة:',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.primaryGold),
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    color: AppColors.primaryGold,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 for (final r in res.totalCosts.keys) ...[
                   _buildCostComparisonTile(
                     resourceName: r,
                     totalCost: res.totalCosts[r] ?? 0,
-                    costBeforeDiscount: res.totalCostsBeforeAdditionalDiscount[r],
+                    costBeforeDiscount:
+                        res.totalCostsBeforeAdditionalDiscount[r],
                     savings: res.totalSavings[r],
                     currentBalance: res.currentBalances[r],
                     deficit: res.deficits[r] ?? 0,
@@ -1334,7 +1964,9 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
         // 3. جدول التفاصيل خطوة بخطوة
         Card(
           color: cardBg,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -1344,14 +1976,22 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                   children: [
                     Text(
                       'جدول التفاصيل لكل مرحلة (${res.breakdownRows.length} انتقال):',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
                     ),
                     const Spacer(),
                     Text(
                       _resultsDisplayMode == 2
                           ? 'عرض المقارنة والتوفير'
-                          : (_resultsDisplayMode == 1 ? 'قبل الخصم الإضافي' : 'بعد الخصم الإضافي'),
-                      style: const TextStyle(fontSize: 11, color: AppColors.primaryGold),
+                          : (_resultsDisplayMode == 1
+                                ? 'قبل الخصم الإضافي'
+                                : 'بعد الخصم الإضافي'),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.primaryGold,
+                      ),
                     ),
                   ],
                 ),
@@ -1364,10 +2004,15 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                       final row = res.breakdownRows[idx];
 
                       return Container(
-                        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 6,
+                          horizontal: 10,
+                        ),
                         margin: const EdgeInsets.symmetric(vertical: 2),
                         decoration: BoxDecoration(
-                          color: idx.isEven ? AppColors.darkSurfaceSubtle : Colors.transparent,
+                          color: idx.isEven
+                              ? AppColors.darkSurfaceSubtle
+                              : Colors.transparent,
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: _resultsDisplayMode == 2
@@ -1380,7 +2025,11 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                                         width: 80,
                                         child: Text(
                                           row.stepLabel,
-                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.primaryGold),
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 12,
+                                            color: AppColors.primaryGold,
+                                          ),
                                         ),
                                       ),
                                       for (final r in row.costs.keys) ...[
@@ -1388,7 +2037,10 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                                           child: Text(
                                             '$r: قبل ${row.costsBeforeAdditionalDiscount[r] ?? row.costs[r]} | توفير -${row.savings[r] ?? 0} | بعد ${row.costs[r]}',
                                             textAlign: TextAlign.end,
-                                            style: const TextStyle(fontSize: 11, color: Colors.white70),
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              color: Colors.white70,
+                                            ),
                                           ),
                                         ),
                                       ],
@@ -1399,7 +2051,10 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                                       padding: const EdgeInsets.only(top: 2),
                                       child: Text(
                                         row.notes!,
-                                        style: const TextStyle(fontSize: 10, color: Colors.amber),
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          color: Colors.amber,
+                                        ),
                                       ),
                                     ),
                                 ],
@@ -1410,7 +2065,10 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                                     width: 90,
                                     child: Text(
                                       row.stepLabel,
-                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12,
+                                      ),
                                     ),
                                   ),
                                   for (final r in row.costs.keys) ...[
@@ -1420,7 +2078,10 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                                             ? '$r: ${row.costsBeforeAdditionalDiscount[r] ?? row.costs[r]}'
                                             : '$r: ${row.displayCosts[r]}',
                                         textAlign: TextAlign.end,
-                                        style: const TextStyle(fontSize: 12, color: Colors.white70),
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: Colors.white70,
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -1432,7 +2093,10 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                 ),
                 const Divider(),
                 Container(
-                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 8,
+                    horizontal: 10,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.primaryGold.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(6),
@@ -1443,7 +2107,11 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                         width: 90,
                         child: Text(
                           'الإجمالي',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.primaryGold),
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                            color: AppColors.primaryGold,
+                          ),
                         ),
                       ),
                       for (final r in res.totalCosts.keys)
@@ -1452,10 +2120,14 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                             _resultsDisplayMode == 2
                                 ? '$r: قبل ${res.totalCostsBeforeAdditionalDiscount[r] ?? res.totalCosts[r]} (توفير -${res.totalSavings[r] ?? 0}) = ${res.totalCosts[r]}'
                                 : (_resultsDisplayMode == 1
-                                    ? '$r: ${res.totalCostsBeforeAdditionalDiscount[r] ?? res.totalCosts[r]}'
-                                    : '$r: ${res.totalCosts[r]}'),
+                                      ? '$r: ${res.totalCostsBeforeAdditionalDiscount[r] ?? res.totalCosts[r]}'
+                                      : '$r: ${res.totalCosts[r]}'),
                             textAlign: TextAlign.end,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.primaryGold),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                              color: AppColors.primaryGold,
+                            ),
                           ),
                         ),
                     ],
@@ -1470,7 +2142,9 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
         // 4. خيارات الحفظ المحلي والسحابي (المتطلب 9)
         Card(
           color: cardBg,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -1482,7 +2156,10 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                     SizedBox(width: 8),
                     Text(
                       'خيارات حفظ النتيجة والتقرير:',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
                     ),
                   ],
                 ),
@@ -1537,12 +2214,19 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.check_circle, color: Colors.greenAccent, size: 16),
+                        const Icon(
+                          Icons.check_circle,
+                          color: Colors.greenAccent,
+                          size: 16,
+                        ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             _saveStatusMessage!,
-                            style: const TextStyle(color: Colors.greenAccent, fontSize: 12),
+                            style: const TextStyle(
+                              color: Colors.greenAccent,
+                              fontSize: 12,
+                            ),
                           ),
                         ),
                       ],
@@ -1575,7 +2259,11 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                 SizedBox(width: 8),
                 Text(
                   'وضع اكتشاف نسبة الخصم من السعر الفعلي',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.primaryGold),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primaryGold,
+                  ),
                 ),
               ],
             ),
@@ -1589,19 +2277,32 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
             if (_storedPersonalDiscount != null) ...[
               Container(
                 margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.primaryGold.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.primaryGold.withValues(alpha: 0.4)),
+                  border: Border.all(
+                    color: AppColors.primaryGold.withValues(alpha: 0.4),
+                  ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.bookmark, color: AppColors.primaryGold, size: 16),
+                    const Icon(
+                      Icons.bookmark,
+                      color: AppColors.primaryGold,
+                      size: 16,
+                    ),
                     const SizedBox(width: 8),
                     Text(
                       'الخصم الشخصي المحفوظ على هذا الجهاز: $_storedPersonalDiscount%',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primaryGold),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primaryGold,
+                      ),
                     ),
                   ],
                 ),
@@ -1655,17 +2356,29 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
 
             ElevatedButton.icon(
               key: const Key('calculate_derived_discount_btn'),
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryGold),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryGold,
+              ),
               icon: const Icon(Icons.calculate, color: Colors.black),
-              label: const Text('احسب نسبة الخصم المستنتجة', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+              label: const Text(
+                'احسب نسبة الخصم المستنتجة',
+                style: TextStyle(
+                  color: Colors.black,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
               onPressed: () {
                 final lvl = int.tryParse(_discoveryLevelCtrl.text.trim()) ?? 1;
-                final orig = num.tryParse(_discoveryOriginalPriceCtrl.text.trim()) ?? 0;
-                final vis = num.tryParse(_discoveryVisiblePriceCtrl.text.trim()) ?? 0;
+                final orig =
+                    num.tryParse(_discoveryOriginalPriceCtrl.text.trim()) ?? 0;
+                final vis =
+                    num.tryParse(_discoveryVisiblePriceCtrl.text.trim()) ?? 0;
 
                 if (orig <= 0) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('يرجى إدخال سعر أصلي مرجعي أكبر من صفر.')),
+                    const SnackBar(
+                      content: Text('يرجى إدخال سعر أصلي مرجعي أكبر من صفر.'),
+                    ),
                   );
                   return;
                 }
@@ -1697,7 +2410,11 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                   children: [
                     Text(
                       'نسبة الخصم المستنتجة: ${_derivedDiscountResult!.derivedDiscountPercentage}%',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.statusSuccess),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                        color: AppColors.statusSuccess,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     const Text(
@@ -1705,52 +2422,66 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                       style: TextStyle(fontSize: 12, color: Colors.amber),
                     ),
                     const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          ElevatedButton.icon(
-                            key: const Key('apply_derived_discount_to_calc_btn'),
-                            icon: const Icon(Icons.check),
-                            label: const Text('استخدام هذه النسبة في حاسبة الترقية'),
-                            onPressed: () {
-                              setState(() {
-                                _discountMode = 'custom';
-                                _customDiscountController.text =
-                                    _derivedDiscountResult!.derivedDiscountPercentage.toString();
-                                _activeMode = 0;
-                              });
-                              _calculate();
-                            },
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ElevatedButton.icon(
+                          key: const Key('apply_derived_discount_to_calc_btn'),
+                          icon: const Icon(Icons.check),
+                          label: const Text(
+                            'استخدام هذه النسبة في حاسبة الترقية',
                           ),
-                          ElevatedButton.icon(
-                            key: const Key('save_personal_discount_btn'),
-                            icon: const Icon(Icons.save_outlined),
-                            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryBronze),
-                            label: const Text('حفظ كخصم شخصي دائم على هذا الجهاز'),
-                            onPressed: () async {
-                              final pct = _derivedDiscountResult!.derivedDiscountPercentage;
-                              final prefs = await SharedPreferences.getInstance();
-                              await prefs.setDouble('personal_discount_percentage', pct);
-                              setState(() {
-                                _storedPersonalDiscount = pct;
-                              });
-                              if (mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('تم حفظ الخصم الشخصي ($pct%) بنجاح على هذا الجهاز.'),
-                                    backgroundColor: AppColors.statusSuccess,
+                          onPressed: () {
+                            setState(() {
+                              _discountMode = 'custom';
+                              _customDiscountController.text =
+                                  _derivedDiscountResult!
+                                      .derivedDiscountPercentage
+                                      .toString();
+                              _activeMode = 0;
+                            });
+                            _calculate();
+                          },
+                        ),
+                        ElevatedButton.icon(
+                          key: const Key('save_personal_discount_btn'),
+                          icon: const Icon(Icons.save_outlined),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primaryBronze,
+                          ),
+                          label: const Text(
+                            'حفظ كخصم شخصي دائم على هذا الجهاز',
+                          ),
+                          onPressed: () async {
+                            final pct = _derivedDiscountResult!
+                                .derivedDiscountPercentage;
+                            final prefs = await SharedPreferences.getInstance();
+                            await prefs.setDouble(
+                              'personal_discount_percentage',
+                              pct,
+                            );
+                            setState(() {
+                              _storedPersonalDiscount = pct;
+                            });
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'تم حفظ الخصم الشخصي ($pct%) بنجاح على هذا الجهاز.',
                                   ),
-                                );
-                              }
-                            },
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                                  backgroundColor: AppColors.statusSuccess,
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-              ],
+              ),
+            ],
 
             const Divider(height: 28),
 
@@ -1763,12 +2494,26 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
             ElevatedButton.icon(
               key: const Key('compare_multi_level_discounts_btn'),
               icon: const Icon(Icons.compare_arrows),
-              label: const Text('مقارنة عينة من 3 مستويات نموذجية (10، 20، 30)'),
+              label: const Text(
+                'مقارنة عينة من 3 مستويات نموذجية (10، 20، 30)',
+              ),
               onPressed: () {
                 final comp = _calcService.compareMultiLevelDiscounts([
-                  const DerivedDiscountInput(level: 10, visiblePrice: 700, referenceOriginalPrice: 1000),
-                  const DerivedDiscountInput(level: 20, visiblePrice: 1400, referenceOriginalPrice: 2000),
-                  const DerivedDiscountInput(level: 30, visiblePrice: 2100, referenceOriginalPrice: 3000),
+                  const DerivedDiscountInput(
+                    level: 10,
+                    visiblePrice: 700,
+                    referenceOriginalPrice: 1000,
+                  ),
+                  const DerivedDiscountInput(
+                    level: 20,
+                    visiblePrice: 1400,
+                    referenceOriginalPrice: 2000,
+                  ),
+                  const DerivedDiscountInput(
+                    level: 30,
+                    visiblePrice: 2100,
+                    referenceOriginalPrice: 3000,
+                  ),
                 ]);
                 setState(() {
                   _multiLevelComparison = comp;
@@ -1788,7 +2533,10 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                 ),
                 child: Text(
                   _multiLevelComparison!.statusDescriptionArabic,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ],
@@ -1816,7 +2564,9 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
         table: _selectedTable!,
         currentLevel: curLvl,
         availableBalances: balances,
-        targetGoalLevel: (targetLvl != null && targetLvl > curLvl) ? targetLvl : null,
+        targetGoalLevel: (targetLvl != null && targetLvl > curLvl)
+            ? targetLvl
+            : null,
         additionalDiscountPercentage: _additionalDiscountPercentage,
         additionalDiscountResources: _additionalDiscountResources,
       );
@@ -1839,7 +2589,9 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
         color: cardBg,
         child: const Padding(
           padding: EdgeInsets.all(16),
-          child: Text('يرجى اختيار جدول أولاً لحساب المستوى الممكن الوصول إليه.'),
+          child: Text(
+            'يرجى اختيار جدول أولاً لحساب المستوى الممكن الوصول إليه.',
+          ),
         ),
       );
     }
@@ -1871,7 +2623,11 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                     Expanded(
                       child: Text(
                         'حاسبة المستوى الممكن الوصول إليه من الأرصدة المتوفرة',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.primaryGold),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                          color: AppColors.primaryGold,
+                        ),
                       ),
                     ),
                   ],
@@ -1916,20 +2672,29 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                 ),
                 const SizedBox(height: 16),
 
-                const Text('الأرصدة المتوفرة لديك حالياً في القلعة:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                const Text(
+                  'الأرصدة المتوفرة لديك حالياً في القلعة:',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                ),
                 const SizedBox(height: 8),
                 for (final res in resources) ...[
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8.0),
                     child: TextField(
                       key: Key('reachable_balance_input_$res'),
-                      controller: _balanceControllers.putIfAbsent(res, () => TextEditingController()),
+                      controller: _balanceControllers.putIfAbsent(
+                        res,
+                        () => TextEditingController(),
+                      ),
                       keyboardType: TextInputType.number,
                       decoration: InputDecoration(
                         labelText: 'رصيد $res المتوفر *',
                         border: const OutlineInputBorder(),
                         isDense: true,
-                        prefixIcon: const Icon(Icons.account_balance_wallet_outlined, size: 18),
+                        prefixIcon: const Icon(
+                          Icons.account_balance_wallet_outlined,
+                          size: 18,
+                        ),
                       ),
                     ),
                   ),
@@ -1944,7 +2709,10 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
                   icon: const Icon(Icons.auto_graph, color: Colors.black),
-                  label: const Text('احسب أقصى مستوى يمكن الوصول إليه', style: TextStyle(fontWeight: FontWeight.bold)),
+                  label: const Text(
+                    'احسب أقصى مستوى يمكن الوصول إليه',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   onPressed: _calculateReachableLevel,
                 ),
               ],
@@ -1984,11 +2752,18 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
               ),
               child: Column(
                 children: [
-                  const Text('أقصى مستوى يمكن الوصول إليه حالياً', style: TextStyle(fontSize: 13, color: Colors.white70)),
+                  const Text(
+                    'أقصى مستوى يمكن الوصول إليه حالياً',
+                    style: TextStyle(fontSize: 13, color: Colors.white70),
+                  ),
                   const SizedBox(height: 4),
                   Text(
                     'مستوى ${res.reachedLevel}',
-                    style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: AppColors.primaryGold),
+                    style: const TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.primaryGold,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -2005,20 +2780,35 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: res.reachedTarget ? Colors.green.withValues(alpha: 0.15) : Colors.orange.withValues(alpha: 0.15),
+                  color: res.reachedTarget
+                      ? Colors.green.withValues(alpha: 0.15)
+                      : Colors.orange.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: res.reachedTarget ? Colors.green : Colors.orange),
+                  border: Border.all(
+                    color: res.reachedTarget ? Colors.green : Colors.orange,
+                  ),
                 ),
                 child: Row(
                   children: [
-                    Icon(res.reachedTarget ? Icons.check_circle : Icons.warning_amber, color: res.reachedTarget ? Colors.green : Colors.orange),
+                    Icon(
+                      res.reachedTarget
+                          ? Icons.check_circle
+                          : Icons.warning_amber,
+                      color: res.reachedTarget ? Colors.green : Colors.orange,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         res.reachedTarget
                             ? 'تم تحقيق الهدف بنجاح! الرصيد يكفي للوصول إلى المستوى المستهدف (${res.targetGoalLevel}).'
                             : 'الرصيد لا يكفي للوصول للمستوى المستهدف (${res.targetGoalLevel}). يظهر العجز أدناه.',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: res.reachedTarget ? Colors.green : Colors.orange),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                          color: res.reachedTarget
+                              ? Colors.green
+                              : Colors.orange,
+                        ),
                       ),
                     ),
                   ],
@@ -2027,7 +2817,10 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
               const SizedBox(height: 14),
             ],
 
-            const Text('تفاصيل استهلاك الموارد والأرصدة المتبقية:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+            const Text(
+              'تفاصيل استهلاك الموارد والأرصدة المتبقية:',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+            ),
             const SizedBox(height: 8),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -2041,12 +2834,38 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                 ],
                 rows: [
                   for (final r in res.table.resources)
-                    DataRow(cells: [
-                      DataCell(Text(r, style: const TextStyle(fontWeight: FontWeight.bold))),
-                      DataCell(Text(res.consumedResources[r]?.toString() ?? '0', style: const TextStyle(color: Colors.amberAccent))),
-                      DataCell(Text(res.remainingBalances[r]?.toString() ?? '0', style: const TextStyle(color: Colors.greenAccent))),
-                      DataCell(Text(res.shortageForTarget[r]?.toString() ?? '0', style: TextStyle(color: (res.shortageForTarget[r] ?? 0) > 0 ? Colors.redAccent : Colors.white60))),
-                    ]),
+                    DataRow(
+                      cells: [
+                        DataCell(
+                          Text(
+                            r,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        DataCell(
+                          Text(
+                            res.consumedResources[r]?.toString() ?? '0',
+                            style: const TextStyle(color: Colors.amberAccent),
+                          ),
+                        ),
+                        DataCell(
+                          Text(
+                            res.remainingBalances[r]?.toString() ?? '0',
+                            style: const TextStyle(color: Colors.greenAccent),
+                          ),
+                        ),
+                        DataCell(
+                          Text(
+                            res.shortageForTarget[r]?.toString() ?? '0',
+                            style: TextStyle(
+                              color: (res.shortageForTarget[r] ?? 0) > 0
+                                  ? Colors.redAccent
+                                  : Colors.white60,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                 ],
               ),
             ),
@@ -2066,11 +2885,19 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.upgrade, color: AppColors.primaryGold, size: 20),
+                        const Icon(
+                          Icons.upgrade,
+                          color: AppColors.primaryGold,
+                          size: 20,
+                        ),
                         const SizedBox(width: 8),
                         Text(
                           'متطلبات الوصول للمستوى التالي (${res.reachedLevel + 1}):',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.primaryGold),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                            color: AppColors.primaryGold,
+                          ),
                         ),
                       ],
                     ),
@@ -2081,8 +2908,17 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(entry.key, style: const TextStyle(fontSize: 12)),
-                            Text('التكلفة: ${entry.value}', style: const TextStyle(fontSize: 12, color: Colors.white70)),
+                            Text(
+                              entry.key,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            Text(
+                              'التكلفة: ${entry.value}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Colors.white70,
+                              ),
+                            ),
                             Text(
                               (res.nextLevelDeficits[entry.key] ?? 0) > 0
                                   ? 'ينقصك: ${res.nextLevelDeficits[entry.key]}'
@@ -2090,7 +2926,10 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
-                                color: (res.nextLevelDeficits[entry.key] ?? 0) > 0 ? Colors.redAccent : Colors.greenAccent,
+                                color:
+                                    (res.nextLevelDeficits[entry.key] ?? 0) > 0
+                                    ? Colors.redAccent
+                                    : Colors.greenAccent,
                               ),
                             ),
                           ],
@@ -2102,7 +2941,10 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                         padding: EdgeInsets.only(top: 6.0),
                         child: Text(
                           'تنبيه: الترقية للمستوى التالي متوقفة على مورد إضافي مفصلي غير متوفر.',
-                          style: TextStyle(color: Colors.orangeAccent, fontSize: 11),
+                          style: TextStyle(
+                            color: Colors.orangeAccent,
+                            fontSize: 11,
+                          ),
                         ),
                       ),
                   ],
@@ -2120,7 +2962,10 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                 ),
                 child: Text(
                   'تم تطبيق خصم إضافي ${res.additionalDiscountPercentage}%. إجمالي التوفير: ${res.totalSavings.entries.map((e) => "${e.key}: ${e.value}").join("، ")}.',
-                  style: const TextStyle(fontSize: 12, color: Colors.tealAccent),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Colors.tealAccent,
+                  ),
                 ),
               ),
             ],
@@ -2159,16 +3004,30 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
       text: TextSpan(
         style: const TextStyle(fontSize: 12, color: Colors.white70),
         children: [
-          TextSpan(text: '$label: ', style: const TextStyle(color: Colors.white60)),
-          TextSpan(text: value, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+          TextSpan(
+            text: '$label: ',
+            style: const TextStyle(color: Colors.white60),
+          ),
+          TextSpan(
+            text: value,
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
+            ),
+          ),
         ],
       ),
     );
   }
 
   Widget _buildAdditionalDiscountSection() {
-    final multiplesOfFive = List<int>.generate(20, (i) => (i + 1) * 5); // 5, 10, ..., 100
-    final hasAdditional = _additionalDiscountPercentage != null || _additionalDiscountController.text.trim().isNotEmpty;
+    final multiplesOfFive = List<int>.generate(
+      20,
+      (i) => (i + 1) * 5,
+    ); // 5, 10, ..., 100
+    final hasAdditional =
+        _additionalDiscountPercentage != null ||
+        _additionalDiscountController.text.trim().isNotEmpty;
 
     return Container(
       key: const Key('additional_discount_container'),
@@ -2188,7 +3047,11 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
               const Expanded(
                 child: Text(
                   'الخصم الإضافي بعد النشر (فوق التخفيض الأصلي بالجدول)',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.primaryGold),
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                    color: AppColors.primaryGold,
+                  ),
                 ),
               ),
               if (hasAdditional)
@@ -2202,7 +3065,10 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                     });
                     _calculate();
                   },
-                  child: const Text('بدون خصم إضافي', style: TextStyle(fontSize: 12, color: Colors.orange)),
+                  child: const Text(
+                    'بدون خصم إضافي',
+                    style: TextStyle(fontSize: 12, color: Colors.orange),
+                  ),
                 ),
             ],
           ),
@@ -2230,10 +3096,15 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
           const SizedBox(height: 10),
 
           // خيارات الموارد المستهدفة بالخصم الإضافي (الشرط 5 و 6: تحديد المورد وحسابه مستقلاً)
-          if (_selectedTable != null && _selectedTable!.resources.length > 1) ...[
+          if (_selectedTable != null &&
+              _selectedTable!.resources.length > 1) ...[
             const Text(
               'تطبيق الخصم الإضافي على الموارد:',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
             ),
             const SizedBox(height: 4),
             Wrap(
@@ -2274,12 +3145,17 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
               children: [
                 ChoiceChip(
                   key: const Key('chip_no_add_discount'),
-                  label: const Text('بدون خصم إضافي', style: TextStyle(fontSize: 11)),
+                  label: const Text(
+                    'بدون خصم إضافي',
+                    style: TextStyle(fontSize: 11),
+                  ),
                   selected: !hasAdditional,
                   selectedColor: AppColors.primaryGold,
                   labelStyle: TextStyle(
                     color: !hasAdditional ? Colors.black : Colors.white,
-                    fontWeight: !hasAdditional ? FontWeight.bold : FontWeight.normal,
+                    fontWeight: !hasAdditional
+                        ? FontWeight.bold
+                        : FontWeight.normal,
                   ),
                   onSelected: (_) {
                     setState(() {
@@ -2296,17 +3172,27 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                     padding: const EdgeInsets.only(left: 4),
                     child: ChoiceChip(
                       key: Key('chip_add_discount_$pct'),
-                      label: Text('$pct%', style: const TextStyle(fontSize: 11)),
-                      selected: _additionalDiscountPercentage == pct.toDouble() &&
+                      label: Text(
+                        '$pct%',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      selected:
+                          _additionalDiscountPercentage == pct.toDouble() &&
                           _additionalDiscountController.text.trim().isEmpty,
                       selectedColor: AppColors.primaryGold,
                       labelStyle: TextStyle(
-                        color: _additionalDiscountPercentage == pct.toDouble() &&
-                                _additionalDiscountController.text.trim().isEmpty
+                        color:
+                            _additionalDiscountPercentage == pct.toDouble() &&
+                                _additionalDiscountController.text
+                                    .trim()
+                                    .isEmpty
                             ? Colors.black
                             : Colors.white,
-                        fontWeight: _additionalDiscountPercentage == pct.toDouble() &&
-                                _additionalDiscountController.text.trim().isEmpty
+                        fontWeight:
+                            _additionalDiscountPercentage == pct.toDouble() &&
+                                _additionalDiscountController.text
+                                    .trim()
+                                    .isEmpty
                             ? FontWeight.bold
                             : FontWeight.normal,
                       ),
@@ -2397,7 +3283,11 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
               if (hasSavings)
                 Text(
                   'وفرت: -$savings (${((savings / (costBeforeDiscount ?? (totalCost + savings))) * 100).toStringAsFixed(1)}%)',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.greenAccent),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.greenAccent,
+                  ),
                 ),
             ],
           ),
@@ -2407,16 +3297,27 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('الرصيد الحالي: $currentBalance', style: const TextStyle(fontSize: 12, color: Colors.white70)),
+              Text(
+                'الرصيد الحالي: $currentBalance',
+                style: const TextStyle(fontSize: 12, color: Colors.white70),
+              ),
               if (deficit > 0)
                 Text(
                   'العجز المتبقي: -$deficit',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.redAccent),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.redAccent,
+                  ),
                 )
               else
                 Text(
                   'فائض متبقي: +$surplus',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.statusSuccess),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.statusSuccess,
+                  ),
                 ),
             ],
           ),

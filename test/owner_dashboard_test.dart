@@ -23,14 +23,13 @@ void main() {
   });
 
   tearDown(() async {
-    await SupabaseAuthService.instance.setSessionForTesting(UserSessionState.empty());
+    await SupabaseAuthService.instance.setSessionForTesting(
+      UserSessionState.empty(),
+    );
   });
 
   Widget buildTestableWidget(Widget child) {
-    return MaterialApp(
-      home: child,
-      theme: ThemeData.light(),
-    );
+    return MaterialApp(home: child, theme: ThemeData.light());
   }
 
   group('OwnerDashboardScreen Tests (REQ-48)', () {
@@ -39,10 +38,7 @@ void main() {
       (tester) async {
         await tester.pumpWidget(
           buildTestableWidget(
-            OwnerDashboardScreen(
-              onToggleTheme: () {},
-              isDarkMode: false,
-            ),
+            OwnerDashboardScreen(onToggleTheme: () {}, isDarkMode: false),
           ),
         );
         await tester.pumpAndSettle();
@@ -56,7 +52,9 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.textContaining('يُحظر على المالك التدخل في قلاع وبيانات اللاعبين'),
+          find.textContaining(
+            'يُحظر على المالك التدخل في قلاع وبيانات اللاعبين',
+          ),
           findsOneWidget,
         );
 
@@ -81,10 +79,7 @@ void main() {
       (tester) async {
         await tester.pumpWidget(
           buildTestableWidget(
-            OwnerDashboardScreen(
-              onToggleTheme: () {},
-              isDarkMode: false,
-            ),
+            OwnerDashboardScreen(onToggleTheme: () {}, isDarkMode: false),
           ),
         );
         await tester.pumpAndSettle();
@@ -99,61 +94,62 @@ void main() {
       },
     );
 
-    testWidgets(
-      '3. Issues new Kingdom License and records audit log entry',
-      (tester) async {
-        final auditRepo = LocalAuditRepository();
+    testWidgets('3. Issues new Kingdom License and records audit log entry', (
+      tester,
+    ) async {
+      final auditRepo = LocalAuditRepository();
 
-        await tester.pumpWidget(
-          buildTestableWidget(
-            OwnerDashboardScreen(
-              onToggleTheme: () {},
-              isDarkMode: false,
-              auditRepository: auditRepo,
-            ),
+      await tester.pumpWidget(
+        buildTestableWidget(
+          OwnerDashboardScreen(
+            onToggleTheme: () {},
+            isDarkMode: false,
+            auditRepository: auditRepo,
           ),
-        );
-        await tester.pumpAndSettle();
+        ),
+      );
+      await tester.pumpAndSettle();
 
-        // النقر على زر إصدار ترخيص جديد
-        final addBtn = find.byKey(const Key('add_kingdom_license_button'));
-        expect(addBtn, findsOneWidget);
-        await tester.tap(addBtn);
-        await tester.pumpAndSettle();
+      // النقر على زر إصدار ترخيص جديد
+      final addBtn = find.byKey(const Key('add_kingdom_license_button'));
+      expect(addBtn, findsOneWidget);
+      await tester.tap(addBtn);
+      await tester.pumpAndSettle();
 
-        // إدخال بيانات المملكة الجديدة
-        await tester.enterText(
-          find.byKey(const Key('kingdom_number_input')),
-          '777',
-        );
-        await tester.enterText(
-          find.byKey(const Key('kingdom_name_input')),
-          'مملكة الصقور',
-        );
-        await tester.enterText(
-          find.byKey(const Key('kingdom_limit_input')),
-          '200',
-        );
+      // إدخال بيانات المملكة الجديدة
+      await tester.enterText(
+        find.byKey(const Key('kingdom_number_input')),
+        '777',
+      );
+      await tester.enterText(
+        find.byKey(const Key('kingdom_name_input')),
+        'مملكة الصقور',
+      );
+      await tester.enterText(
+        find.byKey(const Key('kingdom_limit_input')),
+        '200',
+      );
 
-        // تأكيد الإصدار
-        await tester.tap(find.byKey(const Key('confirm_create_kingdom_button')));
-        await tester.pumpAndSettle();
+      // تأكيد الإصدار
+      await tester.tap(find.byKey(const Key('confirm_create_kingdom_button')));
+      await tester.pumpAndSettle();
 
-        // التحقق من ظهور المملكة الجديدة في القائمة
-        expect(find.text('مملكة الصقور'), findsOneWidget);
-        expect(find.text('#777'), findsOneWidget);
-        expect(find.textContaining('سقف الأعضاء: 200'), findsOneWidget);
+      // التحقق من ظهور المملكة الجديدة في القائمة
+      expect(find.text('مملكة الصقور'), findsOneWidget);
+      expect(find.text('#777'), findsOneWidget);
+      expect(find.textContaining('سقف الأعضاء: 200'), findsOneWidget);
 
-        // التحقق من تسجيل العملية في سجل التدقيق
-        final logs = await auditRepo.getAuditLogs();
-        expect(
-          logs.any((l) =>
+      // التحقق من تسجيل العملية في سجل التدقيق
+      final logs = await auditRepo.getAuditLogs();
+      expect(
+        logs.any(
+          (l) =>
               l.actionType == 'create_kingdom_license' &&
-              l.details.contains('777')),
-          isTrue,
-        );
-      },
-    );
+              l.details.contains('777'),
+        ),
+        isTrue,
+      );
+    });
 
     testWidgets(
       '4. Approves pending account, assigns role, and records audit trail',
@@ -210,9 +206,11 @@ void main() {
         // التحقق من تدوين الاعتماد في سجل التدقيق
         final logs = await auditRepo.getAuditLogs();
         expect(
-          logs.any((l) =>
-              l.actionType == 'approve_user_by_owner' &&
-              l.details.contains('commander@example.com')),
+          logs.any(
+            (l) =>
+                l.actionType == 'approve_user_by_owner' &&
+                l.details.contains('commander@example.com'),
+          ),
           isTrue,
         );
       },
@@ -223,10 +221,7 @@ void main() {
       (tester) async {
         await tester.pumpWidget(
           buildTestableWidget(
-            HomeScreen(
-              onToggleTheme: () {},
-              isDarkMode: false,
-            ),
+            HomeScreen(onToggleTheme: () {}, isDarkMode: false),
           ),
         );
         await tester.pumpAndSettle();

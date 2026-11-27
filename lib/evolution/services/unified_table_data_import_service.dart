@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import '../models/evolution_table_models.dart';
@@ -85,7 +86,9 @@ class UnifiedImportResult {
   bool get hasWarnings => warnings.isNotEmpty;
   bool get hasErrors => errors.isNotEmpty;
   int get totalRowsCount => rows.length;
-  String get errorMessageArabic => errors.isNotEmpty ? errors.join('\n') : (warnings.isNotEmpty ? warnings.join('\n') : '');
+  String get errorMessageArabic => errors.isNotEmpty
+      ? errors.join('\n')
+      : (warnings.isNotEmpty ? warnings.join('\n') : '');
 
   factory UnifiedImportResult.failure({
     required List<String> errors,
@@ -119,13 +122,24 @@ class UnifiedTableDataImportService {
     }
 
     // 2. فحص نمط الأسئلة والأجوبة (س/ج أو Q&A)
-    final faqRegExp = RegExp(r'(?:^|\n)\s*(?:س|سؤال|س\s*:|سؤال\s*:|Q\s*:|Question\s*:)\s*.+', caseSensitive: false);
-    if (faqRegExp.hasMatch(trimmed) && RegExp(r'(?:^|\n)\s*(?:ج|جواب|ج\s*:|جواب\s*:|A\s*:|Answer\s*:)\s*.+', caseSensitive: false).hasMatch(trimmed)) {
+    final faqRegExp = RegExp(
+      r'(?:^|\n)\s*(?:س|سؤال|س\s*:|سؤال\s*:|Q\s*:|Question\s*:)\s*.+',
+      caseSensitive: false,
+    );
+    if (faqRegExp.hasMatch(trimmed) &&
+        RegExp(
+          r'(?:^|\n)\s*(?:ج|جواب|ج\s*:|جواب\s*:|A\s*:|Answer\s*:)\s*.+',
+          caseSensitive: false,
+        ).hasMatch(trimmed)) {
       return ImportedDataFormat.faqText;
     }
 
     // 3. فحص الجداول المجدولة
-    final lines = trimmed.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+    final lines = trimmed
+        .split('\n')
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
     if (lines.length >= 2) {
       if (lines.any((l) => l.contains('\t'))) {
         return ImportedDataFormat.tsvTable;
@@ -211,7 +225,11 @@ class UnifiedTableDataImportService {
     }
 
     final normalized = OcrTextNormalizer.normalizeDigits(trimmed);
-    final rawLines = normalized.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+    final rawLines = normalized
+        .split('\n')
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
 
     if (rawLines.isEmpty) {
       return UnifiedImportResult.failure(
@@ -255,21 +273,31 @@ class UnifiedTableDataImportService {
     final seenLevels = <int>{};
     final duplicateLevels = <int>[];
 
-    final effectiveMilestoneName = (milestoneResourceName != null && milestoneResourceName.trim().isNotEmpty)
+    final effectiveMilestoneName =
+        (milestoneResourceName != null &&
+            milestoneResourceName.trim().isNotEmpty)
         ? milestoneResourceName.trim()
         : SeedTitan300TableData.defaultMilestoneResourceName;
 
     // استخراج ترويسة الأعمدة إن وجدت
     int dataStartIndex = 0;
     final firstLine = rawLines.first;
-    final firstLineNormalized = OcrTextNormalizer.normalizePunctuation(firstLine);
+    final firstLineNormalized = OcrTextNormalizer.normalizePunctuation(
+      firstLine,
+    );
 
     if (firstLineNormalized.contains('المستوى') ||
         firstLineNormalized.toLowerCase().contains('level') ||
         firstLineNormalized.toLowerCase().contains('lvl')) {
-      final headerCells = firstLine.split(activeDelimiter).map((c) => c.trim()).where((c) => c.isNotEmpty).toList();
+      final headerCells = firstLine
+          .split(activeDelimiter)
+          .map((c) => c.trim())
+          .where((c) => c.isNotEmpty)
+          .toList();
       for (int i = 1; i < headerCells.length; i++) {
-        final colName = headerCells[i].replaceAll(RegExp(r'^[#|\-:]+'), '').trim();
+        final colName = headerCells[i]
+            .replaceAll(RegExp(r'^[#|\-:]+'), '')
+            .trim();
         if (colName.isNotEmpty && !detectedResources.contains(colName)) {
           detectedResources.add(colName);
         }
@@ -289,7 +317,11 @@ class UnifiedTableDataImportService {
 
       List<String> cells;
       if (activeDelimiter == RegExp(r'\s+')) {
-        cells = line.split(RegExp(r'\s+')).map((c) => c.trim()).where((c) => c.isNotEmpty).toList();
+        cells = line
+            .split(RegExp(r'\s+'))
+            .map((c) => c.trim())
+            .where((c) => c.isNotEmpty)
+            .toList();
       } else {
         cells = line.split(activeDelimiter).map((c) => c.trim()).toList();
         // إزالة الخلايا الفارغة في البداية والنهاية الناتجة عن | في أطراف الجدول
@@ -307,7 +339,9 @@ class UnifiedTableDataImportService {
       final levelCell = cells[0];
       final levelMatch = RegExp(r'(\d+)').firstMatch(levelCell);
       if (levelMatch == null) {
-        warnings.add('السطر ${i + 1}: تعذر استخراج رقم المستوى من "${cells[0]}".');
+        warnings.add(
+          'السطر ${i + 1}: تعذر استخراج رقم المستوى من "${cells[0]}".',
+        );
         continue;
       }
 
@@ -358,7 +392,8 @@ class UnifiedTableDataImportService {
       }
 
       // رصد المحطات والمستويات المفصلية (مضاعفات 10 أو ذكر صريح)
-      final isMilestone = (lvl % 10 == 0) || line.contains('مفصلي') || line.contains('محطة');
+      final isMilestone =
+          (lvl % 10 == 0) || line.contains('مفصلي') || line.contains('محطة');
       if (isMilestone) {
         milestoneLevelsFound.add(lvl);
       }
@@ -400,11 +435,15 @@ class UnifiedTableDataImportService {
     }
 
     if (missingLevels.isNotEmpty) {
-      warnings.add('توجد ${missingLevels.length} مستويات مفقودة في النطاق: ${missingLevels.take(5).join(", ")}${missingLevels.length > 5 ? "..." : ""}');
+      warnings.add(
+        'توجد ${missingLevels.length} مستويات مفقودة في النطاق: ${missingLevels.take(5).join(", ")}${missingLevels.length > 5 ? "..." : ""}',
+      );
     }
 
     if (duplicateLevels.isNotEmpty) {
-      warnings.add('توجد مستويات مكررة في البيانات: ${duplicateLevels.toSet().take(5).join(", ")}');
+      warnings.add(
+        'توجد مستويات مكررة في البيانات: ${duplicateLevels.toSet().take(5).join(", ")}',
+      );
     }
 
     final finalTableName = (tableName != null && tableName.trim().isNotEmpty)
@@ -484,12 +523,15 @@ class UnifiedTableDataImportService {
     }
 
     // أ) التحقق مما إذا كان نمط المارد الجديد 1-300 (gold_cost)
-    final isTitanFormat = trimmed.contains('"gold_cost"') || trimmed.contains("'gold_cost'");
+    final isTitanFormat =
+        trimmed.contains('"gold_cost"') || trimmed.contains("'gold_cost'");
     if (isTitanFormat) {
       final titanRes = Titan300JsonImporter.importFromJson(
         trimmed,
         tableName: tableName ?? Titan300JsonImporter.defaultTableName,
-        milestoneResourceName: milestoneResourceName ?? Titan300JsonImporter.defaultMilestoneResourceName,
+        milestoneResourceName:
+            milestoneResourceName ??
+            Titan300JsonImporter.defaultMilestoneResourceName,
       );
 
       return UnifiedImportResult(
@@ -520,14 +562,18 @@ class UnifiedTableDataImportService {
         recordsList = decoded['levels'] as List;
       } else {
         return UnifiedImportResult.failure(
-          errors: ['كائن JSON لا يحتوي على مصفوفة مستويات صالحة (rows أو data أو levels).'],
+          errors: [
+            'كائن JSON لا يحتوي على مصفوفة مستويات صالحة (rows أو data أو levels).',
+          ],
           format: ImportedDataFormat.jsonGeneral,
           rawSource: jsonString,
         );
       }
     } else {
       return UnifiedImportResult.failure(
-        errors: ['نوع بيانات JSON غير مدعوم؛ يجب أن يكون مصفوفة كائنات مستويات.'],
+        errors: [
+          'نوع بيانات JSON غير مدعوم؛ يجب أن يكون مصفوفة كائنات مستويات.',
+        ],
         format: ImportedDataFormat.jsonGeneral,
         rawSource: jsonString,
       );
@@ -568,8 +614,11 @@ class UnifiedTableDataImportService {
       final item = recordsList[i];
       if (item is! Map) continue;
 
-      final dynamic rawLvl = item['level'] ?? item['lvl'] ?? item['المستوى'] ?? (i + 1);
-      final int? lvl = (rawLvl is num) ? rawLvl.toInt() : int.tryParse(rawLvl.toString());
+      final dynamic rawLvl =
+          item['level'] ?? item['lvl'] ?? item['المستوى'] ?? (i + 1);
+      final int? lvl = (rawLvl is num)
+          ? rawLvl.toInt()
+          : int.tryParse(rawLvl.toString());
 
       if (lvl == null || lvl <= 0) {
         warnings.add('السجل رقم ${i + 1}: رقم مستوى غير صالح ($rawLvl).');
@@ -600,7 +649,8 @@ class UnifiedTableDataImportService {
         }
       }
 
-      final bool isMilestone = (item['is_milestone'] == true) || (lvl % 10 == 0);
+      final bool isMilestone =
+          (item['is_milestone'] == true) || (lvl % 10 == 0);
       if (isMilestone) {
         milestoneLevels.add(lvl);
       }

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+
 import '../models/evolution_table_models.dart';
 import 'ocr_text_parser.dart';
 import 'ocr_web_bridge.dart';
@@ -66,7 +67,9 @@ class LocalEvolutionImageExtractionEngine implements EvolutionImageExtractor {
     if (fileName.contains('titan_discount_350')) {
       final t350 = SeedTitanTableData.createTitanDiscount350Table();
       return ExtractedTableCandidate(
-        detectedTableName: hint.isNotEmpty ? hint : 'جدول المارد بالتخفيض ل 350',
+        detectedTableName: hint.isNotEmpty
+            ? hint
+            : 'جدول المارد بالتخفيض ل 350',
         detectedEvolutionType: 'المارد',
         detectedResources: const ['اللهب'],
         detectedLevelMeaning: LevelCostMeaning.transitionToLevel,
@@ -86,11 +89,7 @@ class LocalEvolutionImageExtractionEngine implements EvolutionImageExtractor {
         detectedLevelMeaning: LevelCostMeaning.transitionToLevel,
         detectedRates: const [],
         extractedRows: const [
-          EvolutionTableRow(
-            level: 1,
-            costs: {'اللهب': 90},
-            isConfirmed: false,
-          ),
+          EvolutionTableRow(level: 1, costs: {'اللهب': 90}, isConfirmed: false),
         ],
         totalRowsCount: 1,
         unconfirmedCount: 1,
@@ -112,8 +111,10 @@ class LocalEvolutionImageExtractionEngine implements EvolutionImageExtractor {
         totalRowsCount: 0,
         unconfirmedCount: 0,
         confidenceScore: 0.0,
-        rawOcrText: validation.errorMessageArabic ?? 'ملف الصورة غير صالح أو تالف',
-        errorMessage: validation.errorMessageArabic ?? 'ملف الصورة غير صالح أو تالف',
+        rawOcrText:
+            validation.errorMessageArabic ?? 'ملف الصورة غير صالح أو تالف',
+        errorMessage:
+            validation.errorMessageArabic ?? 'ملف الصورة غير صالح أو تالف',
       );
     }
 
@@ -122,7 +123,9 @@ class LocalEvolutionImageExtractionEngine implements EvolutionImageExtractor {
     String? ocrError;
 
     if (textToParse.isEmpty) {
-      final ext = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : 'png';
+      final ext = fileName.contains('.')
+          ? fileName.split('.').last.toLowerCase()
+          : 'png';
       final mimeType = ImageFormatValidator.mimeTypeFromExtension(ext);
 
       final ocrResult = await performBrowserOcr(
@@ -133,7 +136,8 @@ class LocalEvolutionImageExtractionEngine implements EvolutionImageExtractor {
       if (ocrResult.success && ocrResult.text.trim().isNotEmpty) {
         textToParse = ocrResult.text.trim();
       } else {
-        ocrError = ocrResult.error ?? 'تعذر استخراج نصوص أو أرقام من بكسلات الصورة.';
+        ocrError =
+            ocrResult.error ?? 'تعذر استخراج نصوص أو أرقام من بكسلات الصورة.';
       }
     }
 
@@ -159,7 +163,8 @@ class LocalEvolutionImageExtractionEngine implements EvolutionImageExtractor {
           unconfirmedCount: 0,
           confidenceScore: 0.0,
           rawOcrText: textToParse,
-          errorMessage: 'تم استخراج نصوص من بكسلات الصورة، لكن لم يتم العثور على أرقام أو صفوف جدول مطابقة.\nالنص المستخرج:\n$textToParse',
+          errorMessage:
+              'تم استخراج نصوص من بكسلات الصورة، لكن لم يتم العثور على أرقام أو صفوف جدول مطابقة.\nالنص المستخرج:\n$textToParse',
         );
       }
     }
@@ -176,7 +181,9 @@ class LocalEvolutionImageExtractionEngine implements EvolutionImageExtractor {
       unconfirmedCount: 0,
       confidenceScore: 0.0,
       rawOcrText: ocrError ?? 'لا توجد نصوص أو أرقام مقروءة في الصورة.',
-      errorMessage: ocrError ?? 'لم يتمكن محرك OCR من قراءة نصوص أو أرقام واضحة من بكسلات الصورة.',
+      errorMessage:
+          ocrError ??
+          'لم يتمكن محرك OCR من قراءة نصوص أو أرقام واضحة من بكسلات الصورة.',
     );
   }
 }

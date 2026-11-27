@@ -317,10 +317,32 @@ class PlayerProfile {
   final double newTitanDefensePct; // نسبة دفاع المارد الجديد (%)
   final double newTitanHpPct; // نسبة صحة المارد الجديد (%)
 
+  // الخصائص التكتيكية المعتمدة (مشاة، رماة، فرسان)
+  final double infantryAttributeAttack; // خاصية مشاة - هجوم (%)
+  final double infantryAttributeDefense; // خاصية مشاة - دفاع (%)
+  final double infantryAttributeHp; // خاصية مشاة - صحة (%)
+  final double archersAttributeAttack; // خاصية رماة - هجوم (%)
+  final double archersAttributeDefense; // خاصية رماة - دفاع (%)
+  final double archersAttributeHp; // خاصية رماة - صحة (%)
+  final double cavalryAttributeAttack; // خاصية فرسان - هجوم (%)
+  final double cavalryAttributeDefense; // خاصية فرسان - دفاع (%)
+  final double cavalryAttributeHp; // خاصية فرسان - صحة (%)
+
+  // العلاج ومصابي المستشفى
+  final int hospitalWounded; // مصابو المستشفى الحاليين
+  final int hospitalCapacity; // سعة الاستيعاب الكلية للمستشفى
+  final double healingSpeedPct; // سرعة العلاج (%)
+
+  // التدريب والتجنيد
+  final int trainingCapacity; // سعة التدريب في الدفعة
+  final int unitsInTraining; // القوات قيد التدريب حالياً
+  final double trainingSpeedPct; // سرعة التدريب (%)
+
   // تتبع وقت انتهاء درع الحماية
   final DateTime? peaceShieldExpiresAt; // وقت انتهاء درع الحماية بتوقيت UTC
 
   final bool isPrivacyEnabled; // مفتاح خصوصية القلعة والمخزون (REQ-42) لمنع تسريب البيانات للمنسق
+  final bool isInitialized; // هل تم إعداد وتأكيد بيانات القلعة من المستخدم أم هو حساب جديد فارغ؟
   final DateTime updatedAt;
   final CastleResourceInventory resources;
   final CastleSpeedupInventory speedups;
@@ -361,13 +383,91 @@ class PlayerProfile {
     this.newTitanAttackPct = 0.0,
     this.newTitanDefensePct = 0.0,
     this.newTitanHpPct = 0.0,
+    this.infantryAttributeAttack = 0.0,
+    this.infantryAttributeDefense = 0.0,
+    this.infantryAttributeHp = 0.0,
+    this.archersAttributeAttack = 0.0,
+    this.archersAttributeDefense = 0.0,
+    this.archersAttributeHp = 0.0,
+    this.cavalryAttributeAttack = 0.0,
+    this.cavalryAttributeDefense = 0.0,
+    this.cavalryAttributeHp = 0.0,
+    this.hospitalWounded = 0,
+    this.hospitalCapacity = 0,
+    this.healingSpeedPct = 0.0,
+    this.trainingCapacity = 0,
+    this.unitsInTraining = 0,
+    this.trainingSpeedPct = 0.0,
     this.peaceShieldExpiresAt,
     this.isPrivacyEnabled = true,
+    this.isInitialized = true,
     required this.updatedAt,
     this.resources = const CastleResourceInventory(),
     this.speedups = const CastleSpeedupInventory(),
     this.troops = const CastleTroopInventory(),
   });
+
+  /// إنشاء ملف لاعب جديد فارغ تماماً وخالٍ من أي بيانات افتراضية تجريبية (Clean Initial State)
+  factory PlayerProfile.empty({String? id, int kingdomNumber = 1205}) {
+    return PlayerProfile(
+      id: id ?? 'profile_new_${DateTime.now().millisecondsSinceEpoch}',
+      playerUid: '',
+      playerName: '',
+      castleName: '',
+      kingdomNumber: kingdomNumber,
+      kingdomName: 'مملكة #$kingdomNumber',
+      coordinatorName: '',
+      allianceTag: '',
+      castleLevel: 0,
+      princeLevel: 0,
+      gloryLevel: 0,
+      combatPower: 0.0,
+      oldTitanLevel: 0,
+      newTitanLevel: 0,
+      glandLevel: 0,
+      starLevel: 0,
+      eagleLevel: 0,
+      eagleRank: 0,
+      cardsCount: const {},
+      cardsActivationRate: 0.0,
+      redMarchSpeed: 0.0,
+      blueMarchSpeed: 0.0,
+      superEnergy: 0.0,
+      princeSealsLevel: 0,
+      militarySealsLevel: 0,
+      sealsCount: const {},
+      heroesCount: 0,
+      maxHeroLevel: 0,
+      heroesCountByRank: const {},
+      oldTitanAttackPct: 0.0,
+      oldTitanDefensePct: 0.0,
+      newTitanAttackPct: 0.0,
+      newTitanDefensePct: 0.0,
+      newTitanHpPct: 0.0,
+      infantryAttributeAttack: 0.0,
+      infantryAttributeDefense: 0.0,
+      infantryAttributeHp: 0.0,
+      archersAttributeAttack: 0.0,
+      archersAttributeDefense: 0.0,
+      archersAttributeHp: 0.0,
+      cavalryAttributeAttack: 0.0,
+      cavalryAttributeDefense: 0.0,
+      cavalryAttributeHp: 0.0,
+      hospitalWounded: 0,
+      hospitalCapacity: 0,
+      healingSpeedPct: 0.0,
+      trainingCapacity: 0,
+      unitsInTraining: 0,
+      trainingSpeedPct: 0.0,
+      peaceShieldExpiresAt: null,
+      isPrivacyEnabled: true,
+      isInitialized: false,
+      updatedAt: DateTime.now(),
+      resources: const CastleResourceInventory(),
+      speedups: const CastleSpeedupInventory(),
+      troops: const CastleTroopInventory(),
+    );
+  }
 
   /// هل درع الحماية مفعل حالياً؟
   bool get isPeaceShieldActive =>
@@ -429,9 +529,25 @@ class PlayerProfile {
     double? newTitanAttackPct,
     double? newTitanDefensePct,
     double? newTitanHpPct,
+    double? infantryAttributeAttack,
+    double? infantryAttributeDefense,
+    double? infantryAttributeHp,
+    double? archersAttributeAttack,
+    double? archersAttributeDefense,
+    double? archersAttributeHp,
+    double? cavalryAttributeAttack,
+    double? cavalryAttributeDefense,
+    double? cavalryAttributeHp,
+    int? hospitalWounded,
+    int? hospitalCapacity,
+    double? healingSpeedPct,
+    int? trainingCapacity,
+    int? unitsInTraining,
+    double? trainingSpeedPct,
     DateTime? peaceShieldExpiresAt,
     bool clearPeaceShield = false,
     bool? isPrivacyEnabled,
+    bool? isInitialized,
     DateTime? updatedAt,
     CastleResourceInventory? resources,
     CastleSpeedupInventory? speedups,
@@ -472,10 +588,32 @@ class PlayerProfile {
       newTitanAttackPct: newTitanAttackPct ?? this.newTitanAttackPct,
       newTitanDefensePct: newTitanDefensePct ?? this.newTitanDefensePct,
       newTitanHpPct: newTitanHpPct ?? this.newTitanHpPct,
+      infantryAttributeAttack:
+          infantryAttributeAttack ?? this.infantryAttributeAttack,
+      infantryAttributeDefense:
+          infantryAttributeDefense ?? this.infantryAttributeDefense,
+      infantryAttributeHp: infantryAttributeHp ?? this.infantryAttributeHp,
+      archersAttributeAttack:
+          archersAttributeAttack ?? this.archersAttributeAttack,
+      archersAttributeDefense:
+          archersAttributeDefense ?? this.archersAttributeDefense,
+      archersAttributeHp: archersAttributeHp ?? this.archersAttributeHp,
+      cavalryAttributeAttack:
+          cavalryAttributeAttack ?? this.cavalryAttributeAttack,
+      cavalryAttributeDefense:
+          cavalryAttributeDefense ?? this.cavalryAttributeDefense,
+      cavalryAttributeHp: cavalryAttributeHp ?? this.cavalryAttributeHp,
+      hospitalWounded: hospitalWounded ?? this.hospitalWounded,
+      hospitalCapacity: hospitalCapacity ?? this.hospitalCapacity,
+      healingSpeedPct: healingSpeedPct ?? this.healingSpeedPct,
+      trainingCapacity: trainingCapacity ?? this.trainingCapacity,
+      unitsInTraining: unitsInTraining ?? this.unitsInTraining,
+      trainingSpeedPct: trainingSpeedPct ?? this.trainingSpeedPct,
       peaceShieldExpiresAt: clearPeaceShield
           ? null
           : (peaceShieldExpiresAt ?? this.peaceShieldExpiresAt),
       isPrivacyEnabled: isPrivacyEnabled ?? this.isPrivacyEnabled,
+      isInitialized: isInitialized ?? this.isInitialized,
       updatedAt: updatedAt ?? this.updatedAt,
       resources: resources ?? this.resources,
       speedups: speedups ?? this.speedups,
@@ -518,8 +656,24 @@ class PlayerProfile {
     'new_titan_attack_pct': newTitanAttackPct,
     'new_titan_defense_pct': newTitanDefensePct,
     'new_titan_hp_pct': newTitanHpPct,
+    'infantry_attribute_attack': infantryAttributeAttack,
+    'infantry_attribute_defense': infantryAttributeDefense,
+    'infantry_attribute_hp': infantryAttributeHp,
+    'archers_attribute_attack': archersAttributeAttack,
+    'archers_attribute_defense': archersAttributeDefense,
+    'archers_attribute_hp': archersAttributeHp,
+    'cavalry_attribute_attack': cavalryAttributeAttack,
+    'cavalry_attribute_defense': cavalryAttributeDefense,
+    'cavalry_attribute_hp': cavalryAttributeHp,
+    'hospital_wounded': hospitalWounded,
+    'hospital_capacity': hospitalCapacity,
+    'healing_speed_pct': healingSpeedPct,
+    'training_capacity': trainingCapacity,
+    'units_in_training': unitsInTraining,
+    'training_speed_pct': trainingSpeedPct,
     'peace_shield_expires_at': peaceShieldExpiresAt?.toIso8601String(),
     'is_privacy_enabled': isPrivacyEnabled,
+    'is_initialized': isInitialized,
     'updated_at': updatedAt.toIso8601String(),
     'resources': resources.toMap(),
     'speedups': speedups.toMap(),
@@ -556,7 +710,8 @@ class PlayerProfile {
       eagleLevel: (map['eagle_level'] as num?)?.toInt() ?? 18,
       eagleRank: (map['eagle_rank'] as num?)?.toInt() ?? 4,
       cardsCount: parseStringIntMap(map['cards_count']),
-      cardsActivationRate: (map['cards_activation_rate'] as num?)?.toDouble() ?? 0.0,
+      cardsActivationRate:
+          (map['cards_activation_rate'] as num?)?.toDouble() ?? 0.0,
       redMarchSpeed: (map['red_march_speed'] as num?)?.toDouble() ?? 0.0,
       blueMarchSpeed: (map['blue_march_speed'] as num?)?.toDouble() ?? 0.0,
       superEnergy: (map['super_energy'] as num?)?.toDouble() ?? 0.0,
@@ -566,15 +721,49 @@ class PlayerProfile {
       heroesCount: (map['heroes_count'] as num?)?.toInt() ?? 0,
       maxHeroLevel: (map['max_hero_level'] as num?)?.toInt() ?? 0,
       heroesCountByRank: parseStringIntMap(map['heroes_count_by_rank']),
-      oldTitanAttackPct: (map['old_titan_attack_pct'] as num?)?.toDouble() ?? 0.0,
-      oldTitanDefensePct: (map['old_titan_defense_pct'] as num?)?.toDouble() ?? 0.0,
-      newTitanAttackPct: (map['new_titan_attack_pct'] as num?)?.toDouble() ?? 0.0,
-      newTitanDefensePct: (map['new_titan_defense_pct'] as num?)?.toDouble() ?? 0.0,
+      oldTitanAttackPct:
+          (map['old_titan_attack_pct'] as num?)?.toDouble() ?? 0.0,
+      oldTitanDefensePct:
+          (map['old_titan_defense_pct'] as num?)?.toDouble() ?? 0.0,
+      newTitanAttackPct:
+          (map['new_titan_attack_pct'] as num?)?.toDouble() ?? 0.0,
+      newTitanDefensePct:
+          (map['new_titan_defense_pct'] as num?)?.toDouble() ?? 0.0,
       newTitanHpPct: (map['new_titan_hp_pct'] as num?)?.toDouble() ?? 0.0,
+      infantryAttributeAttack:
+          (map['infantry_attribute_attack'] as num?)?.toDouble() ?? 0.0,
+      infantryAttributeDefense:
+          (map['infantry_attribute_defense'] as num?)?.toDouble() ?? 0.0,
+      infantryAttributeHp:
+          (map['infantry_attribute_hp'] as num?)?.toDouble() ?? 0.0,
+      archersAttributeAttack:
+          (map['archers_attribute_attack'] as num?)?.toDouble() ?? 0.0,
+      archersAttributeDefense:
+          (map['archers_attribute_defense'] as num?)?.toDouble() ?? 0.0,
+      archersAttributeHp:
+          (map['archers_attribute_hp'] as num?)?.toDouble() ?? 0.0,
+      cavalryAttributeAttack:
+          (map['cavalry_attribute_attack'] as num?)?.toDouble() ?? 0.0,
+      cavalryAttributeDefense:
+          (map['cavalry_attribute_defense'] as num?)?.toDouble() ?? 0.0,
+      cavalryAttributeHp:
+          (map['cavalry_attribute_hp'] as num?)?.toDouble() ?? 0.0,
+      hospitalWounded: (map['hospital_wounded'] as num?)?.toInt() ?? 0,
+      hospitalCapacity: (map['hospital_capacity'] as num?)?.toInt() ?? 0,
+      healingSpeedPct: (map['healing_speed_pct'] as num?)?.toDouble() ?? 0.0,
+      trainingCapacity: (map['training_capacity'] as num?)?.toInt() ?? 0,
+      unitsInTraining: (map['units_in_training'] as num?)?.toInt() ?? 0,
+      trainingSpeedPct: (map['training_speed_pct'] as num?)?.toDouble() ?? 0.0,
       peaceShieldExpiresAt: map['peace_shield_expires_at'] != null
-          ? DateTime.tryParse(map['peace_shield_expires_at'].toString())?.toUtc()
+          ? DateTime.tryParse(map['peace_shield_expires_at'].toString())
+                ?.toUtc()
           : null,
       isPrivacyEnabled: (map['is_privacy_enabled'] as bool?) ?? true,
+      isInitialized:
+          (map['is_initialized'] as bool?) ??
+          ((map['player_uid']?.toString().isNotEmpty ?? false) &&
+              map['player_name'] != null &&
+              map['player_name'] != 'سلطان المجد'),
       updatedAt: map['updated_at'] != null
           ? DateTime.tryParse(map['updated_at'].toString()) ?? DateTime.now()
           : DateTime.now(),

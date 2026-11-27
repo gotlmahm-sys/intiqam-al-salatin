@@ -71,7 +71,11 @@ void main() {
       status: WarStatus.active,
       startTime: DateTime.now().subtract(const Duration(hours: 2)),
     );
-    await warRepo.saveWar(war, callerRole: AppRole.coordinator, userId: testUserId);
+    await warRepo.saveWar(
+      war,
+      callerRole: AppRole.coordinator,
+      userId: testUserId,
+    );
 
     await warRepo.saveParticipant(
       WarParticipant(
@@ -115,73 +119,115 @@ void main() {
   }
 
   group('War Settlement UI Integration Tests', () {
-    testWidgets('1. WarManagementScreen displays un-settled card and review button', (tester) async {
-      tester.view.physicalSize = const Size(1280, 1024);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
+    testWidgets(
+      '1. WarManagementScreen displays un-settled card and review button',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 1024);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
 
-      await tester.pumpWidget(createTestWidget());
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(createTestWidget());
+        await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('war_settlement_card')), findsOneWidget);
-      expect(find.text('اعتماد نتائج الحرب والاستهلاك (بانتظار الاعتماد)'), findsOneWidget);
-      expect(find.byKey(const Key('open_war_settlement_review_btn')), findsOneWidget);
-    });
+        expect(find.byKey(const Key('war_settlement_card')), findsOneWidget);
+        expect(
+          find.text('اعتماد نتائج الحرب والاستهلاك (بانتظار الاعتماد)'),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('open_war_settlement_review_btn')),
+          findsOneWidget,
+        );
+      },
+    );
 
-    testWidgets('2. Clicking review button opens preview dialog with itemized details and rules', (tester) async {
-      tester.view.physicalSize = const Size(1280, 1024);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
+    testWidgets(
+      '2. Clicking review button opens preview dialog with itemized details and rules',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 1024);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
 
-      await tester.pumpWidget(createTestWidget());
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(createTestWidget());
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('open_war_settlement_review_btn')));
-      await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('open_war_settlement_review_btn')),
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('مراجعة استهلاك الحرب واعتماد الخصم'), findsOneWidget);
-      expect(find.textContaining('إجمالي التسريعات المستهلكة: 5.0 ساعة'), findsOneWidget);
-      expect(find.textContaining('قائد الميدان'), findsWidgets);
-      expect(find.textContaining('قواعد الأمان والاعتماد:'), findsOneWidget);
-      expect(find.byKey(const Key('confirm_war_settlement_btn')), findsOneWidget);
-    });
+        expect(find.text('مراجعة استهلاك الحرب واعتماد الخصم'), findsOneWidget);
+        expect(
+          find.textContaining('إجمالي التسريعات المستهلكة: 5.0 ساعة'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('قائد الميدان'), findsWidgets);
+        expect(find.textContaining('قواعد الأمان والاعتماد:'), findsOneWidget);
+        expect(
+          find.byKey(const Key('confirm_war_settlement_btn')),
+          findsOneWidget,
+        );
+      },
+    );
 
-    testWidgets('3. Confirming settlement executes deduction, updates card to settled, and shows receipt button', (tester) async {
-      tester.view.physicalSize = const Size(1280, 1024);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
+    testWidgets(
+      '3. Confirming settlement executes deduction, updates card to settled, and shows receipt button',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 1024);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
 
-      await tester.pumpWidget(createTestWidget());
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(createTestWidget());
+        await tester.pumpAndSettle();
 
-      // فتح حوار المراجعة
-      await tester.tap(find.byKey(const Key('open_war_settlement_review_btn')));
-      await tester.pumpAndSettle();
+        // فتح حوار المراجعة
+        await tester.tap(
+          find.byKey(const Key('open_war_settlement_review_btn')),
+        );
+        await tester.pumpAndSettle();
 
-      // الضغط على اعتماد النتائج وخصم الاستهلاك
-      await tester.tap(find.byKey(const Key('confirm_war_settlement_btn')));
-      await tester.pumpAndSettle();
+        // الضغط على اعتماد النتائج وخصم الاستهلاك
+        await tester.tap(find.byKey(const Key('confirm_war_settlement_btn')));
+        await tester.pumpAndSettle();
 
-      // التحقق من ظهور حوار التأكيد
-      expect(find.text('تأكيد الاعتماد والخصم'), findsOneWidget);
-      expect(find.byKey(const Key('confirm_settlement_final_btn')), findsOneWidget);
+        // التحقق من ظهور حوار التأكيد
+        expect(find.text('تأكيد الاعتماد والخصم'), findsOneWidget);
+        expect(
+          find.byKey(const Key('confirm_settlement_final_btn')),
+          findsOneWidget,
+        );
 
-      // تأكيد الخصم
-      await tester.tap(find.byKey(const Key('confirm_settlement_final_btn')));
-      await tester.pumpAndSettle();
+        // تأكيد الخصم
+        await tester.tap(find.byKey(const Key('confirm_settlement_final_btn')));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
 
-      // التحقق من تحديث الواجهة إلى معتمد
-      expect(find.text('اعتماد نتائج الحرب والاستهلاك (معتمد)'), findsOneWidget);
-      expect(find.text('تم الخصم والاعتماد'), findsOneWidget);
-      expect(find.byKey(const Key('view_settlement_receipt_btn')), findsOneWidget);
+        // التحقق من تحديث الواجهة إلى معتمد
+        expect(
+          find.text('اعتماد نتائج الحرب والاستهلاك (معتمد)'),
+          findsOneWidget,
+        );
+        expect(find.text('تم الخصم والاعتماد'), findsOneWidget);
+        expect(
+          find.byKey(const Key('view_settlement_receipt_btn')),
+          findsOneWidget,
+        );
 
-      // فحص إيصال الاعتماد
-      await tester.tap(find.byKey(const Key('view_settlement_receipt_btn')));
-      await tester.pumpAndSettle();
+        // فحص إيصال الاعتماد
+        await tester.tap(find.byKey(const Key('view_settlement_receipt_btn')));
+        await tester.pumpAndSettle();
 
-      expect(find.text('إيصال اعتماد استهلاك الحرب'), findsOneWidget);
-      expect(find.textContaining('معرف الاعتماد الحتمي: settle_war_ui_1'), findsOneWidget);
-      expect(find.textContaining('إجمالي التسريعات المخصومة: 5.0 ساعة'), findsOneWidget);
-    });
+        expect(find.text('إيصال اعتماد استهلاك الحرب'), findsOneWidget);
+        expect(
+          find.textContaining('معرف الاعتماد الحتمي: settle_war_ui_1'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('إجمالي التسريعات المخصومة: 5.0 ساعة'),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }

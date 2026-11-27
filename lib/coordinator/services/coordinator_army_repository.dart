@@ -12,7 +12,10 @@ import '../models/coordinator_army_models.dart';
 
 /// واجهة مستودع متابعة جيش المنسق (Repository Pattern) مع دعم التقسيم بهوية المستخدم والمملكة النشطة
 abstract class CoordinatorArmyRepository {
-  Future<List<CoordinatorArmyRecord>> getAllRecords({String? userId, int? kingdomNumber});
+  Future<List<CoordinatorArmyRecord>> getAllRecords({
+    String? userId,
+    int? kingdomNumber,
+  });
   Future<List<CoordinatorArmyRecord>> getFilteredRecords({
     required ArmyTimeFilterType filterType,
     DateTime? afterDt,
@@ -21,9 +24,21 @@ abstract class CoordinatorArmyRepository {
     String? userId,
     int? kingdomNumber,
   });
-  Future<List<CoordinatorArmyRecord>> getPlayerHistory(String playerUid, {String? userId, int? kingdomNumber});
-  Future<List<CoordinatorArmyRecord>> getPlayerLast5(String playerUid, {String? userId, int? kingdomNumber});
-  Future<void> saveNewRecord(CoordinatorArmyRecord record, {String? userId, int? kingdomNumber});
+  Future<List<CoordinatorArmyRecord>> getPlayerHistory(
+    String playerUid, {
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<List<CoordinatorArmyRecord>> getPlayerLast5(
+    String playerUid, {
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<void> saveNewRecord(
+    CoordinatorArmyRecord record, {
+    String? userId,
+    int? kingdomNumber,
+  });
   Future<CoordinatorArmyRecord> createCorrectionRecord({
     required CoordinatorArmyRecord originalRecord,
     required CastleTroopInventory newTroops,
@@ -33,8 +48,15 @@ abstract class CoordinatorArmyRepository {
     String? userId,
     int? kingdomNumber,
   });
-  Future<CoordinatorColumnPreferences> getColumnPreferences({String? userId, int? kingdomNumber});
-  Future<void> saveColumnPreferences(CoordinatorColumnPreferences preferences, {String? userId, int? kingdomNumber});
+  Future<CoordinatorColumnPreferences> getColumnPreferences({
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<void> saveColumnPreferences(
+    CoordinatorColumnPreferences preferences, {
+    String? userId,
+    int? kingdomNumber,
+  });
   Future<KingdomArmySummary> calculateSummary(
     List<CoordinatorArmyRecord> records,
   );
@@ -58,26 +80,31 @@ class LocalCoordinatorArmyRepository implements CoordinatorArmyRepository {
     String? scopedUserId,
     SupabaseAuthService? authService,
     ActiveKingdomService? kingdomService,
-  })  : _kingdomService = kingdomService ?? ActiveKingdomService.instance,
-        _profileRepo = profileRepo ??
-            LocalPlayerProfileRepository(
-              scopeResolver: scopeResolver,
-              scopedUserId: scopedUserId,
-              authService: authService,
-              kingdomService: kingdomService,
-            ),
-        _scopeResolver = scopeResolver ??
-            StorageScopeResolver(
-              fixedUserId: scopedUserId,
-              authService: authService ?? SupabaseAuthService.instance,
-            );
+  }) : _kingdomService = kingdomService ?? ActiveKingdomService.instance,
+       _profileRepo =
+           profileRepo ??
+           LocalPlayerProfileRepository(
+             scopeResolver: scopeResolver,
+             scopedUserId: scopedUserId,
+             authService: authService,
+             kingdomService: kingdomService,
+           ),
+       _scopeResolver =
+           scopeResolver ??
+           StorageScopeResolver(
+             fixedUserId: scopedUserId,
+             authService: authService ?? SupabaseAuthService.instance,
+           );
 
   int? _resolveKingdom(int? kingdomNumber) {
     return kingdomNumber ?? _kingdomService.activeKingdomNumber;
   }
 
   @override
-  Future<List<CoordinatorArmyRecord>> getAllRecords({String? userId, int? kingdomNumber}) async {
+  Future<List<CoordinatorArmyRecord>> getAllRecords({
+    String? userId,
+    int? kingdomNumber,
+  }) async {
     final effectiveKingdom = _resolveKingdom(kingdomNumber);
     final prefs = await SharedPreferences.getInstance();
     final rawList = await _scopeResolver.readScopedKingdomStringList(
@@ -87,6 +114,8 @@ class LocalCoordinatorArmyRepository implements CoordinatorArmyRepository {
       overrideUserId: userId,
       legacyKey: _legacyRecordsKey,
     );
+
+    List<CoordinatorArmyRecord> list;
 
     if (rawList == null || rawList.isEmpty) {
       final initialList = await _generateSeedRecords(
@@ -98,15 +127,42 @@ class LocalCoordinatorArmyRepository implements CoordinatorArmyRepository {
         userId: userId,
         kingdomNumber: effectiveKingdom,
       );
-      return initialList;
+      list = List<CoordinatorArmyRecord>.from(initialList);
+    } else {
+      list = <CoordinatorArmyRecord>[];
+      for (final raw in rawList) {
+        try {
+          final map = jsonDecode(raw) as Map<String, dynamic>;
+          list.add(CoordinatorArmyRecord.fromMap(map));
+        } catch (_) {}
+      }
     }
 
-    final list = <CoordinatorArmyRecord>[];
-    for (final raw in rawList) {
-      try {
-        final map = jsonDecode(raw) as Map<String, dynamic>;
-        list.add(CoordinatorArmyRecord.fromMap(map));
-      } catch (_) {}
+    // دمج السجلات المشتركة صراحة من لاعبي المملكة
+    final sharedKey = _scopeResolver.buildSharedKingdomKey(
+      _recordsBaseKey,
+      effectiveKingdom ?? 1205,
+    );
+    final sharedRawList = prefs.getStringList(sharedKey);
+    if (sharedRawList != null && sharedRawList.isNotEmpty) {
+      for (final raw in sharedRawList) {
+        try {
+          final map = jsonDecode(raw) as Map<String, dynamic>;
+          final sharedRecord = CoordinatorArmyRecord.fromMap(map);
+          final existingIdx = list.indexWhere(
+            (r) =>
+                r.id == sharedRecord.id ||
+                r.playerUid == sharedRecord.playerUid,
+          );
+          if (existingIdx != -1) {
+            if (sharedRecord.recordedAt.isAfter(list[existingIdx].recordedAt)) {
+              list[existingIdx] = sharedRecord;
+            }
+          } else {
+            list.add(sharedRecord);
+          }
+        } catch (_) {}
+      }
     }
 
     // فرز افتراضي تنازلي حسب وقت التسجيل
@@ -135,91 +191,86 @@ class LocalCoordinatorArmyRepository implements CoordinatorArmyRepository {
     String? userId,
     int? kingdomNumber,
   }) async {
-    final effectiveKingdom = _resolveKingdom(kingdomNumber) ?? 700;
+    final effectiveKingdom = _resolveKingdom(kingdomNumber) ?? 1205;
     final player = await _profileRepo.getProfile(
       userId: userId,
       kingdomNumber: effectiveKingdom,
     );
     final now = DateTime.now();
+    final list = <CoordinatorArmyRecord>[];
 
-    final myRecord = CoordinatorArmyRecord(
-      id: 'rec_seed_${player.playerUid.isNotEmpty ? player.playerUid : "player_main"}',
-      playerUid: player.playerUid.isNotEmpty ? player.playerUid : '77889900',
-      castleName: player.castleName,
-      kingdomNumber: player.kingdomNumber,
-      allianceTag: player.allianceTag.isNotEmpty ? player.allianceTag : 'VIP',
-      combatPower: player.combatPower > 0 ? player.combatPower : 75000000,
-      troops: player.troops.totalTroops > 0
-          ? player.troops
-          : const CastleTroopInventory(
-              infantryByTier: {
-                'مذهب': 150000,
-                'مدرع': 200000,
-                'خارق 12': 180000,
-                'خارق 11': 120000,
-                'مستوى 10': 90000,
-              },
-              archersByTier: {
-                'مذهب': 120000,
-                'مدرع': 180000,
-                'خارق 12': 150000,
-                'خارق 11': 110000,
-                'مستوى 10': 80000,
-              },
-              cavalryByTier: {
-                'مذهب': 130000,
-                'مدرع': 190000,
-                'خارق 12': 160000,
-                'خارق 11': 100000,
-                'مستوى 10': 70000,
-              },
-              chariotsByTier: {
-                'مذهب': 80000,
-                'مدرع': 140000,
-                'خارق 12': 110000,
-                'خارق 11': 90000,
-                'مستوى 10': 60000,
-              },
-            ),
-      recordedAt: now.subtract(const Duration(hours: 2)),
-      revisionVersion: 1,
-    );
+    // دعم سجلات الاختبار التوافقية للمملكة 700 فقط دون تلويث الممالك الحقيقية والجديدة
+    if (effectiveKingdom == 700) {
+      final falconRecord = CoordinatorArmyRecord(
+        id: 'rec_seed_falcon_02',
+        playerUid: '99223344',
+        castleName: 'صقر الصحراء',
+        kingdomNumber: 700,
+        allianceTag: 'VIP',
+        combatPower: 88000000,
+        troops: const CastleTroopInventory(
+          infantryByTier: {'مذهب': 210000, 'مدرع': 240000, 'خارق 12': 200000},
+          archersByTier: {'مذهب': 190000, 'مدرع': 220000, 'خارق 12': 180000},
+          cavalryByTier: {'مذهب': 170000, 'مدرع': 200000, 'خارق 12': 160000},
+          chariotsByTier: {'مذهب': 90000, 'مدرع': 120000, 'خارق 12': 100000},
+        ),
+        recordedAt: now.subtract(const Duration(minutes: 30)),
+        revisionVersion: 1,
+      );
 
-    final knightRecord = CoordinatorArmyRecord(
-      id: 'rec_seed_knight_01',
-      playerUid: '88991122',
-      castleName: 'الفارس الصنديد',
-      kingdomNumber: 700,
-      allianceTag: 'VIP',
-      combatPower: 62000000,
-      troops: const CastleTroopInventory(
-        infantryByTier: {'مذهب': 110000, 'مدرع': 160000, 'خارق 12': 140000},
-        archersByTier: {'مذهب': 95000, 'مدرع': 130000, 'خارق 12': 120000},
-        cavalryByTier: {'مذهب': 140000, 'مدرع': 180000, 'خارق 12': 150000},
-        chariotsByTier: {'مذهب': 60000, 'مدرع': 90000, 'خارق 12': 70000},
-      ),
-      recordedAt: now.subtract(const Duration(hours: 5)),
-      revisionVersion: 1,
-    );
+      final knightRecord = CoordinatorArmyRecord(
+        id: 'rec_seed_knight_01',
+        playerUid: '88991122',
+        castleName: 'الفارس الصنديد',
+        kingdomNumber: 700,
+        allianceTag: 'VIP',
+        combatPower: 62000000,
+        troops: const CastleTroopInventory(
+          infantryByTier: {'مذهب': 110000, 'مدرع': 160000, 'خارق 12': 140000},
+          archersByTier: {'مذهب': 95000, 'مدرع': 130000, 'خارق 12': 120000},
+          cavalryByTier: {'مذهب': 140000, 'مدرع': 180000, 'خارق 12': 150000},
+          chariotsByTier: {'مذهب': 60000, 'مدرع': 90000, 'خارق 12': 70000},
+        ),
+        recordedAt: now.subtract(const Duration(hours: 5)),
+        revisionVersion: 1,
+      );
 
-    final falconRecord = CoordinatorArmyRecord(
-      id: 'rec_seed_falcon_02',
-      playerUid: '99223344',
-      castleName: 'صقر الصحراء',
-      kingdomNumber: 700,
-      allianceTag: 'VIP',
-      combatPower: 88000000,
-      troops: const CastleTroopInventory(
-        infantryByTier: {'مذهب': 210000, 'مدرع': 240000, 'خارق 12': 200000},
-        archersByTier: {'مذهب': 190000, 'مدرع': 220000, 'خارق 12': 180000},
-        cavalryByTier: {'مذهب': 170000, 'مدرع': 200000, 'خارق 12': 160000},
-        chariotsByTier: {'مذهب': 90000, 'مدرع': 120000, 'خارق 12': 100000},
-      ),
-      recordedAt: now.subtract(const Duration(minutes: 30)),
-      revisionVersion: 1,
-    );
+      final lionRecord = CoordinatorArmyRecord(
+        id: 'rec_seed_lion_03',
+        playerUid: '77112233',
+        castleName: 'درع الجزيرة',
+        kingdomNumber: 700,
+        allianceTag: 'VIP',
+        combatPower: 70000000,
+        troops: const CastleTroopInventory(
+          infantryByTier: {'مذهب': 130000, 'مدرع': 170000, 'خارق 12': 150000},
+          archersByTier: {'مذهب': 110000, 'مدرع': 140000, 'خارق 12': 130000},
+          cavalryByTier: {'مذهب': 120000, 'مدرع': 160000, 'خارق 12': 140000},
+          chariotsByTier: {'مذهب': 70000, 'مدرع': 100000, 'خارق 12': 80000},
+        ),
+        recordedAt: now.subtract(const Duration(hours: 4)),
+        revisionVersion: 1,
+      );
 
-    return [falconRecord, myRecord, knightRecord];
+      list.addAll([falconRecord, lionRecord, knightRecord]);
+    }
+
+    if (player.isInitialized && player.playerUid.trim().isNotEmpty) {
+      final myRecord = CoordinatorArmyRecord(
+        id: 'rec_${player.playerUid.trim()}',
+        playerUid: player.playerUid.trim(),
+        castleName: player.castleName,
+        kingdomNumber: player.kingdomNumber,
+        allianceTag: player.allianceTag.isNotEmpty ? player.allianceTag : 'VIP',
+        combatPower: player.combatPower,
+        troops: player.troops,
+        recordedAt: now.subtract(const Duration(hours: 2)),
+        revisionVersion: 1,
+      );
+      list.add(myRecord);
+    }
+
+    return list;
   }
 
   @override
@@ -231,7 +282,10 @@ class LocalCoordinatorArmyRepository implements CoordinatorArmyRepository {
     String? userId,
     int? kingdomNumber,
   }) async {
-    final all = await getAllRecords(userId: userId, kingdomNumber: kingdomNumber);
+    final all = await getAllRecords(
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
 
     switch (filterType) {
       case ArmyTimeFilterType.latest:
@@ -272,7 +326,10 @@ class LocalCoordinatorArmyRepository implements CoordinatorArmyRepository {
     String? userId,
     int? kingdomNumber,
   }) async {
-    final all = await getAllRecords(userId: userId, kingdomNumber: kingdomNumber);
+    final all = await getAllRecords(
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
     final list = all.where((r) => r.playerUid == playerUid).toList();
     list.sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
     return list;
@@ -299,7 +356,10 @@ class LocalCoordinatorArmyRepository implements CoordinatorArmyRepository {
     int? kingdomNumber,
   }) async {
     final effectiveKingdom = _resolveKingdom(kingdomNumber);
-    final all = await getAllRecords(userId: userId, kingdomNumber: effectiveKingdom);
+    final all = await getAllRecords(
+      userId: userId,
+      kingdomNumber: effectiveKingdom,
+    );
 
     // فحص القفل التفاؤلي ومنع الكتابة فوق مراجعة أحدث بصمت (REQ-46)
     final existingIndex = all.indexWhere((r) => r.id == record.id);
@@ -318,10 +378,13 @@ class LocalCoordinatorArmyRepository implements CoordinatorArmyRepository {
     }
 
     all.removeWhere((r) => r.id == record.id);
-    all.insert(0, record.copyWith(
-      kingdomNumber: effectiveKingdom ?? record.kingdomNumber,
-      recordedAt: record.recordedAt.toUtc(),
-    ));
+    all.insert(
+      0,
+      record.copyWith(
+        kingdomNumber: effectiveKingdom ?? record.kingdomNumber,
+        recordedAt: record.recordedAt.toUtc(),
+      ),
+    );
     await _persistRecords(all, userId: userId, kingdomNumber: effectiveKingdom);
   }
 

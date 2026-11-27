@@ -33,13 +33,13 @@ void main() {
   });
 
   tearDown(() async {
-    await SupabaseAuthService.instance.setSessionForTesting(UserSessionState.empty());
+    await SupabaseAuthService.instance.setSessionForTesting(
+      UserSessionState.empty(),
+    );
   });
 
   Widget buildTestableWidget(Widget child) {
-    return MaterialApp(
-      home: child,
-    );
+    return MaterialApp(home: child);
   }
 
   group('AssistantWarMatrixScreen Tests (REQ-49)', () {
@@ -71,7 +71,10 @@ void main() {
         );
 
         // 3. التحقق من شريط الصلاحيات المفوضة والـ 7 أذونات
-        expect(find.byKey(const Key('assistant_permissions_bar')), findsOneWidget);
+        expect(
+          find.byKey(const Key('assistant_permissions_bar')),
+          findsOneWidget,
+        );
         expect(
           find.byKey(const Key('perm_chip_editWarMatrix')),
           findsOneWidget,
@@ -86,9 +89,15 @@ void main() {
         );
 
         // 4. التحقق من التبويبات الثلاثة
-        expect(find.text('مصفوفة المشاركين والقطاعات التكتيكية'), findsOneWidget);
+        expect(
+          find.text('مصفوفة المشاركين والقطاعات التكتيكية'),
+          findsOneWidget,
+        );
         expect(find.textContaining('تدقيق الإدخالات'), findsAtLeastNWidgets(1));
-        expect(find.textContaining('الخصوم والمسيرات'), findsAtLeastNWidgets(1));
+        expect(
+          find.textContaining('الخصوم والمسيرات'),
+          findsAtLeastNWidgets(1),
+        );
       },
     );
 
@@ -165,9 +174,11 @@ void main() {
         // التحقق من توثيق العملية في سجل التدقيق
         final logs = await auditRepo.getAuditLogs();
         expect(
-          logs.any((l) =>
-              l.actionType == 'add_war_participant' &&
-              l.details.contains('أسد المعركة')),
+          logs.any(
+            (l) =>
+                l.actionType == 'add_war_participant' &&
+                l.details.contains('أسد المعركة'),
+          ),
           isTrue,
         );
       },
@@ -211,59 +222,57 @@ void main() {
         // التحقق من تدوين العملية في سجل التدقيق
         final logs = await auditRepo.getAuditLogs();
         expect(
-          logs.any((l) =>
-              l.actionType == 'review_and_approve_entry' &&
-              l.actorRole == AppRole.assistantCoordinator),
+          logs.any(
+            (l) =>
+                l.actionType == 'review_and_approve_entry' &&
+                l.actorRole == AppRole.assistantCoordinator,
+          ),
           isTrue,
         );
       },
     );
 
-    testWidgets(
-      '5. Expired permission (REQ-41) disables actions dynamically',
-      (tester) async {
-        final repo = LocalWarRepository();
+    testWidgets('5. Expired permission (REQ-41) disables actions dynamically', (
+      tester,
+    ) async {
+      final repo = LocalWarRepository();
 
-        // صلاحية منتهية الصلاحية
-        final expiredList = [
-          GrantedAssistantPermission(
-            permission: AssistantPermission.editWarMatrix,
-            isGranted: true,
-            grantedAt: DateTime.now().subtract(const Duration(days: 2)),
-            expiresAt: DateTime.now().subtract(const Duration(minutes: 5)),
+      // صلاحية منتهية الصلاحية
+      final expiredList = [
+        GrantedAssistantPermission(
+          permission: AssistantPermission.editWarMatrix,
+          isGranted: true,
+          grantedAt: DateTime.now().subtract(const Duration(days: 2)),
+          expiresAt: DateTime.now().subtract(const Duration(minutes: 5)),
+        ),
+      ];
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          AssistantWarMatrixScreen(
+            onToggleTheme: () {},
+            isDarkMode: false,
+            repository: repo,
+            overrideRole: AppRole.assistantCoordinator,
+            overrideGrantedPermissions: expiredList,
           ),
-        ];
+        ),
+      );
+      await tester.pumpAndSettle();
 
-        await tester.pumpWidget(
-          buildTestableWidget(
-            AssistantWarMatrixScreen(
-              onToggleTheme: () {},
-              isDarkMode: false,
-              repository: repo,
-              overrideRole: AppRole.assistantCoordinator,
-              overrideGrantedPermissions: expiredList,
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        // التحقق من قفل زر إضافة المشارك
-        expect(
-          find.textContaining('ميزة التعديل مقفلة: تتطلب صلاحية edit_war_matrix'),
-          findsOneWidget,
-        );
-      },
-    );
+      // التحقق من قفل زر إضافة المشارك
+      expect(
+        find.textContaining('ميزة التعديل مقفلة: تتطلب صلاحية edit_war_matrix'),
+        findsOneWidget,
+      );
+    });
 
     testWidgets(
       '6. HomeScreen routes to AssistantWarMatrixScreen via dedicated card',
       (tester) async {
         await tester.pumpWidget(
           buildTestableWidget(
-            HomeScreen(
-              onToggleTheme: () {},
-              isDarkMode: false,
-            ),
+            HomeScreen(onToggleTheme: () {}, isDarkMode: false),
           ),
         );
         await tester.pumpAndSettle();
@@ -275,7 +284,10 @@ void main() {
         await tester.pumpAndSettle();
 
         // التحقق من الوصول لشاشة مصفوفة الحرب للمساعد
-        expect(find.byKey(const Key('assistant_matrix_screen')), findsOneWidget);
+        expect(
+          find.byKey(const Key('assistant_matrix_screen')),
+          findsOneWidget,
+        );
         expect(find.text('لوحة مصفوفة الحرب للمساعد'), findsOneWidget);
       },
     );
@@ -300,7 +312,9 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.text('الوصول محجوب: هذه اللوحة مخصصة لمساعد المنسق والمنسقين فقط.'),
+          find.text(
+            'الوصول محجوب: هذه اللوحة مخصصة لمساعد المنسق والمنسقين فقط.',
+          ),
           findsOneWidget,
         );
       },
@@ -357,53 +371,54 @@ void main() {
         // التحقق من تدوين التعديل في سجل التدقيق
         final logs = await auditRepo.getAuditLogs();
         expect(
-          logs.any((l) =>
-              l.actionType == 'update_opponent_data' &&
-              l.actorRole == AppRole.assistantCoordinator),
+          logs.any(
+            (l) =>
+                l.actionType == 'update_opponent_data' &&
+                l.actorRole == AppRole.assistantCoordinator,
+          ),
           isTrue,
         );
       },
     );
 
-    testWidgets(
-      '9. Double approval is prevented for already approved entries',
-      (tester) async {
-        final repo = LocalWarRepository();
-        final auditRepo = LocalAuditRepository();
+    testWidgets('9. Double approval is prevented for already approved entries', (
+      tester,
+    ) async {
+      final repo = LocalWarRepository();
+      final auditRepo = LocalAuditRepository();
 
-        await tester.pumpWidget(
-          buildTestableWidget(
-            AssistantWarMatrixScreen(
-              onToggleTheme: () {},
-              isDarkMode: false,
-              repository: repo,
-              auditRepository: auditRepo,
-              overrideRole: AppRole.assistantCoordinator,
-              overrideAssistantPermissions: const {
-                AssistantPermission.reviewAndApprove,
-              },
-            ),
+      await tester.pumpWidget(
+        buildTestableWidget(
+          AssistantWarMatrixScreen(
+            onToggleTheme: () {},
+            isDarkMode: false,
+            repository: repo,
+            auditRepository: auditRepo,
+            overrideRole: AppRole.assistantCoordinator,
+            overrideAssistantPermissions: const {
+              AssistantPermission.reviewAndApprove,
+            },
           ),
-        );
-        await tester.pumpAndSettle();
+        ),
+      );
+      await tester.pumpAndSettle();
 
-        // الانتقال لتبويب تدقيق الإدخالات
-        await tester.tap(find.textContaining('تدقيق الإدخالات'));
-        await tester.pumpAndSettle();
+      // الانتقال لتبويب تدقيق الإدخالات
+      await tester.tap(find.textContaining('تدقيق الإدخالات'));
+      await tester.pumpAndSettle();
 
-        // اعتماد الإدخال للمرة الأولى
-        final approveBtn = find.byKey(const Key('approve_entry_btn_entry-01'));
-        await tester.tap(approveBtn);
-        await tester.pumpAndSettle();
+      // اعتماد الإدخال للمرة الأولى
+      final approveBtn = find.byKey(const Key('approve_entry_btn_entry-01'));
+      await tester.tap(approveBtn);
+      await tester.pumpAndSettle();
 
-        expect(find.text('معتمد ومحقق'), findsOneWidget);
+      expect(find.text('معتمد ومحقق'), findsOneWidget);
 
-        // محاولة الضغط مجدداً (يكون الزر معطلاً أو يظهر تنبيه إذا استدعي مجدداً)
-        final logsBefore = (await auditRepo.getAuditLogs())
-            .where((l) => l.actionType == 'review_and_approve_entry')
-            .length;
-        expect(logsBefore, 1);
-      },
-    );
+      // محاولة الضغط مجدداً (يكون الزر معطلاً أو يظهر تنبيه إذا استدعي مجدداً)
+      final logsBefore = (await auditRepo.getAuditLogs())
+          .where((l) => l.actionType == 'review_and_approve_entry')
+          .length;
+      expect(logsBefore, 1);
+    });
   });
 }

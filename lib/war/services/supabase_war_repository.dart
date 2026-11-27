@@ -32,40 +32,118 @@ class SupabaseWarRepository {
   // 1. الحروب (Wars)
   // ==========================================
 
-  /// جلب الحروب التابعة لمملكة معينة (سواء بمعرف UUID أو رقم المملكة)
+  /// جلب الحروب التابعة للمملكة المضيفة (سواء بمعرف UUID أو رقم المملكة)
+  /// يمنع تماماً الاستعلامات غير المقيدة بمملكة لمنع تسريب بيانات الممالك الأخرى.
   Future<List<WarEntity>> fetchWars({
     String? kingdomId,
     int? kingdomNumber,
+    bool asOpponent = false,
   }) async {
     try {
-      var query = _client.from('wars').select();
-      if (kingdomId != null && kingdomId.isNotEmpty) {
-        query = query.eq('kingdom_id', kingdomId);
-      } else if (kingdomNumber != null) {
-        query = query.eq('opponent_kingdom', kingdomNumber);
+      if ((kingdomId == null || kingdomId.isEmpty) && kingdomNumber == null) {
+        throw ArgumentError(
+          'لا يمكن تنفيذ استعلام حروب غير مقيد بمملكة محددة (Unscoped War Query). يجب تمرير kingdomId أو kingdomNumber لحماية عزل البيانات.',
+        );
       }
 
-      final response = await query.order('start_time', ascending: false);
-      final List<dynamic> rows = response as List<dynamic>;
+      if (asOpponent) {
+        if (kingdomNumber == null) {
+          throw ArgumentError(
+            'يتطلب استعلام حروب الخصوم تمرير رقم المملكة الخصم (kingdomNumber).',
+          );
+        }
+        final response = await _client
+            .from('wars')
+            .select()
+            .eq('opponent_kingdom', kingdomNumber)
+            .order('start_time', ascending: false);
+        final List<dynamic> rows = response as List<dynamic>;
+        return rows
+            .map((row) => _mapRowToWarEntity(row as Map<String, dynamic>))
+            .toList();
+      }
 
-      return rows.map((row) => _mapRowToWarEntity(row as Map<String, dynamic>)).toList();
+      String? targetKingdomId = kingdomId;
+      if (targetKingdomId == null || targetKingdomId.isEmpty) {
+        // حل kingdom_id المقابل عبر جدول kingdoms
+        final kingdomRow = await _client
+            .from('kingdoms')
+            .select('id')
+            .eq('kingdom_number', kingdomNumber!)
+            .maybeSingle();
+
+        if (kingdomRow != null && kingdomRow['id'] != null) {
+          targetKingdomId = kingdomRow['id'].toString();
+        } else {
+          return [];
+        }
+      }
+
+      final response = await _client
+          .from('wars')
+          .select()
+          .eq('kingdom_id', targetKingdomId)
+          .order('start_time', ascending: false);
+
+      final List<dynamic> rows = response as List<dynamic>;
+      return rows
+          .map((row) => _mapRowToWarEntity(row as Map<String, dynamic>))
+          .toList();
     } catch (e) {
       debugPrint('⚠️ [SupabaseWarRepo] فشل جلب الحروب سحابياً: $e');
       rethrow;
     }
   }
 
+  /// جلب الحروب التي تظهر فيها المملكة المحددة كخصم (Opponent Wars)
+  Future<List<WarEntity>> fetchOpponentWars(int kingdomNumber) {
+    return fetchWars(kingdomNumber: kingdomNumber, asOpponent: true);
+  }
+
   /// رفع أو تحديث معركة في جدول wars
   Future<void> upsertWar(WarEntity war, {String? kingdomId}) async {
     try {
+      if (war.graceMinutes < 0) {
+        throw ArgumentError(
+          'مدة السماح لا يمكن أن تكون سالبة (${war.graceMinutes} دقيقة).',
+        );
+      }
+      if (war.updateCount > 1 && war.durationHours > 0) {
+        final intervalMinutes = (war.durationHours * 60) ~/ war.updateCount;
+        if (war.graceMinutes > intervalMinutes) {
+          throw ArgumentError(
+            'مدة السماح (${war.graceMinutes} دقيقة) لا يجوز أن تتجاوز المسافة الزمنية بين الفترات ($intervalMinutes دقيقة).',
+          );
+        }
+      }
+
       final effectiveKingdomId = kingdomId ?? war.kingdomId;
-      final isValidUuid = effectiveKingdomId != null &&
-          RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
-              .hasMatch(effectiveKingdomId);
+      final isValidUuid =
+          effectiveKingdomId != null &&
+          RegExp(
+            r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+          ).hasMatch(effectiveKingdomId);
+
+      if (war.status == WarStatus.active && isValidUuid) {
+        final existingActive = await _client
+            .from('wars')
+            .select('id, title')
+            .eq('kingdom_id', effectiveKingdomId)
+            .eq('status', 'active')
+            .neq('id', war.id);
+        if (existingActive.isNotEmpty) {
+          final first = existingActive.first;
+          throw SingleActiveWarException(
+            message:
+                'لا يُسمح بتشغيل أكثر من حرب نشطة في نفس الوقت داخل المملكة سحابياً. حرب نشطة حالية: "${first['title']}"',
+            activeWarId: first['id']?.toString() ?? '',
+            attemptedWarId: war.id,
+          );
+        }
+      }
       final payload = <String, dynamic>{
         'id': war.id,
-        if (isValidUuid)
-          'kingdom_id': effectiveKingdomId,
+        if (isValidUuid) 'kingdom_id': effectiveKingdomId,
         'title': war.title,
         'category': war.category.name,
         'war_type': war.warType.name,
@@ -86,12 +164,16 @@ class SupabaseWarRepository {
         'required_fields': war.requiredFields,
         'optional_fields': war.optionalFields,
         'submission_frequency': war.submissionFrequency.name,
-        'updated_at': (war.updatedAt ?? DateTime.now()).toUtc().toIso8601String(),
+        'updated_at': (war.updatedAt ?? DateTime.now())
+            .toUtc()
+            .toIso8601String(),
       };
 
       await _client.from('wars').upsert(payload);
     } catch (e) {
-      debugPrint('⚠️ [SupabaseWarRepo] فشل رفع المعركة (${war.id}) سحابياً: $e');
+      debugPrint(
+        '⚠️ [SupabaseWarRepo] فشل رفع المعركة (${war.id}) سحابياً: $e',
+      );
       rethrow;
     }
   }
@@ -119,7 +201,9 @@ class SupabaseWarRepository {
           .order('interval_number', ascending: true);
       final List<dynamic> rows = response as List<dynamic>;
 
-      return rows.map((r) => _mapRowToWarInterval(r as Map<String, dynamic>)).toList();
+      return rows
+          .map((r) => _mapRowToWarInterval(r as Map<String, dynamic>))
+          .toList();
     } catch (e) {
       debugPrint('⚠️ [SupabaseWarRepo] فشل جلب فترات المعركة ($warId): $e');
       rethrow;
@@ -148,10 +232,15 @@ class SupabaseWarRepository {
 
   Future<List<WarParticipant>> fetchParticipants(String warId) async {
     try {
-      final response = await _client.from('war_participants').select().eq('war_id', warId);
+      final response = await _client
+          .from('war_participants')
+          .select()
+          .eq('war_id', warId);
       final List<dynamic> rows = response as List<dynamic>;
 
-      return rows.map((r) => _mapRowToWarParticipant(r as Map<String, dynamic>)).toList();
+      return rows
+          .map((r) => _mapRowToWarParticipant(r as Map<String, dynamic>))
+          .toList();
     } catch (e) {
       debugPrint('⚠️ [SupabaseWarRepo] فشل جلب مشاركي المعركة ($warId): $e');
       rethrow;
@@ -174,7 +263,9 @@ class SupabaseWarRepository {
         'coordinator_notes': participant.coordinatorNotes,
       });
     } catch (e) {
-      debugPrint('⚠️ [SupabaseWarRepo] فشل رفع المشارك (${participant.id}): $e');
+      debugPrint(
+        '⚠️ [SupabaseWarRepo] فشل رفع المشارك (${participant.id}): $e',
+      );
       rethrow;
     }
   }
@@ -192,7 +283,9 @@ class SupabaseWarRepository {
           .order('recorded_at', ascending: true);
       final List<dynamic> rows = response as List<dynamic>;
 
-      return rows.map((r) => _mapRowToWarEntry(r as Map<String, dynamic>)).toList();
+      return rows
+          .map((r) => _mapRowToWarEntry(r as Map<String, dynamic>))
+          .toList();
     } catch (e) {
       debugPrint('⚠️ [SupabaseWarRepo] فشل جلب إدخالات المعركة ($warId): $e');
       rethrow;
@@ -220,10 +313,16 @@ class SupabaseWarRepository {
         'coordinator_id': entry.coordinatorId,
         'version': entry.revisionVersion,
         'sync_status': entry.syncStatus.name,
-        'is_approved': entry.isApproved || entry.syncStatus == EntrySyncStatus.authoritativeApproved,
-        'approved_by': entry.approvedBy ?? (entry.isApproved ? entry.coordinatorId : null),
-        'approved_at': entry.approvedAt?.toUtc().toIso8601String() ??
-            (entry.isApproved ? DateTime.now().toUtc().toIso8601String() : null),
+        'is_approved':
+            entry.isApproved ||
+            entry.syncStatus == EntrySyncStatus.authoritativeApproved,
+        'approved_by':
+            entry.approvedBy ?? (entry.isApproved ? entry.coordinatorId : null),
+        'approved_at':
+            entry.approvedAt?.toUtc().toIso8601String() ??
+            (entry.isApproved
+                ? DateTime.now().toUtc().toIso8601String()
+                : null),
       });
     } catch (e) {
       debugPrint('⚠️ [SupabaseWarRepo] فشل رفع الإدخال (${entry.id}): $e');
@@ -237,10 +336,15 @@ class SupabaseWarRepository {
 
   Future<List<WarOpponentKingdom>> fetchOpponents(String warId) async {
     try {
-      final response = await _client.from('war_opponents').select().eq('war_id', warId);
+      final response = await _client
+          .from('war_opponents')
+          .select()
+          .eq('war_id', warId);
       final List<dynamic> rows = response as List<dynamic>;
 
-      return rows.map((r) => _mapRowToWarOpponent(r as Map<String, dynamic>)).toList();
+      return rows
+          .map((r) => _mapRowToWarOpponent(r as Map<String, dynamic>))
+          .toList();
     } catch (e) {
       debugPrint('⚠️ [SupabaseWarRepo] فشل جلب خصوم المعركة ($warId): $e');
       rethrow;
@@ -260,11 +364,15 @@ class SupabaseWarRepository {
         'march_status': opponent.marchStatus.name,
         'march_duration_seconds': opponent.marchDurationSeconds,
         'march_start_time': opponent.marchStartTime?.toUtc().toIso8601String(),
-        'march_arrival_time': opponent.marchArrivalTime?.toUtc().toIso8601String(),
+        'march_arrival_time': opponent.marchArrivalTime
+            ?.toUtc()
+            .toIso8601String(),
         'coordinator_notes': opponent.coordinatorNotes,
       });
     } catch (e) {
-      debugPrint('⚠️ [SupabaseWarRepo] فشل رفع بيانات الخصم (${opponent.id}): $e');
+      debugPrint(
+        '⚠️ [SupabaseWarRepo] فشل رفع بيانات الخصم (${opponent.id}): $e',
+      );
       rethrow;
     }
   }
@@ -275,10 +383,15 @@ class SupabaseWarRepository {
 
   Future<List<WarSnapshot>> fetchSnapshots(String warId) async {
     try {
-      final response = await _client.from('war_snapshots').select().eq('war_id', warId);
+      final response = await _client
+          .from('war_snapshots')
+          .select()
+          .eq('war_id', warId);
       final List<dynamic> rows = response as List<dynamic>;
 
-      return rows.map((r) => _mapRowToWarSnapshot(r as Map<String, dynamic>)).toList();
+      return rows
+          .map((r) => _mapRowToWarSnapshot(r as Map<String, dynamic>))
+          .toList();
     } catch (e) {
       debugPrint('⚠️ [SupabaseWarRepo] فشل جلب لقطات المعركة ($warId): $e');
       rethrow;
@@ -311,7 +424,9 @@ class SupabaseWarRepository {
   WarEntity _mapRowToWarEntity(Map<String, dynamic> row) {
     WarType warType = WarType.speedupsOnly;
     try {
-      warType = WarType.values.byName(row['war_type'] as String? ?? 'speedupsOnly');
+      warType = WarType.values.byName(
+        row['war_type'] as String? ?? 'speedupsOnly',
+      );
     } catch (_) {}
 
     WarStatus status = WarStatus.upcoming;
@@ -319,7 +434,9 @@ class SupabaseWarRepository {
     if (rawStatus != null && rawStatus.isNotEmpty) {
       status = WarStatus.values.firstWhere(
         (e) => e.name == rawStatus,
-        orElse: () => (row['is_frozen'] == true) ? WarStatus.finished : WarStatus.upcoming,
+        orElse: () => (row['is_frozen'] == true)
+            ? WarStatus.finished
+            : WarStatus.upcoming,
       );
     } else if (row['is_frozen'] == true) {
       status = WarStatus.finished;
@@ -327,24 +444,33 @@ class SupabaseWarRepository {
 
     EntryMode entryMode = EntryMode.afterInterval;
     try {
-      entryMode = EntryMode.values.byName(row['entry_mode'] as String? ?? 'afterInterval');
+      entryMode = EntryMode.values.byName(
+        row['entry_mode'] as String? ?? 'afterInterval',
+      );
     } catch (_) {}
 
     WarCategory category = WarCategory.kingdomWar;
     try {
-      category = WarCategory.values.byName(row['category'] as String? ?? 'kingdomWar');
+      category = WarCategory.values.byName(
+        row['category'] as String? ?? 'kingdomWar',
+      );
     } catch (_) {}
 
-    WarSubmissionFrequency submissionFrequency = WarSubmissionFrequency.perInterval;
+    WarSubmissionFrequency submissionFrequency =
+        WarSubmissionFrequency.perInterval;
     try {
-      submissionFrequency = WarSubmissionFrequency.values.byName(row['submission_frequency'] as String? ?? 'perInterval');
+      submissionFrequency = WarSubmissionFrequency.values.byName(
+        row['submission_frequency'] as String? ?? 'perInterval',
+      );
     } catch (_) {}
 
-    final requiredFields = (row['required_fields'] as List<dynamic>?)
+    final requiredFields =
+        (row['required_fields'] as List<dynamic>?)
             ?.map((e) => e.toString())
             .toList() ??
         const ['army_lost', 'army_healed', 'speedups'];
-    final optionalFields = (row['optional_fields'] as List<dynamic>?)
+    final optionalFields =
+        (row['optional_fields'] as List<dynamic>?)
             ?.map((e) => e.toString())
             .toList() ??
         const ['army_added', 'coins', 'resources'];
@@ -408,10 +534,14 @@ class SupabaseWarRepository {
       playerId: row['player_id'] as String,
       playerName: row['player_name'] as String? ?? '',
       baselineArmy: (row['baseline_army'] as num?)?.toInt() ?? 0,
-      participationBudgetPct: (row['participation_budget_pct'] as num?)?.toDouble() ?? 100.0,
-      lockedBaselineSpeedups: (row['locked_baseline_speedups'] as num?)?.toDouble() ?? 0.0,
-      lockedBaselineCoins: (row['locked_baseline_coins'] as num?)?.toDouble() ?? 0.0,
-      lockedBaselineResources: (row['locked_baseline_resources'] as num?)?.toDouble() ?? 0.0,
+      participationBudgetPct:
+          (row['participation_budget_pct'] as num?)?.toDouble() ?? 100.0,
+      lockedBaselineSpeedups:
+          (row['locked_baseline_speedups'] as num?)?.toDouble() ?? 0.0,
+      lockedBaselineCoins:
+          (row['locked_baseline_coins'] as num?)?.toDouble() ?? 0.0,
+      lockedBaselineResources:
+          (row['locked_baseline_resources'] as num?)?.toDouble() ?? 0.0,
       isExternal: row['is_external'] as bool? ?? false,
       coordinatorNotes: row['coordinator_notes'] as String? ?? '',
     );
@@ -420,7 +550,9 @@ class SupabaseWarRepository {
   WarEntry _mapRowToWarEntry(Map<String, dynamic> row) {
     EntrySource source = EntrySource.onTime;
     try {
-      source = EntrySource.values.byName(row['entry_source'] as String? ?? 'onTime');
+      source = EntrySource.values.byName(
+        row['entry_source'] as String? ?? 'onTime',
+      );
     } catch (_) {}
 
     final recordedAt = DateTime.parse(row['recorded_at'] as String).toUtc();
@@ -428,7 +560,9 @@ class SupabaseWarRepository {
         ? DateTime.parse(row['updated_at'] as String).toUtc()
         : recordedAt;
 
-    final isApproved = row['is_approved'] as bool? ?? (row['sync_status'] == 'authoritativeApproved');
+    final isApproved =
+        row['is_approved'] as bool? ??
+        (row['sync_status'] == 'authoritativeApproved');
     final approvedBy = row['approved_by'] as String?;
     final approvedAt = row['approved_at'] != null
         ? DateTime.parse(row['approved_at'] as String).toUtc()
@@ -440,7 +574,9 @@ class SupabaseWarRepository {
       syncStatus = EntrySyncStatus.authoritativeApproved;
     } else if (row['sync_status'] != null) {
       try {
-        syncStatus = EntrySyncStatus.values.byName(row['sync_status'] as String);
+        syncStatus = EntrySyncStatus.values.byName(
+          row['sync_status'] as String,
+        );
       } catch (_) {}
     }
 
@@ -473,7 +609,9 @@ class SupabaseWarRepository {
   WarOpponentKingdom _mapRowToWarOpponent(Map<String, dynamic> row) {
     MarchStatus status = MarchStatus.idle;
     try {
-      status = MarchStatus.values.byName(row['march_status'] as String? ?? 'idle');
+      status = MarchStatus.values.byName(
+        row['march_status'] as String? ?? 'idle',
+      );
     } catch (_) {}
 
     return WarOpponentKingdom(
@@ -482,8 +620,12 @@ class SupabaseWarRepository {
       kingdomNumber: (row['kingdom_number'] as num).toInt(),
       leaderName: row['leader_name'] as String? ?? '',
       allianceTag: row['alliance_tag'] as String?,
-      initialTraits: OpponentTraits.fromMap(row['initial_traits'] as Map<String, dynamic>? ?? {}),
-      currentTraits: OpponentTraits.fromMap(row['current_traits'] as Map<String, dynamic>? ?? {}),
+      initialTraits: OpponentTraits.fromMap(
+        row['initial_traits'] as Map<String, dynamic>? ?? {},
+      ),
+      currentTraits: OpponentTraits.fromMap(
+        row['current_traits'] as Map<String, dynamic>? ?? {},
+      ),
       marchStatus: status,
       marchDurationSeconds: (row['march_duration_seconds'] as num?)?.toInt(),
       marchStartTime: row['march_start_time'] != null
@@ -516,9 +658,14 @@ class SupabaseWarRepository {
 
   Future<List<WarBuildingObjective>> fetchObjectives(String warId) async {
     try {
-      final response = await _client.from('war_objectives').select().eq('war_id', warId);
+      final response = await _client
+          .from('war_objectives')
+          .select()
+          .eq('war_id', warId);
       final List<dynamic> rows = response as List<dynamic>;
-      return rows.map((r) => _mapRowToWarObjective(r as Map<String, dynamic>)).toList();
+      return rows
+          .map((r) => _mapRowToWarObjective(r as Map<String, dynamic>))
+          .toList();
     } catch (e) {
       debugPrint('⚠️ [SupabaseWarRepo] فشل جلب أهداف المعركة ($warId): $e');
       rethrow;
@@ -562,9 +709,14 @@ class SupabaseWarRepository {
 
   Future<List<PlayerObjectiveAssignment>> fetchAssignments(String warId) async {
     try {
-      final response = await _client.from('war_objective_assignments').select().eq('war_id', warId);
+      final response = await _client
+          .from('war_objective_assignments')
+          .select()
+          .eq('war_id', warId);
       final List<dynamic> rows = response as List<dynamic>;
-      return rows.map((r) => _mapRowToWarAssignment(r as Map<String, dynamic>)).toList();
+      return rows
+          .map((r) => _mapRowToWarAssignment(r as Map<String, dynamic>))
+          .toList();
     } catch (e) {
       debugPrint('⚠️ [SupabaseWarRepo] فشل جلب تعيينات المعركة ($warId): $e');
       rethrow;
@@ -606,7 +758,9 @@ class SupabaseWarRepository {
 
     ObjectiveStatus status = ObjectiveStatus.idle;
     try {
-      status = ObjectiveStatus.values.byName(row['status'] as String? ?? 'idle');
+      status = ObjectiveStatus.values.byName(
+        row['status'] as String? ?? 'idle',
+      );
     } catch (_) {}
 
     return WarBuildingObjective(
@@ -630,7 +784,9 @@ class SupabaseWarRepository {
   PlayerObjectiveAssignment _mapRowToWarAssignment(Map<String, dynamic> row) {
     ObjectiveRole role = ObjectiveRole.attack;
     try {
-      role = ObjectiveRole.values.byName(row['assigned_role'] as String? ?? 'attack');
+      role = ObjectiveRole.values.byName(
+        row['assigned_role'] as String? ?? 'attack',
+      );
     } catch (_) {}
 
     return PlayerObjectiveAssignment(

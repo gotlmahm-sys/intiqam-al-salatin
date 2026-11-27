@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../theme.dart';
 import '../../core/services/supabase_auth_service.dart';
 import '../models/war_models.dart';
@@ -72,13 +73,22 @@ class _PlayerWarViewState extends State<PlayerWarView> {
     if (currentInterval == null) {
       return 'تجهيز وتأكيد البيانات';
     }
-    if (now.isBefore(currentInterval.closeTime)) {
-      return 'الإدخال مفتوح - الفترة #${currentInterval.intervalNumber}';
+    final status = currentInterval.getStatus(
+      currentTime: now,
+      isWarSettled: war.status == WarStatus.finished,
+    );
+    switch (status) {
+      case IntervalStatus.scheduled:
+        return 'الفترة #${currentInterval.intervalNumber} لم تبدأ بعد';
+      case IntervalStatus.active:
+        return 'الإدخال مفتوح - الفترة #${currentInterval.intervalNumber}';
+      case IntervalStatus.gracePeriod:
+        return 'فترة السماح - الفترة #${currentInterval.intervalNumber}';
+      case IntervalStatus.settled:
+        return 'تمت التسوية';
+      case IntervalStatus.closed:
+        return 'الإدخال مغلق مؤقتاً';
     }
-    if (now.isBefore(currentInterval.graceCloseTime)) {
-      return 'فترة السماح - الفترة #${currentInterval.intervalNumber}';
-    }
-    return 'الإدخال مغلق مؤقتاً';
   }
 
   Color _determineStatusColor(String status) {
@@ -100,33 +110,47 @@ class _PlayerWarViewState extends State<PlayerWarView> {
     return widget.intervals.isNotEmpty ? widget.intervals.last : null;
   }
 
-  /// إيجاد المشارك الذي يمثل المستخدم الحالي
+  /// إيجاد المشارك الذي يمثل المستخدم الحالي بمطابقة صرامة لهوية المستخدم (userId)
   WarParticipant? _findCurrentParticipant() {
     final session = SupabaseAuthService.instance.currentSession;
     final uid = session.userId;
-    final name = session.displayName;
+    if (uid.isNotEmpty) {
+      return widget.participants.cast<WarParticipant?>().firstWhere(
+        (p) => p != null && p.playerId == uid,
+        orElse: () => null,
+      );
+    }
 
-    return widget.participants.cast<WarParticipant?>().firstWhere(
-          (p) => p != null && (p.playerId == uid || p.playerName == name),
-          orElse: () => widget.participants.isNotEmpty ? widget.participants.first : null,
-        );
+    // بيئات الاختبارات المعزولة بدون جلسة مسجلة مع مشارك تجريبي وحيد
+    if (widget.participants.length == 1) {
+      return widget.participants.first;
+    }
+
+    return null;
   }
 
   void _populateControllers(WarParticipant? p, WarInterval? interval) {
     if (p == null || interval == null) return;
-    if (_isInitializedForInterval && _lastLoadedIntervalNumber == interval.intervalNumber) {
+    if (_isInitializedForInterval &&
+        _lastLoadedIntervalNumber == interval.intervalNumber) {
       return;
     }
 
-    final pEntries = widget.entries
-        .where((e) => e.intervalId == interval.id && e.playerId == p.playerId)
-        .toList()
-      ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+    final pEntries =
+        widget.entries
+            .where(
+              (e) => e.intervalId == interval.id && e.playerId == p.playerId,
+            )
+            .toList()
+          ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
 
     final explicit = pEntries.cast<WarEntry?>().firstWhere(
-          (e) => e != null && (e.isApproved || e.syncStatus == EntrySyncStatus.authoritativeApproved),
-          orElse: () => pEntries.isNotEmpty ? pEntries.first : null,
-        );
+      (e) =>
+          e != null &&
+          (e.isApproved ||
+              e.syncStatus == EntrySyncStatus.authoritativeApproved),
+      orElse: () => pEntries.isNotEmpty ? pEntries.first : null,
+    );
 
     if (explicit != null) {
       _lostCtrl.text = explicit.armyLost.toString();
@@ -178,9 +202,15 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                 children: [
                   Icon(Icons.shield_outlined, size: 64, color: Colors.grey),
                   SizedBox(height: 12),
-                  Text('لا توجد حروب مسجلة حالياً', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  Text(
+                    'لا توجد حروب مسجلة حالياً',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  ),
                   SizedBox(height: 6),
-                  Text('بانتظار قيام منسق المملكة بإنشاء وتفعيل المعركة.', style: TextStyle(color: Colors.grey)),
+                  Text(
+                    'بانتظار قيام منسق المملكة بإنشاء وتفعيل المعركة.',
+                    style: TextStyle(color: Colors.grey),
+                  ),
                 ],
               ),
             )
@@ -198,7 +228,10 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                   elevation: 2,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(color: statusColor.withValues(alpha: 0.4), width: 1.2),
+                    side: BorderSide(
+                      color: statusColor.withValues(alpha: 0.4),
+                      width: 1.2,
+                    ),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -210,10 +243,16 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                             Container(
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
-                                color: AppColors.primaryGold.withValues(alpha: 0.15),
+                                color: AppColors.primaryGold.withValues(
+                                  alpha: 0.15,
+                                ),
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              child: const Icon(Icons.flag, color: AppColors.primaryGold, size: 24),
+                              child: const Icon(
+                                Icons.flag,
+                                color: AppColors.primaryGold,
+                                size: 24,
+                              ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -222,17 +261,26 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                                 children: [
                                   Text(
                                     war.title,
-                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                    ),
                                   ),
                                   Text(
                                     '${war.category.label} (${war.warType.label})',
-                                    style: const TextStyle(fontSize: 12, color: Colors.grey),
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.grey,
+                                    ),
                                   ),
                                 ],
                               ),
                             ),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
                               decoration: BoxDecoration(
                                 color: statusColor.withValues(alpha: 0.15),
                                 borderRadius: BorderRadius.circular(12),
@@ -253,10 +301,24 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            _buildInfoMini('البداية', WarStatsEngine.formatDateShort(war.startTime)),
-                            _buildInfoMini('النهاية', war.endTime != null ? WarStatsEngine.formatDateShort(war.endTime!) : 'غير محدد'),
-                            _buildInfoMini('الفترات', '${war.updateCount} فترات (${war.durationHours}س)'),
-                            _buildInfoMini('السماح', '${war.graceMinutes} دقيقة'),
+                            _buildInfoMini(
+                              'البداية',
+                              WarStatsEngine.formatDateShort(war.startTime),
+                            ),
+                            _buildInfoMini(
+                              'النهاية',
+                              war.endTime != null
+                                  ? WarStatsEngine.formatDateShort(war.endTime!)
+                                  : 'غير محدد',
+                            ),
+                            _buildInfoMini(
+                              'الفترات',
+                              '${war.updateCount} فترات (${war.durationHours}س)',
+                            ),
+                            _buildInfoMini(
+                              'السماح',
+                              '${war.graceMinutes} دقيقة',
+                            ),
                           ],
                         ),
                         const SizedBox(height: 14),
@@ -268,10 +330,15 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                               backgroundColor: AppColors.primaryGold,
                               foregroundColor: Colors.black,
                               padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
                             ),
                             icon: const Icon(Icons.edit_note),
-                            label: const Text('عرض وإدخال بيانات الحرب', style: TextStyle(fontWeight: FontWeight.bold)),
+                            label: const Text(
+                              'عرض وإدخال بيانات الحرب',
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
                             onPressed: () => widget.onSelectWar(war),
                           ),
                         ),
@@ -298,7 +365,8 @@ class _PlayerWarViewState extends State<PlayerWarView> {
 
     final now = DateTime.now();
     final isClosed = interval == null || now.isAfter(interval.graceCloseTime);
-    final isGracePeriod = interval != null &&
+    final isGracePeriod =
+        interval != null &&
         now.isAfter(interval.closeTime) &&
         now.isBefore(interval.graceCloseTime);
 
@@ -308,7 +376,8 @@ class _PlayerWarViewState extends State<PlayerWarView> {
     final optFields = war.optionalFields;
 
     bool isFieldRequired(String key) => reqFields.contains(key);
-    bool shouldShowField(String key) => reqFields.contains(key) || optFields.contains(key);
+    bool shouldShowField(String key) =>
+        reqFields.contains(key) || optFields.contains(key);
 
     return Scaffold(
       appBar: AppBar(
@@ -330,8 +399,20 @@ class _PlayerWarViewState extends State<PlayerWarView> {
         padding: const EdgeInsets.all(16),
         children: [
           // شريط الحالة والنافذة الزمنية
-          _buildTimingBanner(war, interval, statusLabel, statusColor, isClosed, isGracePeriod),
+          _buildTimingBanner(
+            war,
+            interval,
+            statusLabel,
+            statusColor,
+            isClosed,
+            isGracePeriod,
+          ),
           const SizedBox(height: 14),
+
+          if (participant == null) ...[
+            _buildNonParticipantNoticeBanner(),
+            const SizedBox(height: 14),
+          ],
 
           // القسم 1: بيانات القلعة الأصلية وخط الأساس المعتمد للحرب
           _buildCastleAndBaselineSection(participant),
@@ -370,9 +451,13 @@ class _PlayerWarViewState extends State<PlayerWarView> {
     if (interval != null) {
       final now = DateTime.now();
       if (!isClosed) {
-        final target = isGracePeriod ? interval.graceCloseTime : interval.closeTime;
+        final target = isGracePeriod
+            ? interval.graceCloseTime
+            : interval.closeTime;
         final diffSec = target.difference(now).inSeconds;
-        countdownStr = diffSec > 0 ? WarStatsEngine.formatSecondsToCountdown(diffSec) : '00:00';
+        countdownStr = diffSec > 0
+            ? WarStatsEngine.formatSecondsToCountdown(diffSec)
+            : '00:00';
       }
     }
 
@@ -398,7 +483,11 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                 children: [
                   Text(
                     statusLabel,
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: statusColor),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                      color: statusColor,
+                    ),
                   ),
                   const SizedBox(height: 2),
                   if (interval != null)
@@ -409,14 +498,22 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                   if (interval != null)
                     Text(
                       'أقصى موعد للسماح: ${WarStatsEngine.formatDateShort(interval.graceCloseTime)}',
-                      style: TextStyle(fontSize: 11, color: isGracePeriod ? Colors.orangeAccent : Colors.grey),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: isGracePeriod
+                            ? Colors.orangeAccent
+                            : Colors.grey,
+                      ),
                     ),
                 ],
               ),
             ),
             if (!isClosed && countdownStr.isNotEmpty)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.black45,
                   borderRadius: BorderRadius.circular(8),
@@ -424,10 +521,17 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                 ),
                 child: Column(
                   children: [
-                    Text(isGracePeriod ? 'متبقي بالسماح' : 'متبقي للإدخال', style: const TextStyle(fontSize: 10, color: Colors.grey)),
+                    Text(
+                      isGracePeriod ? 'متبقي بالسماح' : 'متبقي للإدخال',
+                      style: const TextStyle(fontSize: 10, color: Colors.grey),
+                    ),
                     Text(
                       countdownStr,
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: statusColor),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: statusColor,
+                      ),
                     ),
                   ],
                 ),
@@ -447,7 +551,11 @@ class _PlayerWarViewState extends State<PlayerWarView> {
             children: const [
               Icon(Icons.info_outline, color: Colors.amber),
               SizedBox(width: 8),
-              Expanded(child: Text('لم يتم ربط بيانات قلعتك بهذه الحرب بعد. سيقوم المنسق بإضافتك قريباً.')),
+              Expanded(
+                child: Text(
+                  'لم يتم ربط بيانات قلعتك بهذه الحرب بعد. سيقوم المنسق بإضافتك قريباً.',
+                ),
+              ),
             ],
           ),
         ),
@@ -463,7 +571,11 @@ class _PlayerWarViewState extends State<PlayerWarView> {
           children: [
             Row(
               children: [
-                const Icon(Icons.castle, color: AppColors.primaryGold, size: 20),
+                const Icon(
+                  Icons.castle,
+                  color: AppColors.primaryGold,
+                  size: 20,
+                ),
                 const SizedBox(width: 8),
                 const Expanded(
                   child: Text(
@@ -472,7 +584,10 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.teal.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(6),
@@ -480,7 +595,11 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                   ),
                   child: Text(
                     'المشارك: ${p.tacticalDisplayName}',
-                    style: const TextStyle(fontSize: 11, color: Colors.tealAccent, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Colors.tealAccent,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ],
@@ -489,10 +608,26 @@ class _PlayerWarViewState extends State<PlayerWarView> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _buildBaselineBadge('خط الأساس للجيش', WarStatsEngine.formatLargeNumber(p.baselineArmy), Colors.blueAccent),
-                _buildBaselineBadge('ميزانية المشاركة', '${p.participationBudgetPct.toStringAsFixed(0)}%', Colors.purpleAccent),
-                _buildBaselineBadge('التسريعات المخصصة', '${p.budgetedSpeedups.toStringAsFixed(0)}س', Colors.amberAccent),
-                _buildBaselineBadge('الموارد المخصصة', '${p.budgetedResources.toStringAsFixed(1)}M', Colors.greenAccent),
+                _buildBaselineBadge(
+                  'خط الأساس للجيش',
+                  WarStatsEngine.formatLargeNumber(p.baselineArmy),
+                  Colors.blueAccent,
+                ),
+                _buildBaselineBadge(
+                  'ميزانية المشاركة',
+                  '${p.participationBudgetPct.toStringAsFixed(0)}%',
+                  Colors.purpleAccent,
+                ),
+                _buildBaselineBadge(
+                  'التسريعات المخصصة',
+                  '${p.budgetedSpeedups.toStringAsFixed(0)}س',
+                  Colors.amberAccent,
+                ),
+                _buildBaselineBadge(
+                  'الموارد المخصصة',
+                  '${p.budgetedResources.toStringAsFixed(1)}M',
+                  Colors.greenAccent,
+                ),
               ],
             ),
           ],
@@ -515,13 +650,21 @@ class _PlayerWarViewState extends State<PlayerWarView> {
     }
 
     // إيجاد الإدخال المسجل للاعب في هذه الفترة
-    final currentEntries = widget.entries
-        .where((e) => e.intervalId == interval.id && e.playerId == participant.playerId)
-        .toList()
-      ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+    final currentEntries =
+        widget.entries
+            .where(
+              (e) =>
+                  e.intervalId == interval.id &&
+                  e.playerId == participant.playerId,
+            )
+            .toList()
+          ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
 
     final latestEntry = currentEntries.isNotEmpty ? currentEntries.first : null;
-    final isApproved = latestEntry != null && (latestEntry.isApproved || latestEntry.syncStatus == EntrySyncStatus.authoritativeApproved);
+    final isApproved =
+        latestEntry != null &&
+        (latestEntry.isApproved ||
+            latestEntry.syncStatus == EntrySyncStatus.authoritativeApproved);
 
     return Card(
       key: const Key('player_current_interval_card'),
@@ -529,7 +672,9 @@ class _PlayerWarViewState extends State<PlayerWarView> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(
-          color: isClosed ? Colors.grey : AppColors.primaryGold.withValues(alpha: 0.6),
+          color: isClosed
+              ? Colors.grey
+              : AppColors.primaryGold.withValues(alpha: 0.6),
           width: 1.2,
         ),
       ),
@@ -549,7 +694,10 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                 Expanded(
                   child: Text(
                     'إدخال الفترة #${interval.intervalNumber} — الحقول المطلوبة للحرب فقط',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
                   ),
                 ),
                 if (latestEntry != null)
@@ -580,15 +728,28 @@ class _PlayerWarViewState extends State<PlayerWarView> {
             const Divider(height: 20),
 
             // حقول الجيش (إذا كانت مطلوبة في هذه الحرب)
-            if (shouldShowField('army_lost') || shouldShowField('army_healed') || shouldShowField('army_added')) ...[
-              const Text('⚔️ بيانات الجيش والاستهلاك:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.amber)),
+            if (shouldShowField('army_lost') ||
+                shouldShowField('army_healed') ||
+                shouldShowField('army_added')) ...[
+              const Text(
+                '⚔️ بيانات الجيش والاستهلاك:',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                  color: Colors.amber,
+                ),
+              ),
               const SizedBox(height: 8),
               if (shouldShowField('army_lost'))
                 _buildFieldRow(
                   label: 'الجيش المفقود (Lost)',
                   controller: _lostCtrl,
-                  baselineVal: WarStatsEngine.formatLargeNumber(participant.baselineArmy),
-                  lastSentVal: latestEntry != null ? WarStatsEngine.formatLargeNumber(latestEntry.armyLost) : 'لا يوجد',
+                  baselineVal: WarStatsEngine.formatLargeNumber(
+                    participant.baselineArmy,
+                  ),
+                  lastSentVal: latestEntry != null
+                      ? WarStatsEngine.formatLargeNumber(latestEntry.armyLost)
+                      : 'لا يوجد',
                   isRequired: isFieldRequired('army_lost'),
                   enabled: !isClosed,
                 ),
@@ -597,7 +758,9 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                   label: 'الجيش المعالج (Healed)',
                   controller: _healedCtrl,
                   baselineVal: '0',
-                  lastSentVal: latestEntry != null ? WarStatsEngine.formatLargeNumber(latestEntry.armyHealed) : 'لا يوجد',
+                  lastSentVal: latestEntry != null
+                      ? WarStatsEngine.formatLargeNumber(latestEntry.armyHealed)
+                      : 'لا يوجد',
                   isRequired: isFieldRequired('army_healed'),
                   enabled: !isClosed,
                 ),
@@ -606,7 +769,9 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                   label: 'الجيش المضاف (تدريب/تعزيز)',
                   controller: _addedCtrl,
                   baselineVal: '0',
-                  lastSentVal: latestEntry != null ? WarStatsEngine.formatLargeNumber(latestEntry.armyAdded) : 'لا يوجد',
+                  lastSentVal: latestEntry != null
+                      ? WarStatsEngine.formatLargeNumber(latestEntry.armyAdded)
+                      : 'لا يوجد',
                   isRequired: isFieldRequired('army_added'),
                   enabled: !isClosed,
                 ),
@@ -615,14 +780,24 @@ class _PlayerWarViewState extends State<PlayerWarView> {
 
             // حقول التسريعات والعملات
             if (shouldShowField('speedups') || shouldShowField('coins')) ...[
-              const Text('⚡ التسريعات والعملات:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.blueAccent)),
+              const Text(
+                '⚡ التسريعات والعملات:',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                  color: Colors.blueAccent,
+                ),
+              ),
               const SizedBox(height: 8),
               if (shouldShowField('speedups'))
                 _buildFieldRow(
                   label: 'التسريعات المستخدمة (ساعات)',
                   controller: _speedupsCtrl,
-                  baselineVal: '${participant.budgetedSpeedups.toStringAsFixed(0)}س',
-                  lastSentVal: latestEntry != null ? '${latestEntry.speedupsUsed.toStringAsFixed(0)}س' : 'لا يوجد',
+                  baselineVal:
+                      '${participant.budgetedSpeedups.toStringAsFixed(0)}س',
+                  lastSentVal: latestEntry != null
+                      ? '${latestEntry.speedupsUsed.toStringAsFixed(0)}س'
+                      : 'لا يوجد',
                   isRequired: isFieldRequired('speedups'),
                   enabled: !isClosed,
                 ),
@@ -631,7 +806,9 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                   label: 'العملات المستخدمة',
                   controller: _coinsCtrl,
                   baselineVal: participant.budgetedCoins.toStringAsFixed(0),
-                  lastSentVal: latestEntry != null ? latestEntry.coinsUsed.toStringAsFixed(0) : 'لا يوجد',
+                  lastSentVal: latestEntry != null
+                      ? latestEntry.coinsUsed.toStringAsFixed(0)
+                      : 'لا يوجد',
                   isRequired: isFieldRequired('coins'),
                   enabled: !isClosed,
                 ),
@@ -640,13 +817,23 @@ class _PlayerWarViewState extends State<PlayerWarView> {
 
             // حقول الموارد
             if (shouldShowField('resources')) ...[
-              const Text('🌾 الموارد المستهلكة:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.greenAccent)),
+              const Text(
+                '🌾 الموارد المستهلكة:',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                  color: Colors.greenAccent,
+                ),
+              ),
               const SizedBox(height: 8),
               _buildFieldRow(
                 label: 'الموارد المستهلكة (مليون)',
                 controller: _resourcesCtrl,
-                baselineVal: '${participant.budgetedResources.toStringAsFixed(1)}M',
-                lastSentVal: latestEntry != null ? '${latestEntry.resourcesUsed.toStringAsFixed(1)}M' : 'لا يوجد',
+                baselineVal:
+                    '${participant.budgetedResources.toStringAsFixed(1)}M',
+                lastSentVal: latestEntry != null
+                    ? '${latestEntry.resourcesUsed.toStringAsFixed(1)}M'
+                    : 'لا يوجد',
                 isRequired: isFieldRequired('resources'),
                 enabled: !isClosed,
               ),
@@ -678,16 +865,32 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primaryGold,
                       foregroundColor: Colors.black,
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
                     ),
                     icon: _isSaving
-                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
                         : const Icon(Icons.cloud_upload),
                     label: Text(
-                      latestEntry != null ? 'تحديث وحفظ الإدخال' : 'حفظ وإرسال الإدخال',
+                      latestEntry != null
+                          ? 'تحديث وحفظ الإدخال'
+                          : 'حفظ وإرسال الإدخال',
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    onPressed: _isSaving ? null : () => _submitEntry(war, interval, participant, isGracePeriod),
+                    onPressed: _isSaving
+                        ? null
+                        : () => _submitEntry(
+                            war,
+                            interval,
+                            participant,
+                            isGracePeriod,
+                          ),
                   ),
                 ],
               ),
@@ -717,7 +920,11 @@ class _PlayerWarViewState extends State<PlayerWarView> {
               children: [
                 Text(
                   '$label${isRequired ? ' *' : ''}',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: isRequired ? Colors.amberAccent : null),
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                    color: isRequired ? Colors.amberAccent : null,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -737,7 +944,10 @@ class _PlayerWarViewState extends State<PlayerWarView> {
               textAlign: TextAlign.center,
               decoration: InputDecoration(
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
                 border: const OutlineInputBorder(),
                 filled: !enabled,
                 fillColor: enabled ? null : Colors.grey.withValues(alpha: 0.1),
@@ -755,6 +965,19 @@ class _PlayerWarViewState extends State<PlayerWarView> {
     WarParticipant participant,
     bool isGracePeriod,
   ) async {
+    final currentUid = SupabaseAuthService.instance.currentSession.userId;
+    if (currentUid.isNotEmpty && participant.playerId != currentUid) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'خطأ أمني: غير مصرح لك بتسجيل إدخال نيابة عن لاعب آخر.',
+          ),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+
     // التحقق من القيم السالبة
     final lost = int.tryParse(_lostCtrl.text.trim()) ?? 0;
     final healed = int.tryParse(_healedCtrl.text.trim()) ?? 0;
@@ -763,9 +986,17 @@ class _PlayerWarViewState extends State<PlayerWarView> {
     final coins = double.tryParse(_coinsCtrl.text.trim()) ?? 0.0;
     final res = double.tryParse(_resourcesCtrl.text.trim()) ?? 0.0;
 
-    if (lost < 0 || healed < 0 || added < 0 || speedups < 0 || coins < 0 || res < 0) {
+    if (lost < 0 ||
+        healed < 0 ||
+        added < 0 ||
+        speedups < 0 ||
+        coins < 0 ||
+        res < 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('خطأ: لا يمكن إدخال قيم استهلاك سالبة.'), backgroundColor: Colors.redAccent),
+        const SnackBar(
+          content: Text('خطأ: لا يمكن إدخال قيم استهلاك سالبة.'),
+          backgroundColor: Colors.redAccent,
+        ),
       );
       return;
     }
@@ -805,7 +1036,10 @@ class _PlayerWarViewState extends State<PlayerWarView> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('فشل حفظ الإدخال: $e'), backgroundColor: Colors.redAccent),
+          SnackBar(
+            content: Text('فشل حفظ الإدخال: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
         );
       }
     } finally {
@@ -819,10 +1053,9 @@ class _PlayerWarViewState extends State<PlayerWarView> {
   Widget _buildMyHistorySection(WarParticipant? participant) {
     if (participant == null) return const SizedBox.shrink();
 
-    final myEntries = widget.entries
-        .where((e) => e.playerId == participant.playerId)
-        .toList()
-      ..sort((a, b) => b.intervalNumber.compareTo(a.intervalNumber));
+    final myEntries =
+        widget.entries.where((e) => e.playerId == participant.playerId).toList()
+          ..sort((a, b) => b.intervalNumber.compareTo(a.intervalNumber));
 
     // تجميع الإدخالات حسب رقم الفترة
     final Map<int, List<WarEntry>> byInterval = {};
@@ -840,7 +1073,10 @@ class _PlayerWarViewState extends State<PlayerWarView> {
               children: [
                 Icon(Icons.history, color: Colors.amberAccent, size: 20),
                 SizedBox(width: 8),
-                Text('سجل إدخالاتي في هذه الحرب (كامل الأرشيف محفوظ)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                Text(
+                  'سجل إدخالاتي في هذه الحرب (كامل الأرشيف محفوظ)',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                ),
               ],
             ),
             const Divider(height: 20),
@@ -848,15 +1084,21 @@ class _PlayerWarViewState extends State<PlayerWarView> {
               const Center(
                 child: Padding(
                   padding: EdgeInsets.all(12),
-                  child: Text('لم تسجل إدخالات سابقة بعد.', style: TextStyle(color: Colors.grey)),
+                  child: Text(
+                    'لم تسجل إدخالات سابقة بعد.',
+                    style: TextStyle(color: Colors.grey),
+                  ),
                 ),
               )
             else
               ...byInterval.entries.map((entryGroup) {
                 final intvNum = entryGroup.key;
-                final revisions = entryGroup.value..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+                final revisions = entryGroup.value
+                  ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
                 final active = revisions.firstWhere(
-                  (e) => e.isApproved || e.syncStatus == EntrySyncStatus.authoritativeApproved,
+                  (e) =>
+                      e.isApproved ||
+                      e.syncStatus == EntrySyncStatus.authoritativeApproved,
                   orElse: () => revisions.first,
                 );
 
@@ -866,7 +1108,9 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                   decoration: BoxDecoration(
                     color: Colors.grey.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.grey.withValues(alpha: 0.2)),
+                    border: Border.all(
+                      color: Colors.grey.withValues(alpha: 0.2),
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -874,8 +1118,14 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('الفترة #$intvNum', style: const TextStyle(fontWeight: FontWeight.bold)),
-                          _buildApprovalChip(active.isApproved, active.syncStatus),
+                          Text(
+                            'الفترة #$intvNum',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          _buildApprovalChip(
+                            active.isApproved,
+                            active.syncStatus,
+                          ),
                         ],
                       ),
                       const SizedBox(height: 4),
@@ -887,7 +1137,10 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                         const SizedBox(height: 4),
                         Text(
                           '⚡ عدد التعديلات المحفوظة لهذه الفترة: ${revisions.length} تعديل (سجل التدقيق محفوظ في السحابة)',
-                          style: const TextStyle(fontSize: 10, color: Colors.amberAccent),
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: Colors.amberAccent,
+                          ),
                         ),
                       ],
                     ],
@@ -900,33 +1153,124 @@ class _PlayerWarViewState extends State<PlayerWarView> {
     );
   }
 
-  Widget _buildApprovalChip(bool isApproved, EntrySyncStatus syncStatus) {
-    if (isApproved || syncStatus == EntrySyncStatus.authoritativeApproved) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        decoration: BoxDecoration(
-          color: Colors.green.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: Colors.green),
-        ),
-        child: const Text('معتمد رسمياً', style: TextStyle(fontSize: 10, color: Colors.greenAccent, fontWeight: FontWeight.bold)),
-      );
-    }
+  Widget _buildNonParticipantNoticeBanner() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      key: const Key('non_participant_notice_banner'),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.orange.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: Colors.orange),
+        color: Colors.red.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.redAccent.withValues(alpha: 0.5)),
       ),
-      child: const Text('بانتظار المراجعة', style: TextStyle(fontSize: 10, color: Colors.orangeAccent)),
+      child: const Row(
+        children: [
+          Icon(Icons.warning_amber_rounded, color: Colors.redAccent, size: 28),
+          SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'أنت غير مسجل كمشارك في هذه المعركة',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                    color: Colors.redAccent,
+                  ),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  'لا يمكنك إدخال أو تعديل أي بيانات استهلاك. يمكنك فقط استعراض تفاصيل المعركة العامة.',
+                  style: TextStyle(fontSize: 11, color: Colors.grey),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildApprovalChip(bool isApproved, EntrySyncStatus syncStatus) {
+    final String label;
+    final Color color;
+    final IconData icon;
+
+    if (isApproved || syncStatus == EntrySyncStatus.authoritativeApproved) {
+      label = 'معتمد نهائياً';
+      color = Colors.greenAccent;
+      icon = Icons.verified;
+    } else {
+      switch (syncStatus) {
+        case EntrySyncStatus.synced:
+          label = 'متزامن (بانتظار الاعتماد)';
+          color = Colors.lightBlueAccent;
+          icon = Icons.cloud_done;
+          break;
+        case EntrySyncStatus.pendingSync:
+          label = 'محفوظ محلياً (جارٍ الرفع)';
+          color = Colors.amberAccent;
+          icon = Icons.cloud_upload_outlined;
+          break;
+        case EntrySyncStatus.localOnly:
+          label = 'مسودة محلية (لم ترفع)';
+          color = Colors.orangeAccent;
+          icon = Icons.save_as_outlined;
+          break;
+        case EntrySyncStatus.rejectedIntervalClosed:
+          label = 'مرفوض (فترة مغلقة)';
+          color = Colors.redAccent;
+          icon = Icons.cancel_outlined;
+          break;
+        case EntrySyncStatus.conflictStale:
+          label = 'نسخة قديمة مستبدلة';
+          color = Colors.grey;
+          icon = Icons.history_toggle_off;
+          break;
+        case EntrySyncStatus.authoritativeApproved:
+          label = 'معتمد نهائياً';
+          color = Colors.greenAccent;
+          icon = Icons.verified;
+          break;
+      }
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 10,
+              color: color,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildBaselineBadge(String label, String value, Color color) {
     return Column(
       children: [
-        Text(value, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: color)),
+        Text(
+          value,
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 13,
+            color: color,
+          ),
+        ),
         const SizedBox(height: 2),
         Text(label, style: const TextStyle(fontSize: 10, color: Colors.grey)),
       ],
@@ -939,7 +1283,10 @@ class _PlayerWarViewState extends State<PlayerWarView> {
       children: [
         Text(label, style: const TextStyle(fontSize: 10, color: Colors.grey)),
         const SizedBox(height: 1),
-        Text(value, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+        Text(
+          value,
+          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+        ),
       ],
     );
   }

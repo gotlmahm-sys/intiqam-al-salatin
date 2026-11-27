@@ -14,16 +14,11 @@ class OcrResult {
     this.error,
   });
 
-  factory OcrResult.failure(String error) => OcrResult(
-        success: false,
-        error: error,
-      );
+  factory OcrResult.failure(String error) =>
+      OcrResult(success: false, error: error);
 
-  factory OcrResult.success(String text, [double confidence = 0.0]) => OcrResult(
-        success: true,
-        text: text,
-        confidence: confidence,
-      );
+  factory OcrResult.success(String text, [double confidence = 0.0]) =>
+      OcrResult(success: true, text: text, confidence: confidence);
 }
 
 /// موفر اختباري اختياري لتغذية نتائج OCR في بيئة الاختبارات الآلية (VM)
@@ -38,7 +33,5 @@ Future<OcrResult> performBrowserOcr({
   if (testOcrHandler != null) {
     return testOcrHandler!(imageBytes);
   }
-  return OcrResult.failure(
-    'محرك Tesseract OCR يعمل في بيئة المتصفح (Web).',
-  );
+  return OcrResult.failure('محرك Tesseract OCR يعمل في بيئة المتصفح (Web).');
 }

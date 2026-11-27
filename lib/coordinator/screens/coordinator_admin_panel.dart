@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -196,7 +197,10 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('إلغاء الرمز', style: TextStyle(color: Colors.white)),
+            child: const Text(
+              'إلغاء الرمز',
+              style: TextStyle(color: Colors.white),
+            ),
           ),
         ],
       ),
@@ -315,7 +319,9 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
       if (ok && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('تم اعتماد حساب ${user.displayName ?? user.email} وتعيين دور ${role.titleArabic} بنجاح!'),
+            content: Text(
+              'تم اعتماد حساب ${user.displayName ?? user.email} وتعيين دور ${role.titleArabic} بنجاح!',
+            ),
             backgroundColor: AppColors.statusSuccess,
           ),
         );
@@ -331,7 +337,8 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
     final auth = widget.authService ?? SupabaseAuthService.instance;
     final session = auth.currentSession;
     final effectiveRole = widget.overrideRole ?? session.primaryRole;
-    final isExplicitlyDenied = (widget.overrideRole != null &&
+    final isExplicitlyDenied =
+        (widget.overrideRole != null &&
             (widget.overrideRole == AppRole.player ||
                 widget.overrideRole == AppRole.temporaryPlayer ||
                 widget.overrideRole == AppRole.externalPlayer ||
@@ -390,13 +397,13 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
     final isDark = widget.isDarkMode;
     final cardBg = isDark ? AppColors.darkSurface : AppColors.lightSurface;
     final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
-    final textMuted = isDark ? const Color(0xFF909BB0) : const Color(0xFF64748B);
+    final textMuted = isDark
+        ? const Color(0xFF909BB0)
+        : const Color(0xFF64748B);
 
     return Scaffold(
       appBar: AppBar(
-        leading: Navigator.canPop(context)
-            ? const BackButton()
-            : null,
+        leading: Navigator.canPop(context) ? const BackButton() : null,
         title: const Text('لوحة إدارة المساعدين والدعوات'),
         bottom: TabBar(
           controller: _tabController,
@@ -417,7 +424,9 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
           ),
           IconButton(
             tooltip: isDark ? 'الوضع الفاتح' : 'الوضع الداكن',
-            icon: Icon(isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+            icon: Icon(
+              isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+            ),
             onPressed: widget.onToggleTheme,
           ),
           const SizedBox(width: 8),
@@ -473,7 +482,7 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                       key: const Key('assistant_user_id_field'),
                       controller: _assistantUserIdController,
                       decoration: const InputDecoration(
-                        labelText: 'معرف المستخدم للمساعد (User ID / Email)',
+                        labelText: 'معرف المستخدم للمساعد (المعرّف أو البريد)',
                         border: OutlineInputBorder(),
                         isDense: true,
                       ),
@@ -482,7 +491,9 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                   const SizedBox(width: 10),
                   ElevatedButton.icon(
                     key: const Key('load_assistant_perms_btn'),
-                    onPressed: _isLoadingPerms ? null : _loadAssistantPermissions,
+                    onPressed: _isLoadingPerms
+                        ? null
+                        : _loadAssistantPermissions,
                     icon: const Icon(Icons.search, size: 18),
                     label: const Text('جلب'),
                   ),
@@ -501,21 +512,32 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                     label: const Text('ساعة واحدة'),
                     selected: _selectedPermDuration?.inHours == 1,
                     onSelected: (val) {
-                      if (val) setState(() => _selectedPermDuration = const Duration(hours: 1));
+                      if (val)
+                        setState(
+                          () =>
+                              _selectedPermDuration = const Duration(hours: 1),
+                        );
                     },
                   ),
                   ChoiceChip(
                     label: const Text('24 ساعة'),
                     selected: _selectedPermDuration?.inHours == 24,
                     onSelected: (val) {
-                      if (val) setState(() => _selectedPermDuration = const Duration(hours: 24));
+                      if (val)
+                        setState(
+                          () =>
+                              _selectedPermDuration = const Duration(hours: 24),
+                        );
                     },
                   ),
                   ChoiceChip(
                     label: const Text('7 أيام'),
                     selected: _selectedPermDuration?.inDays == 7,
                     onSelected: (val) {
-                      if (val) setState(() => _selectedPermDuration = const Duration(days: 7));
+                      if (val)
+                        setState(
+                          () => _selectedPermDuration = const Duration(days: 7),
+                        );
                     },
                   ),
                   ChoiceChip(
@@ -544,12 +566,19 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
             ),
             child: Row(
               children: [
-                const Icon(Icons.check_circle, color: AppColors.statusSuccess, size: 20),
+                const Icon(
+                  Icons.check_circle,
+                  color: AppColors.statusSuccess,
+                  size: 20,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     _permsSuccessMessage!,
-                    style: const TextStyle(color: AppColors.statusSuccess, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                      color: AppColors.statusSuccess,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ],
@@ -579,7 +608,10 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                     children: [
                       Text(
                         perm.titleArabic,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -588,17 +620,25 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                       ),
                       const SizedBox(height: 4),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
-                          color: (isGranted ? AppColors.statusSuccess : Colors.grey)
-                              .withValues(alpha: 0.15),
+                          color:
+                              (isGranted
+                                      ? AppColors.statusSuccess
+                                      : Colors.grey)
+                                  .withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
                           'المفتاح السحابي: ${perm.apiKey}',
                           style: TextStyle(
                             fontSize: 11,
-                            color: isGranted ? AppColors.statusSuccess : textMuted,
+                            color: isGranted
+                                ? AppColors.statusSuccess
+                                : textMuted,
                             fontFamily: 'monospace',
                           ),
                         ),
@@ -628,7 +668,10 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
             key: const Key('save_assistant_perms_btn'),
             onPressed: _isLoadingPerms ? null : _saveAssistantPermissions,
             icon: const Icon(Icons.save_outlined),
-            label: const Text('حفظ واعتماد الصلاحيات المحددة', style: TextStyle(fontWeight: FontWeight.bold)),
+            label: const Text(
+              'حفظ واعتماد الصلاحيات المحددة',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primaryBronze,
               foregroundColor: Colors.white,
@@ -663,16 +706,31 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
             children: [
               Row(
                 children: [
-                  const Text('الدور المستهدف: ', style: TextStyle(fontWeight: FontWeight.w600)),
+                  const Text(
+                    'الدور المستهدف: ',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
                   const Spacer(),
                   DropdownButton<AppRole>(
                     key: const Key('invite_target_role_dropdown'),
                     value: _targetInviteRole,
                     items: const [
-                      DropdownMenuItem(value: AppRole.player, child: Text('لاعب (Player)')),
-                      DropdownMenuItem(value: AppRole.temporaryPlayer, child: Text('لاعب مؤقت')),
-                      DropdownMenuItem(value: AppRole.assistantCoordinator, child: Text('مساعد المنسق')),
-                      DropdownMenuItem(value: AppRole.externalPlayer, child: Text('لاعب خارجي')),
+                      DropdownMenuItem(
+                        value: AppRole.player,
+                        child: Text('لاعب (Player)'),
+                      ),
+                      DropdownMenuItem(
+                        value: AppRole.temporaryPlayer,
+                        child: Text('لاعب مؤقت'),
+                      ),
+                      DropdownMenuItem(
+                        value: AppRole.assistantCoordinator,
+                        child: Text('مساعد المنسق'),
+                      ),
+                      DropdownMenuItem(
+                        value: AppRole.externalPlayer,
+                        child: Text('لاعب خارجي'),
+                      ),
                     ],
                     onChanged: (val) {
                       if (val != null) setState(() => _targetInviteRole = val);
@@ -701,7 +759,8 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                         );
                       }).toList(),
                       onChanged: (val) {
-                        if (val != null) setState(() => _selectedCoordinatorId = val);
+                        if (val != null)
+                          setState(() => _selectedCoordinatorId = val);
                       },
                     )
                   else
@@ -723,10 +782,7 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
           decoration: BoxDecoration(
             color: cardBg,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: AppColors.primaryBronze,
-              width: 1.8,
-            ),
+            border: Border.all(color: AppColors.primaryBronze, width: 1.8),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -739,7 +795,10 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                       color: AppColors.primaryBronze.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Icon(Icons.flash_on, color: AppColors.primaryBronze),
+                    child: const Icon(
+                      Icons.flash_on,
+                      color: AppColors.primaryBronze,
+                    ),
                   ),
                   const SizedBox(width: 10),
                   const Expanded(
@@ -748,7 +807,10 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                       children: [
                         Text(
                           'رمز الربط السريع الفوري (1-Minute TTL)',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                         Text(
                           'رمز رقمي مشفر بـ SHA-256 صالح لمدة 60 ثانية لربط اللاعب بالمنسق',
@@ -764,20 +826,25 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
               if (_activeFastCode != null) ...[
                 Center(
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 14,
+                    ),
                     decoration: BoxDecoration(
                       color: _activeFastCode!.isRevokedStatus
                           ? Colors.red.withValues(alpha: 0.1)
                           : (_secondsRemaining > 0
-                              ? AppColors.primaryBronze.withValues(alpha: 0.12)
-                              : Colors.grey.withValues(alpha: 0.1)),
+                                ? AppColors.primaryBronze.withValues(
+                                    alpha: 0.12,
+                                  )
+                                : Colors.grey.withValues(alpha: 0.1)),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: _activeFastCode!.isRevokedStatus
                             ? Colors.red
                             : (_secondsRemaining > 0
-                                ? AppColors.primaryBronze
-                                : Colors.grey),
+                                  ? AppColors.primaryBronze
+                                  : Colors.grey),
                         width: 2,
                       ),
                     ),
@@ -794,8 +861,10 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                             color: _activeFastCode!.isRevokedStatus
                                 ? Colors.red
                                 : (_secondsRemaining > 0
-                                    ? (_secondsRemaining <= 10 ? Colors.red : AppColors.primaryBronze)
-                                    : Colors.grey),
+                                      ? (_secondsRemaining <= 10
+                                            ? Colors.red
+                                            : AppColors.primaryBronze)
+                                      : Colors.grey),
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -805,21 +874,25 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                             Icon(
                               _activeFastCode!.isRevokedStatus
                                   ? Icons.cancel_outlined
-                                  : (_secondsRemaining > 0 ? Icons.timer_outlined : Icons.timer_off_outlined),
+                                  : (_secondsRemaining > 0
+                                        ? Icons.timer_outlined
+                                        : Icons.timer_off_outlined),
                               size: 16,
                               color: _activeFastCode!.isRevokedStatus
                                   ? Colors.red
                                   : (_secondsRemaining > 0
-                                      ? (_secondsRemaining <= 10 ? Colors.red : AppColors.primaryBronze)
-                                      : Colors.grey),
+                                        ? (_secondsRemaining <= 10
+                                              ? Colors.red
+                                              : AppColors.primaryBronze)
+                                        : Colors.grey),
                             ),
                             const SizedBox(width: 6),
                             Text(
                               _activeFastCode!.isRevokedStatus
                                   ? 'تم إلغاء الرمز (Revoked)'
                                   : (_secondsRemaining > 0
-                                      ? 'الوقت المتبقي: 00:${_secondsRemaining.toString().padLeft(2, '0')}'
-                                      : 'انتهت صلاحية الرمز (Expired)'),
+                                        ? 'الوقت المتبقي: 00:${_secondsRemaining.toString().padLeft(2, '0')}'
+                                        : 'انتهت صلاحية الرمز (Expired)'),
                               key: const Key('fast_code_timer_text'),
                               style: TextStyle(
                                 fontSize: 13,
@@ -827,8 +900,10 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                                 color: _activeFastCode!.isRevokedStatus
                                     ? Colors.red
                                     : (_secondsRemaining > 0
-                                        ? (_secondsRemaining <= 10 ? Colors.red : AppColors.primaryBronze)
-                                        : Colors.grey),
+                                          ? (_secondsRemaining <= 10
+                                                ? Colors.red
+                                                : AppColors.primaryBronze)
+                                          : Colors.grey),
                               ),
                             ),
                           ],
@@ -847,9 +922,13 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                       TextButton.icon(
                         key: const Key('copy_fast_code_btn'),
                         onPressed: () {
-                          Clipboard.setData(ClipboardData(text: _activeFastCode!.rawCode!));
+                          Clipboard.setData(
+                            ClipboardData(text: _activeFastCode!.rawCode!),
+                          );
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('تم نسخ الرمز السريع إلى الحافظة!')),
+                            const SnackBar(
+                              content: Text('تم نسخ الرمز السريع إلى الحافظة!'),
+                            ),
                           );
                         },
                         icon: const Icon(Icons.copy, size: 16),
@@ -867,10 +946,13 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                         ),
                       ),
                     ],
-                    if (_secondsRemaining == 0 || _activeFastCode!.isRevokedStatus)
+                    if (_secondsRemaining == 0 ||
+                        _activeFastCode!.isRevokedStatus)
                       OutlinedButton.icon(
                         key: const Key('renew_fast_code_btn'),
-                        onPressed: _isGeneratingInvite ? null : _generateFastLinkingCode,
+                        onPressed: _isGeneratingInvite
+                            ? null
+                            : _generateFastLinkingCode,
                         icon: const Icon(Icons.refresh, size: 16),
                         label: const Text('تجديد الرمز السريع'),
                       ),
@@ -883,7 +965,9 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                 width: double.infinity,
                 child: ElevatedButton.icon(
                   key: const Key('generate_fast_code_btn'),
-                  onPressed: _isGeneratingInvite ? null : _generateFastLinkingCode,
+                  onPressed: _isGeneratingInvite
+                      ? null
+                      : _generateFastLinkingCode,
                   icon: const Icon(Icons.flash_on),
                   label: const Text('توليد رمز ربط سريع جديد (60 ثانية)'),
                   style: ElevatedButton.styleFrom(
@@ -917,7 +1001,10 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                       color: AppColors.statusSuccess.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Icon(Icons.mail_outline, color: AppColors.statusSuccess),
+                    child: const Icon(
+                      Icons.mail_outline,
+                      color: AppColors.statusSuccess,
+                    ),
                   ),
                   const SizedBox(width: 10),
                   const Expanded(
@@ -926,7 +1013,10 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                       children: [
                         Text(
                           'دعوة انضمام قياسية (Standard Invitation)',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                         Text(
                           'رمز دعوة صالح لمدة 7 أيام مخصص للاستخدام الواحد',
@@ -942,7 +1032,10 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
               if (_activeStandardInvite != null) ...[
                 Center(
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 12,
+                    ),
                     decoration: BoxDecoration(
                       color: _activeStandardInvite!.isRevokedStatus
                           ? Colors.red.withValues(alpha: 0.1)
@@ -976,7 +1069,9 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                               : 'صالح حتى: ${_activeStandardInvite!.expiresAt.toLocal()}',
                           style: TextStyle(
                             fontSize: 11,
-                            color: _activeStandardInvite!.isRevokedStatus ? Colors.red : textMuted,
+                            color: _activeStandardInvite!.isRevokedStatus
+                                ? Colors.red
+                                : textMuted,
                           ),
                         ),
                       ],
@@ -992,9 +1087,15 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                       TextButton.icon(
                         key: const Key('copy_standard_invite_btn'),
                         onPressed: () {
-                          Clipboard.setData(ClipboardData(text: _activeStandardInvite!.rawCode!));
+                          Clipboard.setData(
+                            ClipboardData(
+                              text: _activeStandardInvite!.rawCode!,
+                            ),
+                          );
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('تم نسخ رمز الدعوة بنجاح!')),
+                            const SnackBar(
+                              content: Text('تم نسخ رمز الدعوة بنجاح!'),
+                            ),
                           );
                         },
                         icon: const Icon(Icons.copy, size: 16),
@@ -1014,7 +1115,9 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                     ],
                     if (_activeStandardInvite!.isRevokedStatus)
                       OutlinedButton.icon(
-                        onPressed: _isGeneratingInvite ? null : _generateStandardInvitation,
+                        onPressed: _isGeneratingInvite
+                            ? null
+                            : _generateStandardInvitation,
                         icon: const Icon(Icons.refresh, size: 16),
                         label: const Text('تجديد الدعوة'),
                       ),
@@ -1027,7 +1130,9 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                 width: double.infinity,
                 child: OutlinedButton.icon(
                   key: const Key('generate_standard_invite_btn'),
-                  onPressed: _isGeneratingInvite ? null : _generateStandardInvitation,
+                  onPressed: _isGeneratingInvite
+                      ? null
+                      : _generateStandardInvitation,
                   icon: const Icon(Icons.add_link),
                   label: const Text('توليد رمز دعوة قياسي جديد (7 أيام)'),
                 ),
@@ -1051,7 +1156,11 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
             children: [
               Row(
                 children: [
-                  const Icon(Icons.history, size: 20, color: AppColors.primaryBronze),
+                  const Icon(
+                    Icons.history,
+                    size: 20,
+                    color: AppColors.primaryBronze,
+                  ),
                   const SizedBox(width: 8),
                   const Text(
                     'سجل رموز الدعوات والربط للمملكة',
@@ -1067,7 +1176,12 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
               ),
               const SizedBox(height: 8),
               if (_isLoadingInvitations)
-                const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator()))
+                const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: CircularProgressIndicator(),
+                  ),
+                )
               else if (_kingdomInvitations.isEmpty)
                 Padding(
                   padding: const EdgeInsets.all(16.0),
@@ -1103,18 +1217,27 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
 
                   return Container(
                     margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
                       color: cardBg,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: borderColor.withValues(alpha: 0.6)),
+                      border: Border.all(
+                        color: borderColor.withValues(alpha: 0.6),
+                      ),
                     ),
                     child: Row(
                       children: [
                         Icon(
-                          inv.isInstantToken ? Icons.flash_on : Icons.mail_outline,
+                          inv.isInstantToken
+                              ? Icons.flash_on
+                              : Icons.mail_outline,
                           size: 18,
-                          color: inv.isInstantToken ? AppColors.primaryBronze : AppColors.statusSuccess,
+                          color: inv.isInstantToken
+                              ? AppColors.primaryBronze
+                              : AppColors.statusSuccess,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -1123,24 +1246,37 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                             children: [
                               Text(
                                 '${inv.targetRole} | ${inv.isInstantToken ? 'ربط سريع (1 دقيقة)' : 'دعوة 7 أيام'}',
-                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12,
+                                ),
                               ),
                               Text(
                                 'المنسق: ${inv.targetCoordinatorId ?? inv.createdBy}',
-                                style: TextStyle(color: textMuted, fontSize: 10),
+                                style: TextStyle(
+                                  color: textMuted,
+                                  fontSize: 10,
+                                ),
                               ),
                             ],
                           ),
                         ),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: statusColor.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: Text(
                             statusLabel,
-                            style: TextStyle(color: statusColor, fontSize: 10, fontWeight: FontWeight.bold),
+                            style: TextStyle(
+                              color: statusColor,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                         if (isActive) ...[
@@ -1152,7 +1288,10 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                               minimumSize: const Size(36, 28),
                             ),
                             onPressed: () => _revokeCode(inv.id),
-                            child: const Text('إلغاء', style: TextStyle(fontSize: 11)),
+                            child: const Text(
+                              'إلغاء',
+                              style: TextStyle(fontSize: 11),
+                            ),
                           ),
                         ],
                       ],
@@ -1185,7 +1324,11 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.check_circle_outline, size: 56, color: AppColors.statusSuccess),
+              const Icon(
+                Icons.check_circle_outline,
+                size: 56,
+                color: AppColors.statusSuccess,
+              ),
               const SizedBox(height: 16),
               const Text(
                 'لا توجد حسابات معلقة بانتظار الاعتماد',
@@ -1213,7 +1356,8 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
           ),
         ),
         ..._pendingUsers.map((user) {
-          final assignedRole = _selectedApprovalRoles[user.id] ?? AppRole.player;
+          final assignedRole =
+              _selectedApprovalRoles[user.id] ?? AppRole.player;
           return Container(
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(14),
@@ -1238,7 +1382,10 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                         children: [
                           Text(
                             user.displayName ?? user.email,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
                           ),
                           Text(
                             user.email,
@@ -1248,14 +1395,21 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.amber.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: const Text(
                         'قيد الاعتماد',
-                        style: TextStyle(color: Colors.amber, fontSize: 11, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          color: Colors.amber,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ],
@@ -1263,16 +1417,31 @@ class _CoordinatorAdminPanelState extends State<CoordinatorAdminPanel>
                 const Divider(height: 20),
                 Row(
                   children: [
-                    const Text('الدور المراد منحه: ', style: TextStyle(fontSize: 13)),
+                    const Text(
+                      'الدور المراد منحه: ',
+                      style: TextStyle(fontSize: 13),
+                    ),
                     const Spacer(),
                     DropdownButton<AppRole>(
                       key: Key('approval_role_dropdown_${user.id}'),
                       value: assignedRole,
                       items: const [
-                        DropdownMenuItem(value: AppRole.player, child: Text('لاعب')),
-                        DropdownMenuItem(value: AppRole.temporaryPlayer, child: Text('لاعب مؤقت')),
-                        DropdownMenuItem(value: AppRole.assistantCoordinator, child: Text('مساعد المنسق')),
-                        DropdownMenuItem(value: AppRole.externalPlayer, child: Text('لاعب خارجي')),
+                        DropdownMenuItem(
+                          value: AppRole.player,
+                          child: Text('لاعب'),
+                        ),
+                        DropdownMenuItem(
+                          value: AppRole.temporaryPlayer,
+                          child: Text('لاعب مؤقت'),
+                        ),
+                        DropdownMenuItem(
+                          value: AppRole.assistantCoordinator,
+                          child: Text('مساعد المنسق'),
+                        ),
+                        DropdownMenuItem(
+                          value: AppRole.externalPlayer,
+                          child: Text('لاعب خارجي'),
+                        ),
                       ],
                       onChanged: (val) {
                         if (val != null) {

@@ -128,9 +128,7 @@ class _LocalRbacScreenState extends State<LocalRbacScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: Navigator.canPop(context)
-            ? const BackButton()
-            : null,
+        leading: Navigator.canPop(context) ? const BackButton() : null,
         title: const Text('الأدوار والصلاحيات والتدقيق'),
         actions: [
           IconButton(

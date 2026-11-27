@@ -47,10 +47,14 @@ void main() {
             email: SupabaseConfig.ownerEmail,
             password: 'secretPassword123',
           ),
-          throwsA(predicate((e) =>
-              e.toString().contains('SUPABASE_ANON_KEY') ||
-              e.toString().contains('Supabase غير مهيأة') ||
-              e.toString().contains('تعذر الاتصال'))),
+          throwsA(
+            predicate(
+              (e) =>
+                  e.toString().contains('SUPABASE_ANON_KEY') ||
+                  e.toString().contains('Supabase غير مهيأة') ||
+                  e.toString().contains('تعذر الاتصال'),
+            ),
+          ),
         );
       }
     });
@@ -66,11 +70,19 @@ void main() {
         isOwner: true,
       );
 
-      await SupabaseAuthService.instance.setSessionForTesting(genuineOwnerSession);
+      await SupabaseAuthService.instance.setSessionForTesting(
+        genuineOwnerSession,
+      );
 
       expect(SupabaseAuthService.instance.currentSession.isOwner, isTrue);
-      expect(SupabaseAuthService.instance.currentSession.primaryRole, equals(AppRole.owner));
-      expect(await SupabaseAuthService.instance.getEffectiveRole(), equals(AppRole.owner));
+      expect(
+        SupabaseAuthService.instance.currentSession.primaryRole,
+        equals(AppRole.owner),
+      );
+      expect(
+        await SupabaseAuthService.instance.getEffectiveRole(),
+        equals(AppRole.owner),
+      );
 
       // Attempt with matching email but without active status or owner role must NOT grant owner
       const fakeOwnerSession = UserSessionState(
@@ -85,80 +97,96 @@ void main() {
 
       await SupabaseAuthService.instance.setSessionForTesting(fakeOwnerSession);
       expect(SupabaseAuthService.instance.currentSession.isOwner, isFalse);
-      expect(SupabaseAuthService.instance.currentSession.primaryRole, equals(AppRole.player));
-      expect(await SupabaseAuthService.instance.getEffectiveRole(), equals(AppRole.player));
+      expect(
+        SupabaseAuthService.instance.currentSession.primaryRole,
+        equals(AppRole.player),
+      );
+      expect(
+        await SupabaseAuthService.instance.getEffectiveRole(),
+        equals(AppRole.player),
+      );
     });
 
-    testWidgets('4. Kingdom Owner registration and approval submission works smoothly in local & test mode',
-        (tester) async {
-      await tester.pumpWidget(const IntiqamApp());
-      await tester.pumpAndSettle();
+    testWidgets(
+      '4. Kingdom Owner registration and approval submission works smoothly in local & test mode',
+      (tester) async {
+        await tester.pumpWidget(const IntiqamApp());
+        await tester.pumpAndSettle();
 
-      expect(find.byType(SupabaseAuthScreen), findsOneWidget);
+        expect(find.byType(SupabaseAuthScreen), findsOneWidget);
 
-      // Submit kingdom owner request programmatically via service to test the end-to-end approval flow
-      final approvalService = KingdomApprovalService();
-      final request = await approvalService.submitKingdomOwnerRequest(
-        userId: 'usr_new_kingdom_owner_701',
-        userEmail: 'king701@intiqam.com',
-        displayName: 'صاحب مملكة 701',
-        kingdomId: '701',
-        notes: 'طلب ترخيص رسمي لقيادة المملكة 701',
-      );
+        // Submit kingdom owner request programmatically via service to test the end-to-end approval flow
+        final approvalService = KingdomApprovalService();
+        final request = await approvalService.submitKingdomOwnerRequest(
+          userId: 'usr_new_kingdom_owner_701',
+          userEmail: 'king701@intiqam.com',
+          displayName: 'صاحب مملكة 701',
+          kingdomId: '701',
+          notes: 'طلب ترخيص رسمي لقيادة المملكة 701',
+        );
 
-      expect(request.kingdomId, equals('701'));
-      expect(request.status, equals(ApprovalStatus.pendingApproval));
-      expect(request.userEmail, equals('king701@intiqam.com'));
+        expect(request.kingdomId, equals('701'));
+        expect(request.status, equals(ApprovalStatus.pendingApproval));
+        expect(request.userEmail, equals('king701@intiqam.com'));
 
-      // Also register pending user in AuthService
-      SupabaseAuthService.instance.registerLocalPendingUser(PendingApprovalUser(
-        id: 'usr_new_kingdom_owner_701',
-        email: 'king701@intiqam.com',
-        displayName: 'صاحب مملكة 701',
-        createdAt: DateTime.now(),
-      ));
-
-      // Verify request appears in pending list for Owner review
-      final pendingRequests = await approvalService.fetchPendingRequests();
-      expect(pendingRequests.any((r) => r.userId == 'usr_new_kingdom_owner_701'), isTrue);
-
-      // Now open OwnerDashboardScreen with Owner role and verify it displays the pending approval
-      await tester.pumpWidget(
-        MaterialApp(
-          home: OwnerDashboardScreen(
-            onToggleTheme: () {},
-            isDarkMode: true,
-            overrideRole: AppRole.owner,
+        // Also register pending user in AuthService
+        SupabaseAuthService.instance.registerLocalPendingUser(
+          PendingApprovalUser(
+            id: 'usr_new_kingdom_owner_701',
+            email: 'king701@intiqam.com',
+            displayName: 'صاحب مملكة 701',
+            createdAt: DateTime.now(),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
 
-      // Switch to Tab 2 (Pending Accounts & Requests)
-      await tester.tap(find.textContaining('الاعتمادات المعلقة'));
-      await tester.pumpAndSettle();
+        // Verify request appears in pending list for Owner review
+        final pendingRequests = await approvalService.fetchPendingRequests();
+        expect(
+          pendingRequests.any((r) => r.userId == 'usr_new_kingdom_owner_701'),
+          isTrue,
+        );
 
-      // Must find the pending user or kingdom request
-      expect(find.textContaining('king701@intiqam.com'), findsWidgets);
-    });
+        // Now open OwnerDashboardScreen with Owner role and verify it displays the pending approval
+        await tester.pumpWidget(
+          MaterialApp(
+            home: OwnerDashboardScreen(
+              onToggleTheme: () {},
+              isDarkMode: true,
+              overrideRole: AppRole.owner,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-    test('5. Rebind client synchronizes without breaking session or listeners', () {
-      final authService = SupabaseAuthService.instance;
-      const initial = UserSessionState(
-        userId: 'usr_sample',
-        email: 'sample@game.com',
-        accountStatus: AccountStatus.active,
-        rawRoles: ['player'],
-        primaryRole: AppRole.player,
-        isOwner: false,
-      );
+        // Switch to Tab 2 (Pending Accounts & Requests)
+        await tester.tap(find.textContaining('الاعتمادات المعلقة'));
+        await tester.pumpAndSettle();
 
-      authService.switchSession(initial);
-      expect(authService.currentSession.userId, equals('usr_sample'));
+        // Must find the pending user or kingdom request
+        expect(find.textContaining('king701@intiqam.com'), findsWidgets);
+      },
+    );
 
-      // Trigger rebind
-      authService.rebindClient();
-      expect(authService.currentSession.userId, equals('usr_sample'));
-    });
+    test(
+      '5. Rebind client synchronizes without breaking session or listeners',
+      () {
+        final authService = SupabaseAuthService.instance;
+        const initial = UserSessionState(
+          userId: 'usr_sample',
+          email: 'sample@game.com',
+          accountStatus: AccountStatus.active,
+          rawRoles: ['player'],
+          primaryRole: AppRole.player,
+          isOwner: false,
+        );
+
+        authService.switchSession(initial);
+        expect(authService.currentSession.userId, equals('usr_sample'));
+
+        // Trigger rebind
+        authService.rebindClient();
+        expect(authService.currentSession.userId, equals('usr_sample'));
+      },
+    );
   });
 }

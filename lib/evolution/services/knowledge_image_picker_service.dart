@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -60,10 +61,15 @@ class KnowledgeImagePickerService {
   final ImagePicker _picker;
 
   KnowledgeImagePickerService({ImagePicker? picker})
-      : _picker = picker ?? ImagePicker();
+    : _picker = picker ?? ImagePicker();
 
   /// قائمة الصيغ المعتمدة للويب والموبايل
-  static const List<String> supportedExtensions = ['png', 'jpg', 'jpeg', 'webp'];
+  static const List<String> supportedExtensions = [
+    'png',
+    'jpg',
+    'jpeg',
+    'webp',
+  ];
 
   /// التحقق من دعم صيغة الملف
   static bool isExtensionSupported(String fileName) {

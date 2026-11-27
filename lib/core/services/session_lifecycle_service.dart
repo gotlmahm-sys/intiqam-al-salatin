@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -6,19 +7,17 @@ import '../config/supabase_config.dart';
 import 'supabase_auth_service.dart';
 
 /// حالة صلاحية الجلسة الحالية
-enum SessionHealthStatus {
-  valid,
-  needsRefresh,
-  expired,
-  refreshing,
-}
+enum SessionHealthStatus { valid, needsRefresh, expired, refreshing }
 
 /// خدمة إدارة دورة حياة الجلسة وسياسة التجديد الصامت كل 12 ساعة (قابل للتعديل)
 class SessionLifecycleService extends ChangeNotifier {
-  static SessionLifecycleService _instance = SessionLifecycleService._internal();
+  static SessionLifecycleService _instance =
+      SessionLifecycleService._internal();
 
-  static const String _lastRefreshTimeKey = 'intiqam_session_last_refresh_utc_v1';
-  static const String _refreshIntervalHoursKey = 'intiqam_session_refresh_interval_hours_v1';
+  static const String _lastRefreshTimeKey =
+      'intiqam_session_last_refresh_utc_v1';
+  static const String _refreshIntervalHoursKey =
+      'intiqam_session_refresh_interval_hours_v1';
 
   final SupabaseAuthService _authService;
 
@@ -28,7 +27,7 @@ class SessionLifecycleService extends ChangeNotifier {
   Timer? _periodicCheckTimer;
 
   SessionLifecycleService._internal({SupabaseAuthService? authService})
-      : _authService = authService ?? SupabaseAuthService.instance {
+    : _authService = authService ?? SupabaseAuthService.instance {
     _initLifecycle();
   }
 
@@ -127,7 +126,9 @@ class SessionLifecycleService extends ChangeNotifier {
     notifyListeners();
 
     try {
-      debugPrint('🔄 [SessionLifecycle] بدء التجديد الصامت للجلسة (سياسة كل ${_refreshInterval.inHours} ساعة)...');
+      debugPrint(
+        '🔄 [SessionLifecycle] بدء التجديد الصامت للجلسة (سياسة كل ${_refreshInterval.inHours} ساعة)...',
+      );
 
       // محاولة تجديد الجلسة الرسمية عبر استعادة/تحديث بيانات المستخدم
       final currentUser = _authService.currentSession;
@@ -180,11 +181,13 @@ class SessionLifecycleService extends ChangeNotifier {
     notifyListeners();
   }
 
-  static const String _activeSessionTokenPrefix = 'intiqam_active_session_token_';
+  static const String _activeSessionTokenPrefix =
+      'intiqam_active_session_token_';
 
   /// إصدار وتسجيل رمز جلسة جديد فريد للحساب لمنع التزامن [REQ-36]
   Future<String> issueActiveSessionToken(String userId) async {
-    final token = 'sess_${DateTime.now().millisecondsSinceEpoch}_${userId.hashCode.abs()}';
+    final token =
+        'sess_${DateTime.now().millisecondsSinceEpoch}_${userId.hashCode.abs()}';
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('$_activeSessionTokenPrefix$userId', token);
@@ -193,7 +196,10 @@ class SessionLifecycleService extends ChangeNotifier {
   }
 
   /// التحقق من أن رمز الجلسة الحالي هو الأحدث وغير ملغى بواسطة جلسة أحدث
-  Future<bool> verifySessionTokenValidity(String userId, String currentToken) async {
+  Future<bool> verifySessionTokenValidity(
+    String userId,
+    String currentToken,
+  ) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final latestToken = prefs.getString('$_activeSessionTokenPrefix$userId');
@@ -206,7 +212,9 @@ class SessionLifecycleService extends ChangeNotifier {
 
   /// إنهاء الجلسة المحلية بسبب تسجيل دخول متزامن أحدث [REQ-36]
   Future<void> terminateConcurrentSession(String userId) async {
-    debugPrint('⚠️ [SessionLifecycle] تم اكتشاف جلسة أحدث للمستخدم ($userId). إنهاء الجلسة المحلية.');
+    debugPrint(
+      '⚠️ [SessionLifecycle] تم اكتشاف جلسة أحدث للمستخدم ($userId). إنهاء الجلسة المحلية.',
+    );
     final current = _authService.currentSession;
     if (current.userId == userId) {
       await _authService.terminateSessionByConcurrentLogin();

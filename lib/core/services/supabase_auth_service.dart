@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../rbac/models/rbac_models.dart';
 import '../config/supabase_config.dart';
 import 'supabase_service.dart';
@@ -47,7 +49,8 @@ class UserSessionState {
     this.isTerminatedByConcurrentLogin = false,
   });
 
-  bool get isAuthenticated => userId.isNotEmpty && !isTerminatedByConcurrentLogin;
+  bool get isAuthenticated =>
+      userId.isNotEmpty && !isTerminatedByConcurrentLogin;
 
   UserSessionState copyWith({
     String? userId,
@@ -79,18 +82,18 @@ class UserSessionState {
   }
 
   factory UserSessionState.empty() => const UserSessionState(
-        userId: '',
-        email: '',
-        displayName: null,
-        phoneNumber: null,
-        linkedProviders: [],
-        accountStatus: AccountStatus.unknown,
-        rawRoles: [],
-        primaryRole: AppRole.player,
-        isOwner: false,
-        sessionToken: null,
-        isTerminatedByConcurrentLogin: false,
-      );
+    userId: '',
+    email: '',
+    displayName: null,
+    phoneNumber: null,
+    linkedProviders: [],
+    accountStatus: AccountStatus.unknown,
+    rawRoles: [],
+    primaryRole: AppRole.player,
+    isOwner: false,
+    sessionToken: null,
+    isTerminatedByConcurrentLogin: false,
+  );
 }
 
 /// نتيجة استهلاك رمز الدعوة أو الربط
@@ -207,7 +210,7 @@ class SupabaseAuthService {
   StreamSubscription<AuthState>? _authSubscription;
 
   SupabaseAuthService._internal({SupabaseClient? client})
-      : _client = client ?? SupabaseService.client {
+    : _client = client ?? SupabaseService.client {
     _initAuthListener();
   }
 
@@ -269,7 +272,9 @@ class SupabaseAuthService {
             final state = await fetchUserSession(user.id, user.email ?? '');
             _updateSession(state);
           } catch (e) {
-            debugPrint('⚠️ [SupabaseAuthService] خطأ في تحديث الجلسة بعد الحدث: $e');
+            debugPrint(
+              '⚠️ [SupabaseAuthService] خطأ في تحديث الجلسة بعد الحدث: $e',
+            );
             _updateSession(UserSessionState.empty());
           }
         }
@@ -285,8 +290,12 @@ class SupabaseAuthService {
   Future<void> _syncToLocalCache(UserSessionState state) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (state.userId.isNotEmpty && state.accountStatus == AccountStatus.active) {
-        await prefs.setString('local_rbac_current_role', state.primaryRole.name);
+      if (state.userId.isNotEmpty &&
+          state.accountStatus == AccountStatus.active) {
+        await prefs.setString(
+          'local_rbac_current_role',
+          state.primaryRole.name,
+        );
         await prefs.setString('supabase_session_user_id', state.userId);
         await prefs.setString('supabase_session_email', state.email);
       } else {
@@ -306,7 +315,9 @@ class SupabaseAuthService {
   Future<void> terminateSessionByConcurrentLogin() async {
     final current = _sessionNotifier.value;
     if (current.isAuthenticated) {
-      _sessionNotifier.value = current.copyWith(isTerminatedByConcurrentLogin: true);
+      _sessionNotifier.value = current.copyWith(
+        isTerminatedByConcurrentLogin: true,
+      );
       await _syncToLocalCache(_sessionNotifier.value);
     }
   }
@@ -381,7 +392,9 @@ class SupabaseAuthService {
     required String password,
   }) async {
     // 1. فحص حسابات بيئة الاختبار الواقعية المعتمدة
-    final testAcc = RealisticTestEnvironmentService.findTestAccountByEmail(email);
+    final testAcc = RealisticTestEnvironmentService.findTestAccountByEmail(
+      email,
+    );
     if (testAcc != null) {
       if (password != RealisticTestEnvironmentService.defaultTestPassword) {
         throw Exception(
@@ -389,8 +402,10 @@ class SupabaseAuthService {
         );
       }
       // تهيئة بيئة الاختبار تلقائياً لربط المملكة والبيانات
-      await RealisticTestEnvironmentService.instance.seedRealisticTestEnvironment();
-      final testSession = RealisticTestEnvironmentService.createSessionForTestAccount(testAcc);
+      await RealisticTestEnvironmentService.instance
+          .seedRealisticTestEnvironment();
+      final testSession =
+          RealisticTestEnvironmentService.createSessionForTestAccount(testAcc);
       _updateSession(testSession);
       await _syncToLocalCache(testSession);
       return testSession;
@@ -404,7 +419,9 @@ class SupabaseAuthService {
           'لتسجيل الدخول السحابي، شغّل التطبيق مع ملف .env أو استخدم الوضع المحلي الآمن أو حسابات الاختبار.',
         );
       }
-      throw Exception('تعذر الاتصال بخدمة Supabase. يرجى التحقق من اتصالك بالإنترنت.');
+      throw Exception(
+        'تعذر الاتصال بخدمة Supabase. يرجى التحقق من اتصالك بالإنترنت.',
+      );
     }
 
     try {
@@ -426,7 +443,9 @@ class SupabaseAuthService {
       final msg = e.message.toLowerCase();
       if (msg.contains('invalid login credentials') ||
           msg.contains('invalid_credentials')) {
-        throw Exception('بيانات الدخول غير صحيحة. يرجى التأكد من البريد وكلمة المرور.');
+        throw Exception(
+          'بيانات الدخول غير صحيحة. يرجى التأكد من البريد وكلمة المرور.',
+        );
       } else if (msg.contains('email not confirmed')) {
         throw Exception('البريد الإلكتروني لم يتم تأكيده بعد.');
       }
@@ -452,7 +471,9 @@ class SupabaseAuthService {
           'يمكنك استخدام الوضع المحلي الآمن أو تزويد ملف .env.',
         );
       }
-      throw Exception('تعذر الاتصال بخدمة Supabase. يرجى التحقق من اتصالك بالإنترنت.');
+      throw Exception(
+        'تعذر الاتصال بخدمة Supabase. يرجى التحقق من اتصالك بالإنترنت.',
+      );
     }
 
     try {
@@ -467,7 +488,9 @@ class SupabaseAuthService {
 
       final user = response.user;
       if (user == null) {
-        throw Exception('تم إرسال طلب التسجيل. يرجى تأكيد البريد إذا كان مفعلاً.');
+        throw Exception(
+          'تم إرسال طلب التسجيل. يرجى تأكيد البريد إذا كان مفعلاً.',
+        );
       }
 
       final state = await fetchUserSession(user.id, user.email ?? email);
@@ -500,7 +523,6 @@ class SupabaseAuthService {
 
   /// طلب إعادة تعيين كلمة المرور
   Future<void> sendPasswordResetEmail(String email) async {
-
     if (_client == null) {
       throw Exception('خدمة Supabase السحابية غير مهيأة بعد.');
     }
@@ -608,7 +630,10 @@ class SupabaseAuthService {
         );
         final user = res.user;
         if (user != null) {
-          final state = await fetchUserSession(user.id, user.phone ?? cleanPhone);
+          final state = await fetchUserSession(
+            user.id,
+            user.phone ?? cleanPhone,
+          );
           _updateSession(state);
           return state;
         }
@@ -664,7 +689,8 @@ class SupabaseAuthService {
     if (current.linkedProviders.contains(providerName)) {
       return true;
     }
-    final updatedList = List<String>.from(current.linkedProviders)..add(providerName);
+    final updatedList = List<String>.from(current.linkedProviders)
+      ..add(providerName);
     _updateSession(current.copyWith(linkedProviders: updatedList));
     return true;
   }
@@ -678,7 +704,8 @@ class SupabaseAuthService {
     if (current.linkedProviders.length <= 1) {
       throw Exception('لا يمكن فك ارتباط الوسيلة الوحيدة للدخول إلى الحساب');
     }
-    final updatedList = List<String>.from(current.linkedProviders)..remove(providerName);
+    final updatedList = List<String>.from(current.linkedProviders)
+      ..remove(providerName);
     _updateSession(current.copyWith(linkedProviders: updatedList));
     return true;
   }
@@ -694,9 +721,10 @@ class SupabaseAuthService {
     // محاولة الاستهلاك عبر Supabase إن كان مهيأ
     if (_client != null && SupabaseConfig.isConfigured) {
       try {
-        final res = await _client.rpc('redeem_invitation_code', params: {
-          'p_raw_code': trimmed,
-        });
+        final res = await _client.rpc(
+          'redeem_invitation_code',
+          params: {'p_raw_code': trimmed},
+        );
 
         if (res is Map) {
           return InvitationRedeemResult(
@@ -776,9 +804,10 @@ class SupabaseAuthService {
   Future<bool> revokeInvitation(String inviteId) async {
     if (_client != null && SupabaseConfig.isConfigured) {
       try {
-        final res = await _client.rpc('revoke_invitation_code', params: {
-          'p_invite_id': inviteId,
-        });
+        final res = await _client.rpc(
+          'revoke_invitation_code',
+          params: {'p_invite_id': inviteId},
+        );
         if (res is Map && res['success'] == true) {
           final idx = _localInvitations.indexWhere((inv) => inv.id == inviteId);
           if (idx != -1) {
@@ -806,7 +835,9 @@ class SupabaseAuthService {
   }
 
   /// استعلام عن رموز الدعوات والربط الخاصة بمملكة محددة
-  Future<List<InvitationRecord>> fetchKingdomInvitations({required String kingdomId}) async {
+  Future<List<InvitationRecord>> fetchKingdomInvitations({
+    required String kingdomId,
+  }) async {
     if (_client != null && SupabaseConfig.isConfigured) {
       try {
         final res = await _client
@@ -824,7 +855,9 @@ class SupabaseAuthService {
               targetRole: row['target_role']?.toString() ?? 'player',
               kingdomId: row['kingdom_id']?.toString(),
               targetCoordinatorId: row['target_coordinator_id']?.toString(),
-              expiresAt: DateTime.tryParse(row['expires_at']?.toString() ?? '') ?? DateTime.now(),
+              expiresAt:
+                  DateTime.tryParse(row['expires_at']?.toString() ?? '') ??
+                  DateTime.now(),
               isInstantToken: row['is_instant_token'] == true,
               isUsed: row['used_at'] != null,
               usedAt: DateTime.tryParse(row['used_at']?.toString() ?? ''),
@@ -832,7 +865,9 @@ class SupabaseAuthService {
               isRevoked: row['revoked_at'] != null,
               revokedAt: DateTime.tryParse(row['revoked_at']?.toString() ?? ''),
               createdBy: row['created_by']?.toString() ?? '',
-              createdAt: DateTime.tryParse(row['created_at']?.toString() ?? '') ?? DateTime.now(),
+              createdAt:
+                  DateTime.tryParse(row['created_at']?.toString() ?? '') ??
+                  DateTime.now(),
             );
           }).toList();
         }
@@ -841,11 +876,15 @@ class SupabaseAuthService {
       }
     }
 
-    return _localInvitations.where((inv) => inv.kingdomId == kingdomId).toList();
+    return _localInvitations
+        .where((inv) => inv.kingdomId == kingdomId)
+        .toList();
   }
 
   /// استعلام عن المنسقين المعتمدين في المملكة
-  Future<List<Map<String, String>>> fetchKingdomCoordinators({required String kingdomId}) async {
+  Future<List<Map<String, String>>> fetchKingdomCoordinators({
+    required String kingdomId,
+  }) async {
     if (_client != null && SupabaseConfig.isConfigured) {
       try {
         final res = await _client
@@ -861,7 +900,10 @@ class SupabaseAuthService {
             final prof = row['profiles'];
             String name = uid;
             if (prof is Map) {
-              name = prof['display_name']?.toString() ?? prof['email']?.toString() ?? uid;
+              name =
+                  prof['display_name']?.toString() ??
+                  prof['email']?.toString() ??
+                  uid;
             }
             list.add({'id': uid, 'name': name});
           }
@@ -887,7 +929,10 @@ class SupabaseAuthService {
   }) async {
     final rand = Random.secure();
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    final rawCode = List.generate(8, (_) => chars[rand.nextInt(chars.length)]).join();
+    final rawCode = List.generate(
+      8,
+      (_) => chars[rand.nextInt(chars.length)],
+    ).join();
     final codeHash = sha256.convert(utf8.encode(rawCode)).toString();
     final expiresAt = DateTime.now().toUtc().add(duration);
     final creatorId = currentAuthUser?.id ?? 'local-coordinator';
@@ -977,7 +1022,9 @@ class SupabaseAuthService {
   }
 
   /// جلب المستخدمين قيد الاعتماد المعلق
-  Future<List<PendingApprovalUser>> fetchPendingUsers({String? kingdomId}) async {
+  Future<List<PendingApprovalUser>> fetchPendingUsers({
+    String? kingdomId,
+  }) async {
     if (_client != null && SupabaseConfig.isConfigured) {
       try {
         final res = await _client
@@ -985,14 +1032,17 @@ class SupabaseAuthService {
             .select('id, email, display_name, in_game_uid, created_at')
             .eq('account_status', 'pending_approval');
         return (res as List)
-            .map((row) => PendingApprovalUser(
-                  id: row['id'].toString(),
-                  email: row['email']?.toString() ?? '',
-                  displayName: row['display_name']?.toString(),
-                  inGameUid: row['in_game_uid']?.toString(),
-                  createdAt: DateTime.tryParse(row['created_at']?.toString() ?? '') ??
-                      DateTime.now(),
-                ))
+            .map(
+              (row) => PendingApprovalUser(
+                id: row['id'].toString(),
+                email: row['email']?.toString() ?? '',
+                displayName: row['display_name']?.toString(),
+                inGameUid: row['in_game_uid']?.toString(),
+                createdAt:
+                    DateTime.tryParse(row['created_at']?.toString() ?? '') ??
+                    DateTime.now(),
+              ),
+            )
             .toList();
       } catch (e) {
         debugPrint('Supabase fetchPendingUsers error: $e');
@@ -1003,13 +1053,17 @@ class SupabaseAuthService {
 
   /// إضافة مستخدم معلق محلياً (للتشغيل غير المتصل والاختبارات)
   void registerLocalPendingUser(PendingApprovalUser user) {
-    _localPendingUsers.removeWhere((u) => u.id == user.id || (user.email.isNotEmpty && u.email == user.email));
+    _localPendingUsers.removeWhere(
+      (u) =>
+          u.id == user.id || (user.email.isNotEmpty && u.email == user.email),
+    );
     _localPendingUsers.add(user);
   }
 
   /// إضافة مستخدم معلق محلياً للاختبارات
   @visibleForTesting
-  void addLocalPendingUser(PendingApprovalUser user) => registerLocalPendingUser(user);
+  void addLocalPendingUser(PendingApprovalUser user) =>
+      registerLocalPendingUser(user);
 
   /// اعتماد حساب مستخدم وتعيين دوره
   Future<bool> approveUserAccount({
@@ -1019,16 +1073,22 @@ class SupabaseAuthService {
   }) async {
     if (_client != null && SupabaseConfig.isConfigured) {
       try {
-        final res = await _client.rpc('approve_pending_user', params: {
-          'p_target_user_id': userId,
-          'p_assigned_role': role.apiKey,
-          'p_kingdom_id': ?kingdomId,
-        });
+        final res = await _client.rpc(
+          'approve_pending_user',
+          params: {
+            'p_target_user_id': userId,
+            'p_assigned_role': role.apiKey,
+            'p_kingdom_id': ?kingdomId,
+          },
+        );
         if (res is Map && res['success'] == true) return true;
       } catch (e) {
         debugPrint('RPC approve_pending_user error: $e');
         try {
-          await _client.from('profiles').update({'account_status': 'active'}).eq('id', userId);
+          await _client
+              .from('profiles')
+              .update({'account_status': 'active'})
+              .eq('id', userId);
           await _client.from('user_roles').insert({
             'user_id': userId,
             'role': role.apiKey,
@@ -1051,23 +1111,31 @@ class SupabaseAuthService {
       try {
         final res = await _client
             .from('assistant_permissions')
-            .select('permission_key, is_granted, granted_at, expires_at, granted_by')
+            .select(
+              'permission_key, is_granted, granted_at, expires_at, granted_by',
+            )
             .eq('user_id', assistantUserId)
             .eq('kingdom_id', kingdomId);
 
         final list = <GrantedAssistantPermission>[];
         for (final row in (res as List)) {
-          final perm = AssistantPermissionExtension.fromKey(row['permission_key']?.toString());
+          final perm = AssistantPermissionExtension.fromKey(
+            row['permission_key']?.toString(),
+          );
           if (perm != null) {
-            list.add(GrantedAssistantPermission(
-              permission: perm,
-              isGranted: row['is_granted'] == true,
-              grantedAt: DateTime.tryParse(row['granted_at']?.toString() ?? '') ?? DateTime.now(),
-              expiresAt: row['expires_at'] != null
-                  ? DateTime.tryParse(row['expires_at'].toString())
-                  : null,
-              grantedBy: row['granted_by']?.toString(),
-            ));
+            list.add(
+              GrantedAssistantPermission(
+                permission: perm,
+                isGranted: row['is_granted'] == true,
+                grantedAt:
+                    DateTime.tryParse(row['granted_at']?.toString() ?? '') ??
+                    DateTime.now(),
+                expiresAt: row['expires_at'] != null
+                    ? DateTime.tryParse(row['expires_at'].toString())
+                    : null,
+                grantedBy: row['granted_by']?.toString(),
+              ),
+            );
           }
         }
         return list;
@@ -1105,13 +1173,15 @@ class SupabaseAuthService {
 
     final current = _localAssistantPerms[assistantUserId] ?? [];
     current.removeWhere((p) => p.permission == permission);
-    current.add(GrantedAssistantPermission(
-      permission: permission,
-      isGranted: isGranted,
-      grantedAt: DateTime.now(),
-      expiresAt: expiresAt,
-      grantedBy: grantedBy,
-    ));
+    current.add(
+      GrantedAssistantPermission(
+        permission: permission,
+        isGranted: isGranted,
+        grantedAt: DateTime.now(),
+        expiresAt: expiresAt,
+        grantedBy: grantedBy,
+      ),
+    );
     _localAssistantPerms[assistantUserId] = current;
     return true;
   }

@@ -245,7 +245,8 @@ class AuditLogEntry {
         (e) => e.name == map['actor_role'],
         orElse: () => AppRole.player,
       ),
-      actionType: map['action']?.toString() ?? map['action_type']?.toString() ?? '',
+      actionType:
+          map['action']?.toString() ?? map['action_type']?.toString() ?? '',
       targetEntity: map['target_entity']?.toString() ?? '',
       details: map['details']?.toString() ?? '',
       timestamp: map['timestamp'] != null
@@ -316,9 +317,11 @@ class RBACAuthorityManager {
 
     if (role == AppRole.assistantCoordinator) {
       final now = checkTime ?? DateTime.now();
-      return grantedPermissions.any((g) =>
-          g.permission == requiredPermission &&
-          (g.expiresAt == null || g.expiresAt!.isAfter(now)));
+      return grantedPermissions.any(
+        (g) =>
+            g.permission == requiredPermission &&
+            (g.expiresAt == null || g.expiresAt!.isAfter(now)),
+      );
     }
 
     return false;
@@ -337,7 +340,8 @@ class RBACAuthorityManager {
     required AppRole role,
     required Set<AssistantPermission> assistantPermissions,
   }) {
-    if (role == AppRole.kingdomOwner || role == AppRole.coordinator) return true;
+    if (role == AppRole.kingdomOwner || role == AppRole.coordinator)
+      return true;
     if (role == AppRole.assistantCoordinator) {
       return assistantPermissions.contains(AssistantPermission.editWarMatrix);
     }
@@ -364,7 +368,8 @@ class RBACAuthorityManager {
     required AppRole role,
     required Set<AssistantPermission> assistantPermissions,
   }) {
-    if (role == AppRole.kingdomOwner || role == AppRole.coordinator) return true;
+    if (role == AppRole.kingdomOwner || role == AppRole.coordinator)
+      return true;
     if (role == AppRole.assistantCoordinator) {
       return assistantPermissions.contains(AssistantPermission.inputOnBehalf);
     }
@@ -376,10 +381,12 @@ class RBACAuthorityManager {
     required AppRole role,
     required Set<AssistantPermission> assistantPermissions,
   }) {
-    if (role == AppRole.kingdomOwner || role == AppRole.coordinator) return true;
+    if (role == AppRole.kingdomOwner || role == AppRole.coordinator)
+      return true;
     if (role == AppRole.assistantCoordinator) {
-      return assistantPermissions
-          .contains(AssistantPermission.openCloseIntervals);
+      return assistantPermissions.contains(
+        AssistantPermission.openCloseIntervals,
+      );
     }
     return false;
   }
@@ -389,10 +396,12 @@ class RBACAuthorityManager {
     required AppRole role,
     required Set<AssistantPermission> assistantPermissions,
   }) {
-    if (role == AppRole.kingdomOwner || role == AppRole.coordinator) return true;
+    if (role == AppRole.kingdomOwner || role == AppRole.coordinator)
+      return true;
     if (role == AppRole.assistantCoordinator) {
-      return assistantPermissions
-          .contains(AssistantPermission.exportWarReports);
+      return assistantPermissions.contains(
+        AssistantPermission.exportWarReports,
+      );
     }
     return false;
   }
@@ -402,10 +411,12 @@ class RBACAuthorityManager {
     required AppRole role,
     required Set<AssistantPermission> assistantPermissions,
   }) {
-    if (role == AppRole.kingdomOwner || role == AppRole.coordinator) return true;
+    if (role == AppRole.kingdomOwner || role == AppRole.coordinator)
+      return true;
     if (role == AppRole.assistantCoordinator) {
-      return assistantPermissions
-          .contains(AssistantPermission.manageOpponentData);
+      return assistantPermissions.contains(
+        AssistantPermission.manageOpponentData,
+      );
     }
     return false;
   }
@@ -415,10 +426,12 @@ class RBACAuthorityManager {
     required AppRole role,
     required Set<AssistantPermission> assistantPermissions,
   }) {
-    if (role == AppRole.kingdomOwner || role == AppRole.coordinator) return true;
+    if (role == AppRole.kingdomOwner || role == AppRole.coordinator)
+      return true;
     if (role == AppRole.assistantCoordinator) {
-      return assistantPermissions
-          .contains(AssistantPermission.reviewAndApprove);
+      return assistantPermissions.contains(
+        AssistantPermission.reviewAndApprove,
+      );
     }
     return false;
   }

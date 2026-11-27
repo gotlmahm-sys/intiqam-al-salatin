@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../theme.dart';
 import '../march_speedup_calculator_engine.dart';
 
@@ -134,7 +135,9 @@ class _MarchSpeedupScreenState extends State<MarchSpeedupScreen> {
     final isDark = widget.isDarkMode;
     final cardBg = isDark ? AppColors.darkSurface : AppColors.lightSurface;
     final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
-    final textMuted = isDark ? const Color(0xFF909BB0) : const Color(0xFF64748B);
+    final textMuted = isDark
+        ? const Color(0xFF909BB0)
+        : const Color(0xFF64748B);
 
     final arrivalUtc = MarchSpeedupCalculatorEngine.calculateArrivalTime(
       secondsRemaining: _currentSeconds,
@@ -153,7 +156,9 @@ class _MarchSpeedupScreenState extends State<MarchSpeedupScreen> {
           if (widget.onToggleTheme != null)
             IconButton(
               tooltip: isDark ? 'الوضع الفاتح' : 'الوضع الداكن',
-              icon: Icon(isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+              icon: Icon(
+                isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+              ),
               onPressed: widget.onToggleTheme,
             ),
         ],
@@ -180,8 +185,11 @@ class _MarchSpeedupScreenState extends State<MarchSpeedupScreen> {
                         child: ChoiceChip(
                           label: const Text('إدخال مدة المسيرة مباشرة'),
                           selected: !_useCoordinatesMode,
-                          onSelected: (val) => setState(() => _useCoordinatesMode = !val),
-                          selectedColor: AppColors.primaryBronze.withValues(alpha: 0.2),
+                          onSelected: (val) =>
+                              setState(() => _useCoordinatesMode = !val),
+                          selectedColor: AppColors.primaryBronze.withValues(
+                            alpha: 0.2,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -189,8 +197,11 @@ class _MarchSpeedupScreenState extends State<MarchSpeedupScreen> {
                         child: ChoiceChip(
                           label: const Text('حساب من الإحداثيات (X, Y)'),
                           selected: _useCoordinatesMode,
-                          onSelected: (val) => setState(() => _useCoordinatesMode = val),
-                          selectedColor: AppColors.primaryBronze.withValues(alpha: 0.2),
+                          onSelected: (val) =>
+                              setState(() => _useCoordinatesMode = val),
+                          selectedColor: AppColors.primaryBronze.withValues(
+                            alpha: 0.2,
+                          ),
                         ),
                       ),
                     ],
@@ -212,7 +223,10 @@ class _MarchSpeedupScreenState extends State<MarchSpeedupScreen> {
                       children: [
                         const Text(
                           'حساب المسافة والزمن التقديري من إحداثيات الخريطة',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
                         ),
                         const SizedBox(height: 10),
                         Row(
@@ -310,7 +324,10 @@ class _MarchSpeedupScreenState extends State<MarchSpeedupScreen> {
                     children: [
                       const Text(
                         'مدة المسيرة الابتدائية قبل التسريع',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
                       ),
                       const SizedBox(height: 10),
                       Row(
@@ -386,7 +403,9 @@ class _MarchSpeedupScreenState extends State<MarchSpeedupScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        MarchSpeedupCalculatorEngine.formatDuration(_currentSeconds),
+                        MarchSpeedupCalculatorEngine.formatDuration(
+                          _currentSeconds,
+                        ),
                         style: const TextStyle(
                           fontSize: 32,
                           fontWeight: FontWeight.bold,
@@ -405,21 +424,39 @@ class _MarchSpeedupScreenState extends State<MarchSpeedupScreen> {
                         children: [
                           Column(
                             children: [
-                              Text('وقت الوصول (توقيت الخادم UTC)', style: TextStyle(fontSize: 10, color: textMuted)),
+                              Text(
+                                'وقت الوصول (توقيت الخادم UTC)',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: textMuted,
+                                ),
+                              ),
                               const SizedBox(height: 2),
                               Text(
                                 '${arrivalUtc.hour.toString().padLeft(2, '0')}:${arrivalUtc.minute.toString().padLeft(2, '0')}:${arrivalUtc.second.toString().padLeft(2, '0')}',
-                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ],
                           ),
                           Column(
                             children: [
-                              Text('وقت الوصول (التوقيت المحلي)', style: TextStyle(fontSize: 10, color: textMuted)),
+                              Text(
+                                'وقت الوصول (التوقيت المحلي)',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: textMuted,
+                                ),
+                              ),
                               const SizedBox(height: 2),
                               Text(
                                 '${arrivalLocal.hour.toString().padLeft(2, '0')}:${arrivalLocal.minute.toString().padLeft(2, '0')}:${arrivalLocal.second.toString().padLeft(2, '0')}',
-                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ],
                           ),
@@ -436,14 +473,21 @@ class _MarchSpeedupScreenState extends State<MarchSpeedupScreen> {
                     Expanded(
                       child: ElevatedButton.icon(
                         key: const Key('boost_25_btn'),
-                        onPressed: _currentSeconds > 0 ? () => _applyBoost(0.25, 'تسريع مسيرة 25%') : null,
+                        onPressed: _currentSeconds > 0
+                            ? () => _applyBoost(0.25, 'تسريع مسيرة 25%')
+                            : null,
                         icon: const Icon(Icons.flash_on, size: 18),
-                        label: const Text('ضغطة 25% (-25%)', style: TextStyle(fontWeight: FontWeight.bold)),
+                        label: const Text(
+                          'ضغطة 25% (-25%)',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.amber.shade700,
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                         ),
                       ),
                     ),
@@ -451,14 +495,21 @@ class _MarchSpeedupScreenState extends State<MarchSpeedupScreen> {
                     Expanded(
                       child: ElevatedButton.icon(
                         key: const Key('boost_50_btn'),
-                        onPressed: _currentSeconds > 0 ? () => _applyBoost(0.50, 'تسريع مسيرة 50%') : null,
+                        onPressed: _currentSeconds > 0
+                            ? () => _applyBoost(0.50, 'تسريع مسيرة 50%')
+                            : null,
                         icon: const Icon(Icons.bolt, size: 18),
-                        label: const Text('ضغطة 50% (-50%)', style: TextStyle(fontWeight: FontWeight.bold)),
+                        label: const Text(
+                          'ضغطة 50% (-50%)',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.orange.shade800,
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                         ),
                       ),
                     ),
@@ -482,7 +533,10 @@ class _MarchSpeedupScreenState extends State<MarchSpeedupScreen> {
                 if (_history.isNotEmpty) ...[
                   Text(
                     'سجل تسريعات المسيرة (${_history.length} ضغطات)',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Container(
@@ -495,7 +549,8 @@ class _MarchSpeedupScreenState extends State<MarchSpeedupScreen> {
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       itemCount: _history.length,
-                      separatorBuilder: (_, _) => Divider(height: 1, color: borderColor),
+                      separatorBuilder: (_, _) =>
+                          Divider(height: 1, color: borderColor),
                       itemBuilder: (ctx, idx) {
                         final step = _history[idx];
                         return ListTile(
@@ -516,10 +571,19 @@ class _MarchSpeedupScreenState extends State<MarchSpeedupScreen> {
                               ),
                             ),
                           ),
-                          title: Text(step.label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                          title: Text(
+                            step.label,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                           subtitle: Text(
                             'من ${MarchSpeedupCalculatorEngine.formatDuration(step.beforeSeconds)} إلى ${MarchSpeedupCalculatorEngine.formatDuration(step.afterSeconds)}',
-                            style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontFamily: 'monospace',
+                            ),
                           ),
                           trailing: Text(
                             '-${step.beforeSeconds - step.afterSeconds}ث',

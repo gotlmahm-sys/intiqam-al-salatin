@@ -14,10 +14,8 @@ class NotificationService {
   final StorageScopeResolver _scopeResolver;
   final SharedPreferences Function()? prefsProvider;
 
-  NotificationService({
-    StorageScopeResolver? scopeResolver,
-    this.prefsProvider,
-  })  : _scopeResolver = scopeResolver ?? StorageScopeResolver();
+  NotificationService({StorageScopeResolver? scopeResolver, this.prefsProvider})
+    : _scopeResolver = scopeResolver ?? StorageScopeResolver();
 
   Future<SharedPreferences> _getPrefs() async {
     final provider = prefsProvider;
@@ -58,7 +56,12 @@ class NotificationService {
       final shieldNotif = _checkPeaceShieldNotification(activeProfile, items);
       if (shieldNotif != null) {
         items.insert(0, shieldNotif);
-        await _saveNotifications(prefs, items, overrideUserId: overrideUserId, kingdomNumber: kingdomNumber);
+        await _saveNotifications(
+          prefs,
+          items,
+          overrideUserId: overrideUserId,
+          kingdomNumber: kingdomNumber,
+        );
       }
     }
 
@@ -67,7 +70,12 @@ class NotificationService {
       final scheduleNotifs = _checkWarSchedulesNotifications(schedules, items);
       if (scheduleNotifs.isNotEmpty) {
         items.insertAll(0, scheduleNotifs);
-        await _saveNotifications(prefs, items, overrideUserId: overrideUserId, kingdomNumber: kingdomNumber);
+        await _saveNotifications(
+          prefs,
+          items,
+          overrideUserId: overrideUserId,
+          kingdomNumber: kingdomNumber,
+        );
       }
     }
 
@@ -107,7 +115,12 @@ class NotificationService {
       return n;
     }).toList();
 
-    await _saveNotifications(prefs, updated, overrideUserId: overrideUserId, kingdomNumber: kingdomNumber);
+    await _saveNotifications(
+      prefs,
+      updated,
+      overrideUserId: overrideUserId,
+      kingdomNumber: kingdomNumber,
+    );
   }
 
   /// تحديد كافة الإشعارات كمقروءة
@@ -122,7 +135,12 @@ class NotificationService {
     );
 
     final updated = items.map((n) => n.copyWith(isRead: true)).toList();
-    await _saveNotifications(prefs, updated, overrideUserId: overrideUserId, kingdomNumber: kingdomNumber);
+    await _saveNotifications(
+      prefs,
+      updated,
+      overrideUserId: overrideUserId,
+      kingdomNumber: kingdomNumber,
+    );
   }
 
   /// إخفاء/مسح إشعار من العرض
@@ -137,14 +155,22 @@ class NotificationService {
       kingdomNumber: kingdomNumber,
     );
 
-    final updated = items.map((n) {
-      if (n.id == id) {
-        return n.copyWith(isDismissed: true);
-      }
-      return n;
-    }).where((n) => !n.isDismissed).toList();
+    final updated = items
+        .map((n) {
+          if (n.id == id) {
+            return n.copyWith(isDismissed: true);
+          }
+          return n;
+        })
+        .where((n) => !n.isDismissed)
+        .toList();
 
-    await _saveNotifications(prefs, updated, overrideUserId: overrideUserId, kingdomNumber: kingdomNumber);
+    await _saveNotifications(
+      prefs,
+      updated,
+      overrideUserId: overrideUserId,
+      kingdomNumber: kingdomNumber,
+    );
   }
 
   /// إضافة إشعار يدوي جديد (مثلاً من المنسق أو النظام)
@@ -162,7 +188,12 @@ class NotificationService {
     items.removeWhere((n) => n.id == notification.id);
     items.insert(0, notification);
 
-    await _saveNotifications(prefs, items, overrideUserId: overrideUserId, kingdomNumber: kingdomNumber);
+    await _saveNotifications(
+      prefs,
+      items,
+      overrideUserId: overrideUserId,
+      kingdomNumber: kingdomNumber,
+    );
   }
 
   Future<void> _saveNotifications(
@@ -197,7 +228,8 @@ class NotificationService {
       return AppNotification(
         id: id,
         title: '⚠️ تحذير: درع السلام منتهٍ!',
-        message: 'قلعتك مكشوفة حالياً أمام الهجمات. يُرجى تفعيل درع الحماية فوراً.',
+        message:
+            'قلعتك مكشوفة حالياً أمام الهجمات. يُرجى تفعيل درع الحماية فوراً.',
         category: NotificationCategory.shield,
         createdAt: now,
       );
@@ -208,7 +240,8 @@ class NotificationService {
       return AppNotification(
         id: id,
         title: '🛡️ تذكير: درع السلام يوشك على الانتهاء',
-        message: 'يتبقى أقل من ساعتين (${remaining.inMinutes} دقيقة) على انتهاء درع حماية القلعة.',
+        message:
+            'يتبقى أقل من ساعتين (${remaining.inMinutes} دقيقة) على انتهاء درع حماية القلعة.',
         category: NotificationCategory.shield,
         createdAt: now,
       );
@@ -235,7 +268,8 @@ class NotificationService {
             AppNotification(
               id: id,
               title: '⚔️ موعد حرب قادم: ${schedule.title}',
-              message: 'تبدأ المعركة بعد ${diff.inHours} ساعة و ${diff.inMinutes % 60} دقيقة بالتوقيت الموحد.',
+              message:
+                  'تبدأ المعركة بعد ${diff.inHours} ساعة و ${diff.inMinutes % 60} دقيقة بالتوقيت الموحد.',
               category: NotificationCategory.war,
               createdAt: now,
               relatedWarId: schedule.id,

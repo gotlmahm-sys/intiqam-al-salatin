@@ -25,10 +25,12 @@ class OwnerEvolutionManagementScreen extends StatefulWidget {
   });
 
   @override
-  State<OwnerEvolutionManagementScreen> createState() => _OwnerEvolutionManagementScreenState();
+  State<OwnerEvolutionManagementScreen> createState() =>
+      _OwnerEvolutionManagementScreenState();
 }
 
-class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagementScreen> {
+class _OwnerEvolutionManagementScreenState
+    extends State<OwnerEvolutionManagementScreen> {
   late final EvolutionTableRepository _repo;
   bool _isLoading = true;
   bool _isAuthorized = false;
@@ -49,7 +51,9 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
     setState(() => _isLoading = true);
 
     try {
-      final role = widget.overrideRole ?? await SupabaseAuthService.instance.getEffectiveRole();
+      final role =
+          widget.overrideRole ??
+          await SupabaseAuthService.instance.getEffectiveRole();
       if (role != AppRole.owner) {
         setState(() {
           _isAuthorized = false;
@@ -125,7 +129,9 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
             ),
             ElevatedButton(
               key: const Key('submit_create_category_btn'),
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryGold),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryGold,
+              ),
               onPressed: () async {
                 final name = nameController.text.trim();
                 if (name.isEmpty) return;
@@ -144,7 +150,10 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
                 if (ctx.mounted) Navigator.of(ctx).pop();
                 _verifyAccessAndLoad();
               },
-              child: const Text('إنشاء القسم', style: TextStyle(color: Colors.black)),
+              child: const Text(
+                'إنشاء القسم',
+                style: TextStyle(color: Colors.black),
+              ),
             ),
           ],
         );
@@ -158,7 +167,11 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
         ? EvolutionTableStatus.hidden
         : EvolutionTableStatus.published;
 
-    await _repo.updateTableStatus(table.id, newStatus, callerRole: AppRole.owner);
+    await _repo.updateTableStatus(
+      table.id,
+      newStatus,
+      callerRole: AppRole.owner,
+    );
     _verifyAccessAndLoad();
 
     if (mounted) {
@@ -191,7 +204,9 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
   Widget build(BuildContext context) {
     if (_isLoading) {
       return const Scaffold(
-        body: Center(child: CircularProgressIndicator(color: AppColors.primaryGold)),
+        body: Center(
+          child: CircularProgressIndicator(color: AppColors.primaryGold),
+        ),
       );
     }
 
@@ -214,7 +229,9 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
     // تصفية الجداول حسب القسم والبحث
     var filteredTables = _allTables;
     if (_selectedCategoryId != null && _selectedCategoryId!.isNotEmpty) {
-      filteredTables = filteredTables.where((t) => t.categoryId == _selectedCategoryId).toList();
+      filteredTables = filteredTables
+          .where((t) => t.categoryId == _selectedCategoryId)
+          .toList();
     }
     if (_searchQuery.trim().isNotEmpty) {
       final q = _normalizeArabic(_searchQuery.trim());
@@ -223,7 +240,9 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
         final evoType = _normalizeArabic(t.evolutionType);
         final desc = _normalizeArabic(t.description ?? '');
         final kwMatch = t.keywords.any((k) => _normalizeArabic(k).contains(q));
-        final resMatch = t.resources.any((r) => _normalizeArabic(r).contains(q));
+        final resMatch = t.resources.any(
+          (r) => _normalizeArabic(r).contains(q),
+        );
         return name.contains(q) ||
             evoType.contains(q) ||
             desc.contains(q) ||
@@ -255,12 +274,19 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
               );
             },
             icon: const Icon(Icons.input_rounded, size: 16),
-            label: const Text('مركز الاستيراد', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            label: const Text(
+              'مركز الاستيراد',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+            ),
           ),
           const SizedBox(width: 8),
           IconButton(
             tooltip: widget.isDarkMode ? 'الوضع الفاتح' : 'الوضع الداكن',
-            icon: Icon(widget.isDarkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+            icon: Icon(
+              widget.isDarkMode
+                  ? Icons.light_mode_outlined
+                  : Icons.dark_mode_outlined,
+            ),
             onPressed: widget.onToggleTheme,
           ),
         ],
@@ -269,7 +295,10 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
         key: const Key('create_new_evolution_table_fab'),
         backgroundColor: AppColors.primaryGold,
         icon: const Icon(Icons.input_rounded, color: Colors.black),
-        label: const Text('مركز استيراد وإضافة جدول (نص / JSON / صورة)', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+        label: const Text(
+          'مركز استيراد وإضافة جدول (نص / JSON / صورة)',
+          style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+        ),
         onPressed: () {
           Navigator.of(context).push(
             MaterialPageRoute(
@@ -300,8 +329,12 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
                           hintText: 'البحث في جداول التطوير أو الموارد...',
                           prefixIcon: const Icon(Icons.search, size: 20),
                           isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 10,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
                         ),
                         onChanged: (val) => setState(() => _searchQuery = val),
                       ),
@@ -309,7 +342,9 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
                     const SizedBox(width: 10),
                     ElevatedButton.icon(
                       key: const Key('create_category_btn'),
-                      style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryBronze),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryBronze,
+                      ),
                       onPressed: _showCreateCategoryDialog,
                       icon: const Icon(Icons.create_new_folder, size: 16),
                       label: const Text('قسم جديد'),
@@ -326,9 +361,14 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
                         padding: const EdgeInsets.symmetric(horizontal: 4),
                         child: FilterChip(
                           label: const Text('كافة الأقسام'),
-                          selected: _selectedCategoryId == null || _selectedCategoryId!.isEmpty,
-                          onSelected: (_) => setState(() => _selectedCategoryId = ''),
-                          selectedColor: AppColors.primaryGold.withValues(alpha: 0.3),
+                          selected:
+                              _selectedCategoryId == null ||
+                              _selectedCategoryId!.isEmpty,
+                          onSelected: (_) =>
+                              setState(() => _selectedCategoryId = ''),
+                          selectedColor: AppColors.primaryGold.withValues(
+                            alpha: 0.3,
+                          ),
                         ),
                       ),
                       for (final cat in _categories)
@@ -337,9 +377,16 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
                           child: FilterChip(
                             label: Text(cat.name),
                             selected: _selectedCategoryId == cat.id,
-                            onSelected: (_) => setState(() => _selectedCategoryId = cat.id),
-                            selectedColor: AppColors.primaryGold.withValues(alpha: 0.3),
-                            deleteIcon: const Icon(Icons.delete_outline, size: 14, color: Colors.redAccent),
+                            onSelected: (_) =>
+                                setState(() => _selectedCategoryId = cat.id),
+                            selectedColor: AppColors.primaryGold.withValues(
+                              alpha: 0.3,
+                            ),
+                            deleteIcon: const Icon(
+                              Icons.delete_outline,
+                              size: 14,
+                              color: Colors.redAccent,
+                            ),
                             onDeleted: () => _confirmDeleteCategory(cat),
                           ),
                         ),
@@ -357,7 +404,11 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(Icons.table_chart_outlined, size: 48, color: Colors.grey),
+                        const Icon(
+                          Icons.table_chart_outlined,
+                          size: 48,
+                          color: Colors.grey,
+                        ),
                         const SizedBox(height: 12),
                         const Text('لا توجد جداول تطوير في هذا القسم حتى الآن'),
                         const SizedBox(height: 12),
@@ -380,7 +431,10 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
                             );
                           },
                           icon: const Icon(Icons.input_rounded),
-                          label: const Text('فتح مركز استيراد وإضافة جدول جديد', style: TextStyle(fontWeight: FontWeight.bold)),
+                          label: const Text(
+                            'فتح مركز استيراد وإضافة جدول جديد',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
                         ),
                       ],
                     ),
@@ -410,14 +464,19 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
             Text('حذف الجدول نهائياً'),
           ],
         ),
-        content: Text('هل أنت متأكد من حذف جدول "${table.tableName}" نهائياً من الواجهة والباك إند؟ لا يمكن التراجع عن هذا الإجراء.'),
+        content: Text(
+          'هل أنت متأكد من حذف جدول "${table.tableName}" نهائياً من الواجهة والباك إند؟ لا يمكن التراجع عن هذا الإجراء.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
             child: const Text('إلغاء'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.redAccent,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('حذف نهائي'),
           ),
@@ -426,7 +485,11 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
     );
 
     if (confirm == true) {
-      await _repo.deleteTable(table.id, callerRole: AppRole.owner, permanent: true);
+      await _repo.deleteTable(
+        table.id,
+        callerRole: AppRole.owner,
+        permanent: true,
+      );
       setState(() {
         _allTables.removeWhere((t) => t.id == table.id);
       });
@@ -452,14 +515,19 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
             Text('حذف القسم نهائياً'),
           ],
         ),
-        content: Text('هل أنت متأكد من حذف قسم "${cat.name}" نهائياً من الواجهة والباك إند؟'),
+        content: Text(
+          'هل أنت متأكد من حذف قسم "${cat.name}" نهائياً من الواجهة والباك إند؟',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
             child: const Text('إلغاء'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.redAccent,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('حذف نهائي'),
           ),
@@ -468,7 +536,11 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
     );
 
     if (confirm == true) {
-      await _repo.deleteCategory(cat.id, callerRole: AppRole.owner, permanent: true);
+      await _repo.deleteCategory(
+        cat.id,
+        callerRole: AppRole.owner,
+        permanent: true,
+      );
       setState(() {
         _categories.removeWhere((c) => c.id == cat.id);
         if (_selectedCategoryId == cat.id) _selectedCategoryId = '';
@@ -508,7 +580,9 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(
-          color: table.isPublished ? AppColors.primaryGold.withValues(alpha: 0.6) : Colors.white12,
+          color: table.isPublished
+              ? AppColors.primaryGold.withValues(alpha: 0.6)
+              : Colors.white12,
         ),
       ),
       child: Padding(
@@ -527,20 +601,33 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
                           Flexible(
                             child: Text(
                               table.tableName,
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 8),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
                               color: statusColor.withValues(alpha: 0.2),
                               borderRadius: BorderRadius.circular(4),
-                              border: Border.all(color: statusColor, width: 0.8),
+                              border: Border.all(
+                                color: statusColor,
+                                width: 0.8,
+                              ),
                             ),
                             child: Text(
                               table.status.labelArabic,
-                              style: TextStyle(color: statusColor, fontSize: 11, fontWeight: FontWeight.bold),
+                              style: TextStyle(
+                                color: statusColor,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
                         ],
@@ -548,7 +635,10 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
                       const SizedBox(height: 4),
                       Text(
                         'نوع التطوير: ${table.evolutionType} | المستويات: ${table.minLevel} إلى ${table.maxLevel} (${table.rows.length} صفاً)',
-                        style: const TextStyle(color: Colors.white70, fontSize: 12),
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                        ),
                       ),
                     ],
                   ),
@@ -556,7 +646,10 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
                 // زر عرض الصورة المرجعية
                 IconButton(
                   tooltip: 'عرض الصورة المرجعية الأصلية',
-                  icon: const Icon(Icons.photo_library_outlined, color: AppColors.primaryGold),
+                  icon: const Icon(
+                    Icons.photo_library_outlined,
+                    color: AppColors.primaryGold,
+                  ),
                   onPressed: () {
                     ReferenceImageViewerDialog.show(
                       context,
@@ -580,14 +673,21 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
               children: [
                 for (final res in table.resources)
                   Chip(
-                    avatar: const Icon(Icons.monetization_on_outlined, size: 14, color: AppColors.primaryGold),
+                    avatar: const Icon(
+                      Icons.monetization_on_outlined,
+                      size: 14,
+                      color: AppColors.primaryGold,
+                    ),
                     label: Text(res, style: const TextStyle(fontSize: 11)),
                     backgroundColor: AppColors.darkSurfaceSubtle,
                     visualDensity: VisualDensity.compact,
                   ),
                 for (final rate in table.rates)
                   Chip(
-                    label: Text(rate.name, style: const TextStyle(fontSize: 11)),
+                    label: Text(
+                      rate.name,
+                      style: const TextStyle(fontSize: 11),
+                    ),
                     backgroundColor: Colors.white10,
                     visualDensity: VisualDensity.compact,
                   ),
@@ -620,7 +720,11 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
                     // زر حذف الجدول نهائياً
                     IconButton(
                       key: Key('delete_table_btn_${table.id}'),
-                      icon: const Icon(Icons.delete_forever, color: Colors.redAccent, size: 20),
+                      icon: const Icon(
+                        Icons.delete_forever,
+                        color: Colors.redAccent,
+                        size: 20,
+                      ),
                       tooltip: 'حذف الجدول نهائياً من الواجهة والباك إند',
                       onPressed: () => _confirmDeleteTable(table),
                     ),
@@ -630,7 +734,9 @@ class _OwnerEvolutionManagementScreenState extends State<OwnerEvolutionManagemen
                 // زر النشر / إخفاء
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: table.isPublished ? Colors.blueGrey : AppColors.primaryGold,
+                    backgroundColor: table.isPublished
+                        ? Colors.blueGrey
+                        : AppColors.primaryGold,
                   ),
                   onPressed: () => _togglePublishStatus(table),
                   icon: Icon(

@@ -93,7 +93,11 @@ class KingdomSelectorWidget extends StatelessWidget {
           key: const Key('kingdom_selector_btn'),
           borderRadius: BorderRadius.circular(8),
           onTap: memberships.length > 1
-              ? () => _showKingdomSelectionDialog(context, activeService, memberships)
+              ? () => _showKingdomSelectionDialog(
+                  context,
+                  activeService,
+                  memberships,
+                )
               : null,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -127,9 +131,13 @@ class KingdomSelectorWidget extends StatelessWidget {
                 if (!isCompact) ...[
                   const SizedBox(width: 6),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
-                      color: _getRoleBadgeColor(currentRole).withValues(alpha: 0.18),
+                      color: _getRoleBadgeColor(currentRole)
+                          .withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(
@@ -243,7 +251,9 @@ class KingdomSelectorWidget extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: isSelected ? Colors.white : AppColors.primaryBronze,
+                          color: isSelected
+                              ? Colors.white
+                              : AppColors.primaryBronze,
                         ),
                       ),
                     ),
@@ -252,7 +262,9 @@ class KingdomSelectorWidget extends StatelessWidget {
                           ? m.kingdomName
                           : 'مملكة #${m.kingdomNumber}',
                       style: TextStyle(
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                        fontWeight: isSelected
+                            ? FontWeight.bold
+                            : FontWeight.w500,
                       ),
                     ),
                     subtitle: Text(
@@ -263,12 +275,17 @@ class KingdomSelectorWidget extends StatelessWidget {
                       ),
                     ),
                     trailing: isSelected
-                        ? const Icon(Icons.check_circle, color: AppColors.statusSuccess)
+                        ? const Icon(
+                            Icons.check_circle,
+                            color: AppColors.statusSuccess,
+                          )
                         : null,
                     onTap: () async {
                       Navigator.of(ctx).pop();
                       try {
-                        await activeService.switchActiveKingdom(m.kingdomNumber);
+                        await activeService.switchActiveKingdom(
+                          m.kingdomNumber,
+                        );
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(

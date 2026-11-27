@@ -62,7 +62,8 @@ class MonsterEnergyCalculatorEngine {
     required int baseCost,
     double staminaReductionPercent = 0.0,
   }) {
-    final discountMultiplier = 1.0 - (staminaReductionPercent / 100.0).clamp(0.0, 0.5);
+    final discountMultiplier =
+        1.0 - (staminaReductionPercent / 100.0).clamp(0.0, 0.5);
     final cost = (baseCost * discountMultiplier).round();
     return cost < 5 ? 5 : cost;
   }
@@ -84,11 +85,15 @@ class MonsterEnergyCalculatorEngine {
       staminaReductionPercent: staminaReductionPercent.toDouble(),
     );
 
-    final potionsStamina = (potion10Count * 10) + (potion50Count * 50) + (potion100Count * 100);
+    final potionsStamina =
+        (potion10Count * 10) + (potion50Count * 50) + (potion100Count * 100);
     final totalStaminaAvailable = currentStamina + potionsStamina;
 
-    final possibleAttacks = effectiveCost > 0 ? (totalStaminaAvailable ~/ effectiveCost) : 0;
-    final remainingStamina = totalStaminaAvailable - (possibleAttacks * effectiveCost);
+    final possibleAttacks = effectiveCost > 0
+        ? (totalStaminaAvailable ~/ effectiveCost)
+        : 0;
+    final remainingStamina =
+        totalStaminaAvailable - (possibleAttacks * effectiveCost);
 
     final xpPerMonster = estimateBaseXpForMonster(monsterLevel);
 

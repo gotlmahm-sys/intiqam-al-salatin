@@ -23,21 +23,24 @@ class LocalAuditRepository implements AuditRepository {
     StorageScopeResolver? scopeResolver,
     String? scopedUserId,
     SupabaseAuthService? authService,
-  }) : _scopeResolver = scopeResolver ??
-            StorageScopeResolver(
-              fixedUserId: scopedUserId,
-              authService: authService ?? SupabaseAuthService.instance,
-            );
+  }) : _scopeResolver =
+           scopeResolver ??
+           StorageScopeResolver(
+             fixedUserId: scopedUserId,
+             authService: authService ?? SupabaseAuthService.instance,
+           );
 
   @override
   Future<List<AuditLogEntry>> getAuditLogs({String? userId}) async {
     final prefs = await SharedPreferences.getInstance();
-    final rawList = await _scopeResolver.readScopedStringList(
-      prefs,
-      _auditBaseKey,
-      overrideUserId: userId,
-      legacyKey: _legacyAuditKey,
-    ) ?? [];
+    final rawList =
+        await _scopeResolver.readScopedStringList(
+          prefs,
+          _auditBaseKey,
+          overrideUserId: userId,
+          legacyKey: _legacyAuditKey,
+        ) ??
+        [];
 
     final list = <AuditLogEntry>[];
     for (final raw in rawList) {

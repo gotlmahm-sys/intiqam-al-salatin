@@ -33,24 +33,27 @@ void main() {
       expect(record.isRevokedStatus, isFalse);
     });
 
-    test('2. Revoking code sets isRevokedStatus to true and blocks redemption', () async {
-      final service = SupabaseAuthService();
-      final record = await service.createFastLinkingCode(
-        kingdomId: 'k-1001',
-        targetRole: 'player',
-        targetCoordinatorId: 'coord-999',
-      );
+    test(
+      '2. Revoking code sets isRevokedStatus to true and blocks redemption',
+      () async {
+        final service = SupabaseAuthService();
+        final record = await service.createFastLinkingCode(
+          kingdomId: 'k-1001',
+          targetRole: 'player',
+          targetCoordinatorId: 'coord-999',
+        );
 
-      expect(record.isActive, isTrue);
+        expect(record.isActive, isTrue);
 
-      final revoked = await service.revokeInvitation(record.id);
-      expect(revoked, isTrue);
+        final revoked = await service.revokeInvitation(record.id);
+        expect(revoked, isTrue);
 
-      // Attempt to redeem revoked code
-      final redeemRes = await service.redeemInvitationCode(record.rawCode!);
-      expect(redeemRes.success, isFalse);
-      expect(redeemRes.errorMessage, contains('إلغاء'));
-    });
+        // Attempt to redeem revoked code
+        final redeemRes = await service.redeemInvitationCode(record.rawCode!);
+        expect(redeemRes.success, isFalse);
+        expect(redeemRes.errorMessage, contains('إلغاء'));
+      },
+    );
 
     test('3. Expired code is rejected and cannot be redeemed', () async {
       final service = SupabaseAuthService();
@@ -68,11 +71,13 @@ void main() {
       );
       expect(expiredRecord.isActive, isFalse);
 
-      service.registerLocalPendingUser(PendingApprovalUser(
-        id: 'u-temp',
-        email: 't@t.com',
-        createdAt: DateTime.now(),
-      ));
+      service.registerLocalPendingUser(
+        PendingApprovalUser(
+          id: 'u-temp',
+          email: 't@t.com',
+          createdAt: DateTime.now(),
+        ),
+      );
 
       // Test redemption with custom service or simulate expired
       final fast = await service.createFastLinkingCode(kingdomId: 'k-1001');
@@ -128,130 +133,154 @@ void main() {
       expect(loaded.combatPower, 2500000.0);
     });
 
-    test('5. Failed redemption leaves existing coordinator completely untouched', () async {
-      final service = SupabaseAuthService();
-      final repository = LocalPlayerProfileRepository();
+    test(
+      '5. Failed redemption leaves existing coordinator completely untouched',
+      () async {
+        final service = SupabaseAuthService();
+        final repository = LocalPlayerProfileRepository();
 
-      final initialProfile = PlayerProfile(
-        id: 'player-test-02',
-        playerUid: 'UID-9900',
-        coordinatorName: 'منسق ثابت لا يتغير',
-        updatedAt: DateTime(2026, 10, 13),
-      );
-      await repository.saveProfile(initialProfile);
+        final initialProfile = PlayerProfile(
+          id: 'player-test-02',
+          playerUid: 'UID-9900',
+          coordinatorName: 'منسق ثابت لا يتغير',
+          updatedAt: DateTime(2026, 10, 13),
+        );
+        await repository.saveProfile(initialProfile);
 
-      // Try invalid code
-      final badRes = await service.redeemInvitationCode('000000');
-      expect(badRes.success, isFalse);
+        // Try invalid code
+        final badRes = await service.redeemInvitationCode('000000');
+        expect(badRes.success, isFalse);
 
-      // Profile remains untouched
-      final loaded = await repository.getProfile();
-      expect(loaded.coordinatorName, 'منسق ثابت لا يتغير');
-    });
+        // Profile remains untouched
+        final loaded = await repository.getProfile();
+        expect(loaded.coordinatorName, 'منسق ثابت لا يتغير');
+      },
+    );
   });
 
   group('UI Tests: Coordinator Linking & Transfer', () {
-    testWidgets('1. CoordinatorAdminPanel displays target coordinator dropdown, code, status, and revoke button',
-        (tester) async {
-      final service = SupabaseAuthService();
+    testWidgets(
+      '1. CoordinatorAdminPanel displays target coordinator dropdown, code, status, and revoke button',
+      (tester) async {
+        final service = SupabaseAuthService();
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: CoordinatorAdminPanel(
-            onToggleTheme: () {},
-            isDarkMode: true,
-            kingdomId: 'k-1001',
-            authService: service,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: CoordinatorAdminPanel(
+              onToggleTheme: () {},
+              isDarkMode: true,
+              kingdomId: 'k-1001',
+              authService: service,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Switch to Tab 2 (الدعوات والربط السريع)
-      await tester.tap(find.text('الدعوات والربط السريع'));
-      await tester.pumpAndSettle();
+        // Switch to Tab 2 (الدعوات والربط السريع)
+        await tester.tap(find.text('الدعوات والربط السريع'));
+        await tester.pumpAndSettle();
 
-      // Verify Target Coordinator dropdown exists
-      expect(find.byKey(const Key('target_coordinator_dropdown')), findsOneWidget);
+        // Verify Target Coordinator dropdown exists
+        expect(
+          find.byKey(const Key('target_coordinator_dropdown')),
+          findsOneWidget,
+        );
 
-      // Generate Fast Code
-      await tester.tap(find.byKey(const Key('generate_fast_code_btn')));
-      await tester.pumpAndSettle();
+        // Generate Fast Code
+        await tester.tap(find.byKey(const Key('generate_fast_code_btn')));
+        await tester.pumpAndSettle();
 
-      // Verify Code display and Revoke button exist
-      expect(find.byKey(const Key('fast_linking_code_display')), findsOneWidget);
-      expect(find.byKey(const Key('copy_fast_code_btn')), findsOneWidget);
-      expect(find.byKey(const Key('revoke_fast_code_btn')), findsOneWidget);
+        // Verify Code display and Revoke button exist
+        expect(
+          find.byKey(const Key('fast_linking_code_display')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('copy_fast_code_btn')), findsOneWidget);
+        expect(find.byKey(const Key('revoke_fast_code_btn')), findsOneWidget);
 
-      // Tap Revoke button and confirm dialog
-      await tester.tap(find.byKey(const Key('revoke_fast_code_btn')));
-      await tester.pumpAndSettle();
+        // Tap Revoke button and confirm dialog
+        await tester.tap(find.byKey(const Key('revoke_fast_code_btn')));
+        await tester.pumpAndSettle();
 
-      expect(find.text('تأكيد إلغاء الرمز'), findsOneWidget);
-      await tester.tap(find.text('إلغاء الرمز').last);
-      await tester.pumpAndSettle();
+        expect(find.text('تأكيد إلغاء الرمز'), findsOneWidget);
+        await tester.tap(find.text('إلغاء الرمز').last);
+        await tester.pumpAndSettle();
 
-      // Verify status turns into Revoked
-      expect(find.text('تم إلغاء الرمز (Revoked)'), findsOneWidget);
-      expect(find.byKey(const Key('renew_fast_code_btn')), findsOneWidget);
-    });
+        // Verify status turns into Revoked
+        expect(find.text('تم إلغاء الرمز (Revoked)'), findsOneWidget);
+        expect(find.byKey(const Key('renew_fast_code_btn')), findsOneWidget);
+      },
+    );
 
-    testWidgets('2. PlayerProfileScreen displays read-only coordinator and supports coordinator change via code',
-        (tester) async {
-      final service = SupabaseAuthService();
-      final repository = LocalPlayerProfileRepository();
+    testWidgets(
+      '2. PlayerProfileScreen displays read-only coordinator and supports coordinator change via code',
+      (tester) async {
+        final service = SupabaseAuthService();
+        final repository = LocalPlayerProfileRepository();
 
-      await repository.saveProfile(
-        PlayerProfile(
-          id: 'player-ui-01',
-          playerUid: 'UID-12345',
-          playerName: 'أمير الصمود',
-          coordinatorName: 'المنسق القديم',
-          updatedAt: DateTime(2026, 10, 13),
-        ),
-      );
-
-      // Create a valid linking code
-      final codeRecord = await service.createFastLinkingCode(
-        kingdomId: 'k-1001',
-        targetCoordinatorId: 'المنسق الجديد المعتمد',
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: PlayerProfileScreen(
-            onToggleTheme: () {},
-            isDarkMode: true,
-            repository: repository,
+        await repository.saveProfile(
+          PlayerProfile(
+            id: 'player-ui-01',
+            playerUid: 'UID-12345',
+            playerName: 'أمير الصمود',
+            coordinatorName: 'المنسق القديم',
+            updatedAt: DateTime(2026, 10, 13),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
 
-      // Verify current coordinator is displayed read-only
-      expect(find.byKey(const Key('player_current_coordinator_display')), findsOneWidget);
-      expect(find.text('المنسق القديم'), findsOneWidget);
+        // Create a valid linking code
+        final codeRecord = await service.createFastLinkingCode(
+          kingdomId: 'k-1001',
+          targetCoordinatorId: 'المنسق الجديد المعتمد',
+        );
 
-      // Verify change coordinator input and submit button exist
-      expect(find.byKey(const Key('coordinator_link_code_input')), findsOneWidget);
-      expect(find.byKey(const Key('submit_coordinator_change_btn')), findsOneWidget);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PlayerProfileScreen(
+              onToggleTheme: () {},
+              isDarkMode: true,
+              repository: repository,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      // Enter valid fast linking code and submit
-      await tester.enterText(
-        find.byKey(const Key('coordinator_link_code_input')),
-        codeRecord.rawCode!,
-      );
-      await tester.pumpAndSettle();
+        // Verify current coordinator is displayed read-only
+        expect(
+          find.byKey(const Key('player_current_coordinator_display')),
+          findsOneWidget,
+        );
+        expect(find.text('المنسق القديم'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('submit_coordinator_change_btn')));
-      await tester.pumpAndSettle();
+        // Verify change coordinator input and submit button exist
+        expect(
+          find.byKey(const Key('coordinator_link_code_input')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('submit_coordinator_change_btn')),
+          findsOneWidget,
+        );
 
-      // Verify that coordinator is updated to new coordinator
-      expect(find.text('المنسق الجديد المعتمد'), findsOneWidget);
+        // Enter valid fast linking code and submit
+        await tester.enterText(
+          find.byKey(const Key('coordinator_link_code_input')),
+          codeRecord.rawCode!,
+        );
+        await tester.pumpAndSettle();
 
-      // Verify profile in repository was updated
-      final updated = await repository.getProfile();
-      expect(updated.coordinatorName, 'المنسق الجديد المعتمد');
-    });
+        await tester.tap(
+          find.byKey(const Key('submit_coordinator_change_btn')),
+        );
+        await tester.pumpAndSettle();
+
+        // Verify that coordinator is updated to new coordinator
+        expect(find.text('المنسق الجديد المعتمد'), findsOneWidget);
+
+        // Verify profile in repository was updated
+        final updated = await repository.getProfile();
+        expect(updated.coordinatorName, 'المنسق الجديد المعتمد');
+      },
+    );
   });
 }

@@ -34,16 +34,15 @@ class SeedTitan300TableData {
 
   /// قسم «عيوش»
   static EvolutionCategory get ayooshCategory => EvolutionCategory(
-        id: categoryId,
-        name: categoryName,
-        description:
-            'قسم عيوش المعتمد لجداول ترقيات وتكاليف المارد التكتيكي الجديد بالتخفيض من ليفيل 1 إلى 300',
-        publisherName: 'الناشر الرسمي',
-        keywords: tableKeywords,
-        isActive: true,
-        createdAt: DateTime.utc(2026, 10, 28),
-        updatedAt: DateTime.utc(2026, 10, 28),
-      );
+    id: categoryId,
+    name: categoryName,
+    description: 'قسم عيوش المعتمد لجداول ترقيات وتكاليف المارد التكتيكي الجديد بالتخفيض من ليفيل 1 إلى 300',
+    publisherName: 'الناشر الرسمي',
+    keywords: tableKeywords,
+    isActive: true,
+    createdAt: DateTime.utc(2026, 10, 28),
+    updatedAt: DateTime.utc(2026, 10, 28),
+  );
 
   /// خريطة تكاليف المستويات المفصلية المعتمدة في اللعبة (المورد الثاني المستقل)
   static const Map<int, num> verifiedMilestoneCosts = {
@@ -115,9 +114,7 @@ class SeedTitan300TableData {
       final fCost = flameCosts[lvl] ?? 0;
       final mCost = verifiedMilestoneCosts[lvl];
 
-      final costsMap = <String, num>{
-        flameResourceName: fCost,
-      };
+      final costsMap = <String, num>{flameResourceName: fCost};
 
       if (mCost != null && mCost > 0) {
         costsMap[milestoneResourceName] = mCost;
@@ -148,8 +145,7 @@ class SeedTitan300TableData {
       tableName: tableName,
       evolutionType: 'تطوير المارد بالتخفيض',
       publisherName: 'الناشر الرسمي',
-      description:
-          'جدول المارد الجديد بالتخفيض من ليفيل 1 إلى ليفيل 300 المعتمد بقسم عيوش مع فصل تكلفة لهب عن المورد المفصلي.',
+      description: 'جدول المارد الجديد بالتخفيض من ليفيل 1 إلى ليفيل 300 المعتمد بقسم عيوش مع فصل تكلفة لهب عن المورد المفصلي.',
       keywords: tableKeywords,
       status: status,
       levelMeaning: LevelCostMeaning.transitionToLevel,

@@ -50,11 +50,11 @@ class KingdomSummary {
   });
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'kingdom_number': kingdomNumber,
-        'name': name,
-        'owner_id': ownerId,
-      };
+    'id': id,
+    'kingdom_number': kingdomNumber,
+    'name': name,
+    'owner_id': ownerId,
+  };
 
   factory KingdomSummary.fromMap(Map<String, dynamic> map) {
     return KingdomSummary(
@@ -138,18 +138,17 @@ class KingdomMembership {
   }
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'kingdom_id': kingdomId,
-        'user_id': userId,
-        'kingdom_number': kingdomNumber,
-        'kingdom_name': kingdomName,
-        'role_in_kingdom': roleInKingdom.apiKey,
-        'granted_permissions':
-            grantedPermissions.map((p) => p.apiKey).toList(),
-        'membership_status': membershipStatus.apiKey,
-        'coordinator_id': coordinatorId,
-        'joined_at': joinedAt.toIso8601String(),
-      };
+    'id': id,
+    'kingdom_id': kingdomId,
+    'user_id': userId,
+    'kingdom_number': kingdomNumber,
+    'kingdom_name': kingdomName,
+    'role_in_kingdom': roleInKingdom.apiKey,
+    'granted_permissions': grantedPermissions.map((p) => p.apiKey).toList(),
+    'membership_status': membershipStatus.apiKey,
+    'coordinator_id': coordinatorId,
+    'joined_at': joinedAt.toIso8601String(),
+  };
 
   String toJson() => jsonEncode(toMap());
 

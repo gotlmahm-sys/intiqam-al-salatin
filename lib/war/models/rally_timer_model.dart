@@ -12,11 +12,11 @@ import 'package:flutter/material.dart';
 
 /// حالات العداد التنازلي
 enum RallyTimerState {
-  idle,       // لا يعمل بعد
-  running,    // يعمل ويعدّ تنازلياً
-  warning,    // اقترب من الصفر (يحدد المنسق العتبة)
-  expired,    // وصل للصفر
-  renewed,    // تم التجديد للدورة التالية
+  idle, // لا يعمل بعد
+  running, // يعمل ويعدّ تنازلياً
+  warning, // اقترب من الصفر (يحدد المنسق العتبة)
+  expired, // وصل للصفر
+  renewed, // تم التجديد للدورة التالية
 }
 
 /// تصنيفات ومباني الحرب التكتيكية المعتمدة
@@ -31,7 +31,12 @@ class RallyTacticalClassification {
   static const String throne = 'العرش';
   static const String lion = 'الأسد';
   static const String eagle = 'النسر';
-  static const List<String> officialBuildings = [lighthouse, throne, lion, eagle];
+  static const List<String> officialBuildings = [
+    lighthouse,
+    throne,
+    lion,
+    eagle,
+  ];
 }
 
 /// نموذج بيانات عداد حشد واحد (لاعب واحد)
@@ -82,12 +87,13 @@ class RallyTimer {
     this.adjustmentStep = 1,
     this.isAutoRenewing = false,
     this.assignedBuilding,
-  })  : remainingSeconds = defaultDurationSeconds,
-        state = RallyTimerState.idle,
-        lastUpdatedAt = DateTime.now().toUtc();
+  }) : remainingSeconds = defaultDurationSeconds,
+       state = RallyTimerState.idle,
+       lastUpdatedAt = DateTime.now().toUtc();
 
   /// هل الوقت أقل من عتبة التحذير؟
-  bool get isInWarningZone => remainingSeconds <= warningThresholdSeconds && remainingSeconds > 0;
+  bool get isInWarningZone =>
+      remainingSeconds <= warningThresholdSeconds && remainingSeconds > 0;
 
   /// هل الوقت انتهى؟
   bool get isExpired => remainingSeconds <= 0;
@@ -103,8 +109,10 @@ class RallyTimer {
 
   /// لون العداد حسب الحالة
   Color get timerColor {
-    if (isExpired || state == RallyTimerState.expired) return Colors.red.shade700;
-    if (isInWarningZone || state == RallyTimerState.warning) return Colors.orange.shade700;
+    if (isExpired || state == RallyTimerState.expired)
+      return Colors.red.shade700;
+    if (isInWarningZone || state == RallyTimerState.warning)
+      return Colors.orange.shade700;
     if (state == RallyTimerState.renewed) return Colors.blue.shade600;
     return Colors.green.shade700;
   }
@@ -167,19 +175,19 @@ class RallyTimer {
 
   /// تحويل لخريطة للتخزين المحلي
   Map<String, dynamic> toJson() => {
-        'playerId': playerId,
-        'playerName': playerName,
-        'classification': classification,
-        'castleRole': castleRole,
-        'defaultDurationSeconds': defaultDurationSeconds,
-        'remainingSeconds': remainingSeconds,
-        'state': state.name,
-        'warningThresholdSeconds': warningThresholdSeconds,
-        'adjustmentStep': adjustmentStep,
-        'isAutoRenewing': isAutoRenewing,
-        'assignedBuilding': assignedBuilding,
-        'lastUpdatedAt': lastUpdatedAt?.toIso8601String(),
-      };
+    'playerId': playerId,
+    'playerName': playerName,
+    'classification': classification,
+    'castleRole': castleRole,
+    'defaultDurationSeconds': defaultDurationSeconds,
+    'remainingSeconds': remainingSeconds,
+    'state': state.name,
+    'warningThresholdSeconds': warningThresholdSeconds,
+    'adjustmentStep': adjustmentStep,
+    'isAutoRenewing': isAutoRenewing,
+    'assignedBuilding': assignedBuilding,
+    'lastUpdatedAt': lastUpdatedAt?.toIso8601String(),
+  };
 
   /// استعادة من خريطة محفوظة مع تصحيح الانجراف الزمني
   factory RallyTimer.fromJson(Map<String, dynamic> json) {
@@ -208,7 +216,10 @@ class RallyTimer {
       if (lastUpdatedStr != null) {
         final lastUpdated = DateTime.tryParse(lastUpdatedStr);
         if (lastUpdated != null) {
-          final elapsed = DateTime.now().toUtc().difference(lastUpdated).inSeconds;
+          final elapsed = DateTime.now()
+              .toUtc()
+              .difference(lastUpdated)
+              .inSeconds;
           timer.remainingSeconds -= elapsed;
 
           if (timer.remainingSeconds <= 0 && !timer.isAutoRenewing) {
@@ -260,22 +271,23 @@ class RallyTimerSettings {
     int? defaultAdjustmentStep,
     bool? autoRenew,
     bool? sortAscending,
-  }) =>
-      RallyTimerSettings(
-        defaultDurationSeconds: defaultDurationSeconds ?? this.defaultDurationSeconds,
-        warningThresholdSeconds: warningThresholdSeconds ?? this.warningThresholdSeconds,
-        defaultAdjustmentStep: defaultAdjustmentStep ?? this.defaultAdjustmentStep,
-        autoRenew: autoRenew ?? this.autoRenew,
-        sortAscending: sortAscending ?? this.sortAscending,
-      );
+  }) => RallyTimerSettings(
+    defaultDurationSeconds:
+        defaultDurationSeconds ?? this.defaultDurationSeconds,
+    warningThresholdSeconds:
+        warningThresholdSeconds ?? this.warningThresholdSeconds,
+    defaultAdjustmentStep: defaultAdjustmentStep ?? this.defaultAdjustmentStep,
+    autoRenew: autoRenew ?? this.autoRenew,
+    sortAscending: sortAscending ?? this.sortAscending,
+  );
 
   Map<String, dynamic> toJson() => {
-        'defaultDurationSeconds': defaultDurationSeconds,
-        'warningThresholdSeconds': warningThresholdSeconds,
-        'defaultAdjustmentStep': defaultAdjustmentStep,
-        'autoRenew': autoRenew,
-        'sortAscending': sortAscending,
-      };
+    'defaultDurationSeconds': defaultDurationSeconds,
+    'warningThresholdSeconds': warningThresholdSeconds,
+    'defaultAdjustmentStep': defaultAdjustmentStep,
+    'autoRenew': autoRenew,
+    'sortAscending': sortAscending,
+  };
 
   factory RallyTimerSettings.fromJson(Map<String, dynamic> json) =>
       RallyTimerSettings(

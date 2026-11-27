@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -163,35 +164,38 @@ void main() {
       );
     });
 
-    test('6. WarConflictResolutionPolicy rejects cross-kingdom entry merge', () {
-      final entryK100 = WarEntry(
-        id: 'entry_same_id',
-        warId: 'war_1',
-        intervalId: 'int_1',
-        playerId: 'player_1',
-        intervalNumber: 1,
-        recordedAt: DateTime.utc(2026, 10, 20, 10, 0),
-        kingdomNumber: 100,
-      );
+    test(
+      '6. WarConflictResolutionPolicy rejects cross-kingdom entry merge',
+      () {
+        final entryK100 = WarEntry(
+          id: 'entry_same_id',
+          warId: 'war_1',
+          intervalId: 'int_1',
+          playerId: 'player_1',
+          intervalNumber: 1,
+          recordedAt: DateTime.utc(2026, 10, 20, 10, 0),
+          kingdomNumber: 100,
+        );
 
-      final entryK500 = WarEntry(
-        id: 'entry_same_id',
-        warId: 'war_1',
-        intervalId: 'int_1',
-        playerId: 'player_1',
-        intervalNumber: 1,
-        recordedAt: DateTime.utc(2026, 10, 20, 10, 5),
-        kingdomNumber: 500,
-      );
+        final entryK500 = WarEntry(
+          id: 'entry_same_id',
+          warId: 'war_1',
+          intervalId: 'int_1',
+          playerId: 'player_1',
+          intervalNumber: 1,
+          recordedAt: DateTime.utc(2026, 10, 20, 10, 5),
+          kingdomNumber: 500,
+        );
 
-      expect(
-        () => WarConflictResolutionPolicy.resolveEntryConflict(
-          existing: entryK100,
-          incoming: entryK500,
-        ),
-        throwsA(isA<KingdomMismatchException>()),
-      );
-    });
+        expect(
+          () => WarConflictResolutionPolicy.resolveEntryConflict(
+            existing: entryK100,
+            incoming: entryK500,
+          ),
+          throwsA(isA<KingdomMismatchException>()),
+        );
+      },
+    );
 
     // ------------------------------------------------------------------------
     // المجموعة الثالثة: اختبارات فض التعارض الحبيبي غير الإتلافي
@@ -298,7 +302,10 @@ void main() {
       expect(result.hasConflicts, isTrue);
       expect(result.resolved.isSettled, isTrue);
       expect(result.resolved.settlementId, equals('settlement_token_xyz'));
-      expect(result.strategy, equals(ConflictResolutionStrategy.settlementImmutable));
+      expect(
+        result.strategy,
+        equals(ConflictResolutionStrategy.settlementImmutable),
+      );
     });
 
     test('10. End-to-end repository test: Conflict fields generate CoordinatorAuditLog entries', () async {
@@ -330,13 +337,18 @@ void main() {
       await warRepository.saveEntry(entryV1Concurrent);
 
       final savedEntries = await warRepository.getEntries('war_audit_test');
-      final resolved = savedEntries.firstWhere((e) => e.id == 'entry_audit_conflict');
+      final resolved = savedEntries.firstWhere(
+        (e) => e.id == 'entry_audit_conflict',
+      );
       expect(resolved.armyLost, equals(14000));
       expect(resolved.conflictLog, isNotNull);
 
       // التحقق من توثيق النتيجة في سجل تدقيق المنسق
       final auditLogs = await warRepository.getAuditLogs('war_audit_test');
-      expect(auditLogs.any((l) => l.action == 'conflict_field_resolved'), isTrue);
+      expect(
+        auditLogs.any((l) => l.action == 'conflict_field_resolved'),
+        isTrue,
+      );
     });
   });
 }

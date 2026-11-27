@@ -10,15 +10,17 @@
 library;
 
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
+
 import 'war_models.dart';
 
 /// أنماط تكرار مواعيد الحروب
 enum WarRecurrence {
-  weekly,    // أسبوعي (نفس اليوم من كل أسبوع)
-  biweekly,  // كل أسبوعين
-  monthly,   // شهري
-  oneTime,   // موعد استثنائي لمرة واحدة
+  weekly, // أسبوعي (نفس اليوم من كل أسبوع)
+  biweekly, // كل أسبوعين
+  monthly, // شهري
+  oneTime, // موعد استثنائي لمرة واحدة
 }
 
 extension WarRecurrenceExt on WarRecurrence {
@@ -246,10 +248,12 @@ class KingdomWarSchedule {
       isActive: map['is_active'] as bool? ?? true,
       notes: map['notes']?.toString() ?? '',
       createdAt: map['created_at'] != null
-          ? DateTime.tryParse(map['created_at'].toString())?.toUtc() ?? DateTime.now().toUtc()
+          ? DateTime.tryParse(map['created_at'].toString())?.toUtc() ??
+                DateTime.now().toUtc()
           : DateTime.now().toUtc(),
       updatedAt: map['updated_at'] != null
-          ? DateTime.tryParse(map['updated_at'].toString())?.toUtc() ?? DateTime.now().toUtc()
+          ? DateTime.tryParse(map['updated_at'].toString())?.toUtc() ??
+                DateTime.now().toUtc()
           : DateTime.now().toUtc(),
     );
   }

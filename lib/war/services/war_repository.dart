@@ -20,6 +20,9 @@ import 'war_conflict_resolution_policy.dart';
 import 'war_data_migration_service.dart';
 
 export '../models/war_building_objective.dart';
+export '../../core/errors/optimistic_lock_exception.dart';
+export '../../core/errors/unauthorized_operation_exception.dart';
+export '../../core/errors/war_settlement_exception.dart';
 
 /// استثناء فشل المزامنة السحابية الصارمة (Online-First Sync Exception - REQ §2.1)
 class OnlineFirstSyncException implements Exception {
@@ -36,13 +39,31 @@ class OnlineFirstSyncException implements Exception {
 abstract class WarRepository {
   // الحروب
   Future<List<WarEntity>> getWars({String? userId, int? kingdomNumber});
-  Future<WarEntity?> getWarById(String id, {String? userId, int? kingdomNumber});
-  Future<void> saveWar(WarEntity war, {AppRole? callerRole, String? userId, int? kingdomNumber, bool requireOnlineConfirmation = false});
+  Future<WarEntity?> getWarById(
+    String id, {
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<void> saveWar(
+    WarEntity war, {
+    AppRole? callerRole,
+    String? userId,
+    int? kingdomNumber,
+    bool requireOnlineConfirmation = false,
+  });
   Future<void> deleteWar(String id, {String? userId, int? kingdomNumber});
 
   // اللقطات
-  Future<List<WarSnapshot>> getSnapshots(String warId, {String? userId});
-  Future<void> saveSnapshot(WarSnapshot snapshot, {String? userId});
+  Future<List<WarSnapshot>> getSnapshots(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<void> saveSnapshot(
+    WarSnapshot snapshot, {
+    String? userId,
+    int? kingdomNumber,
+  });
 
   // القوالب
   Future<List<WarTemplate>> getTemplates({String? userId});
@@ -50,15 +71,40 @@ abstract class WarRepository {
   Future<void> deleteTemplate(String id, {String? userId});
 
   // المشاركون
-  Future<List<WarParticipant>> getParticipants(String warId, {String? userId});
-  Future<void> saveParticipant(WarParticipant participant, {String? userId});
+  Future<List<WarParticipant>> getParticipants(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<void> saveParticipant(
+    WarParticipant participant, {
+    String? userId,
+    int? kingdomNumber,
+  });
 
   // المباني والأهداف التكتيكية وهجوم/دفاع القصر (REQ §5)
-  Future<List<WarBuildingObjective>> getObjectives(String warId, {String? userId});
-  Future<void> saveObjective(WarBuildingObjective objective, {String? userId});
-  Future<void> deleteObjective(String id, {String? userId});
-  Future<List<PlayerObjectiveAssignment>> getObjectiveAssignments(String warId, {String? objectiveId, String? userId});
-  Future<void> assignPlayerToObjective(PlayerObjectiveAssignment assignment, {String? userId});
+  Future<List<WarBuildingObjective>> getObjectives(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<void> saveObjective(
+    WarBuildingObjective objective, {
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<void> deleteObjective(String id, {String? userId, int? kingdomNumber});
+  Future<List<PlayerObjectiveAssignment>> getObjectiveAssignments(
+    String warId, {
+    String? objectiveId,
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<void> assignPlayerToObjective(
+    PlayerObjectiveAssignment assignment, {
+    String? userId,
+    int? kingdomNumber,
+  });
   Future<void> reassignPlayerObjective({
     required String assignmentId,
     required String newObjectiveId,
@@ -66,21 +112,47 @@ abstract class WarRepository {
     required String reason,
     required String reassignedBy,
     String? userId,
+    int? kingdomNumber,
   });
 
   // الفترات والإدخالات
-  Future<List<WarInterval>> getIntervals(String warId, {String? userId});
-  Future<void> saveInterval(WarInterval interval, {String? userId});
-  Future<void> generateDefaultIntervals(WarEntity war, {String? userId});
-  Future<List<WarEntry>> getEntries(String warId, {String? userId});
-  Future<List<WarEntry>> getAuthoritativeEntries(String warId, {String? userId});
+  Future<List<WarInterval>> getIntervals(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<void> saveInterval(
+    WarInterval interval, {
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<void> generateDefaultIntervals(
+    WarEntity war, {
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<List<WarEntry>> getEntries(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<List<WarEntry>> getAuthoritativeEntries(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+    bool approvedOnly = false,
+  });
   Future<void> saveEntry(
     WarEntry entry, {
     WarInterval? interval,
     DateTime? serverTimeUtc,
     bool isCoordinatorAction = false,
     String? userId,
+    int? kingdomNumber,
     bool requireOnlineConfirmation = false,
+    AppRole? callerRole,
+    Set<AssistantPermission>? callerPermissions,
+    bool isAssistantExpired = false,
   });
 
   Future<void> approveEntry(
@@ -94,16 +166,40 @@ abstract class WarRepository {
   });
 
   // الخصوم ومسيراتهم
-  Future<List<WarOpponentKingdom>> getOpponents(String warId, {String? userId});
-  Future<void> saveOpponent(WarOpponentKingdom opponent, {String? userId});
+  Future<List<WarOpponentKingdom>> getOpponents(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<void> saveOpponent(
+    WarOpponentKingdom opponent, {
+    String? userId,
+    int? kingdomNumber,
+  });
 
   // سجل تدقيق المنسق
-  Future<List<CoordinatorAuditLog>> getAuditLogs(String warId, {String? userId});
-  Future<void> logCoordinatorAction(CoordinatorAuditLog log, {String? userId});
+  Future<List<CoordinatorAuditLog>> getAuditLogs(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<void> logCoordinatorAction(
+    CoordinatorAuditLog log, {
+    String? userId,
+    int? kingdomNumber,
+  });
 
   // مرفقات المعارك (REQ-47)
-  Future<List<WarAttachment>> getAttachments(String warId, {String? userId});
-  Future<void> saveAttachment(WarAttachment attachment, {String? userId});
+  Future<List<WarAttachment>> getAttachments(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<void> saveAttachment(
+    WarAttachment attachment, {
+    String? userId,
+    int? kingdomNumber,
+  });
 
   // مراجعة واعتماد استهلاك الحرب (Settlement Lifecycle)
   Future<WarSettlementPreview> previewWarSettlement(
@@ -127,8 +223,36 @@ abstract class WarRepository {
     int? kingdomNumber,
   });
 
+  // تصحيح تسوية الحرب والعمليات المستقلة (Post-Settlement Correction & Transactions)
+  Future<WarCorrectionRecord> correctWarSettlement({
+    required String warId,
+    required String settlementId,
+    required String operatorId,
+    required String reason,
+    required String affectedPlayerId,
+    Map<String, dynamic> correctionDetails = const {},
+    AppRole? callerRole,
+    String? userId,
+    int? kingdomNumber,
+  });
+
+  Future<List<WarCorrectionRecord>> getWarCorrections(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  });
+
+  Future<List<ConsumptionTransaction>> getWarConsumptionTransactions(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  });
+
   // جدول مواعيد حروب الممالك (Kingdom War Schedules)
-  Future<List<KingdomWarSchedule>> getWarSchedules({String? kingdomId, String? userId});
+  Future<List<KingdomWarSchedule>> getWarSchedules({
+    String? kingdomId,
+    String? userId,
+  });
   Future<void> saveWarSchedule(KingdomWarSchedule schedule, {String? userId});
   Future<void> deleteWarSchedule(String id, {String? userId});
 }
@@ -178,74 +302,333 @@ class LocalWarRepository implements WarRepository {
     ActiveKingdomService? kingdomService,
     PlayerProfileRepository? profileRepo,
     SpeedupConsumptionRepository? speedupRepo,
-  })  : _authService = authService ?? SupabaseAuthService.instance,
-        _kingdomService = kingdomService ?? ActiveKingdomService.instance,
-        _scopeResolver = scopeResolver ??
-            StorageScopeResolver(
-              fixedUserId: scopedUserId,
-              authService: authService ?? SupabaseAuthService.instance,
-            ),
-        _profileRepo = profileRepo ??
-            LocalPlayerProfileRepository(
-              scopeResolver: scopeResolver,
-              scopedUserId: scopedUserId,
-              authService: authService,
-              kingdomService: kingdomService,
-            ),
-        _speedupRepo = speedupRepo ??
-            LocalSpeedupConsumptionRepository(
-              scopeResolver: scopeResolver,
-              scopedUserId: scopedUserId,
-              authService: authService,
-              kingdomService: kingdomService,
-            );
+  }) : _authService = authService ?? SupabaseAuthService.instance,
+       _kingdomService = kingdomService ?? ActiveKingdomService.instance,
+       _scopeResolver =
+           scopeResolver ??
+           StorageScopeResolver(
+             fixedUserId: scopedUserId,
+             authService: authService ?? SupabaseAuthService.instance,
+           ),
+       _profileRepo =
+           profileRepo ??
+           LocalPlayerProfileRepository(
+             scopeResolver: scopeResolver,
+             scopedUserId: scopedUserId,
+             authService: authService,
+             kingdomService: kingdomService,
+           ),
+       _speedupRepo =
+           speedupRepo ??
+           LocalSpeedupConsumptionRepository(
+             scopeResolver: scopeResolver,
+             scopedUserId: scopedUserId,
+             authService: authService,
+             kingdomService: kingdomService,
+           );
 
-  int? _resolveKingdom(int? kingdomNumber) {
-    return kingdomNumber ?? _kingdomService.activeKingdomNumber;
+  static const String _warKingdomIndexKey = 'intiqam_war_kingdom_index_v1';
+  final Map<String, int> _warKingdomCache = {};
+
+  int? _lookupWarKingdom(String warId, SharedPreferences prefs) {
+    final cached = _warKingdomCache[warId];
+    if (cached != null) return cached;
+    final raw = prefs.getString(_warKingdomIndexKey);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final map = jsonDecode(raw) as Map<String, dynamic>;
+        final val = map[warId];
+        if (val is int) {
+          _warKingdomCache[warId] = val;
+          return val;
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  Future<void> _recordWarKingdom(
+    String warId,
+    int kingdomNumber,
+    SharedPreferences prefs,
+  ) async {
+    _warKingdomCache[warId] = kingdomNumber;
+    final raw = prefs.getString(_warKingdomIndexKey);
+    Map<String, dynamic> map = {};
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        map = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      } catch (_) {}
+    }
+    map[warId] = kingdomNumber;
+    await prefs.setString(_warKingdomIndexKey, jsonEncode(map));
+  }
+
+  Future<void> _removeWarKingdom(String warId, SharedPreferences prefs) async {
+    _warKingdomCache.remove(warId);
+    final raw = prefs.getString(_warKingdomIndexKey);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final map = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+        if (map.containsKey(warId)) {
+          map.remove(warId);
+          await prefs.setString(_warKingdomIndexKey, jsonEncode(map));
+        }
+      } catch (_) {}
+    }
+  }
+
+  int? _resolveKingdom(
+    int? kingdomNumber, {
+    String? warId,
+    SharedPreferences? prefs,
+    bool allowActiveKingdomFallback = true,
+  }) {
+    if (kingdomNumber != null) return kingdomNumber;
+    if (warId != null && prefs != null) {
+      final indexed = _lookupWarKingdom(warId, prefs);
+      if (indexed != null) return indexed;
+    }
+    if (allowActiveKingdomFallback) {
+      return _kingdomService.activeKingdomNumber;
+    }
+    return null;
   }
 
   // ------------------------- الحروب -------------------------
   @override
   Future<List<WarEntity>> getWars({String? userId, int? kingdomNumber}) async {
-    final effectiveKingdom = _resolveKingdom(kingdomNumber);
     final prefs = await SharedPreferences.getInstance();
-    final rawList = await _scopeResolver.readScopedKingdomStringList(
-      prefs,
-      _warsBaseKey,
-      kingdomNumber: effectiveKingdom,
-      overrideUserId: userId,
-      legacyKey: _legacyWarsKey,
-    ) ?? [];
+    final effectiveKingdom = _resolveKingdom(kingdomNumber, prefs: prefs);
 
-    final list = WarDataMigrationService.migrateWarJsonList(
-      rawList,
+    final Map<String, WarEntity> warMap = {};
+
+    // 1. قراءة الحروب المشتركة للمملكة إذا وُجد سياق مملكة
+    if (effectiveKingdom != null) {
+      final sharedKey = _scopeResolver.buildSharedKingdomKey(
+        _warsBaseKey,
+        effectiveKingdom,
+      );
+      final rawShared = prefs.getStringList(sharedKey);
+      if (rawShared != null) {
+        final sharedWars = WarDataMigrationService.migrateWarJsonList(
+          rawShared,
+          fallbackKingdomNumber: effectiveKingdom,
+        );
+        for (final w in sharedWars) {
+          warMap[w.id] = w;
+          if (w.kingdomNumber != null) {
+            _warKingdomCache[w.id] = w.kingdomNumber!;
+          }
+        }
+      }
+    } else {
+      // إذا لم يتم تمرير رقم مملكة محدد (استعراض عام بدون سياق مملكة أو مزامنة شاملة):
+      // قراءة الحروب من جميع مفاتيح الممالك المسجلة في الفهرس المحلي
+      final rawIndex = prefs.getString(_warKingdomIndexKey);
+      if (rawIndex != null && rawIndex.isNotEmpty) {
+        try {
+          final indexMap = jsonDecode(rawIndex) as Map<String, dynamic>;
+          final kingdoms = indexMap.values.whereType<int>().toSet();
+          for (final kNum in kingdoms) {
+            final sharedKey = _scopeResolver.buildSharedKingdomKey(
+              _warsBaseKey,
+              kNum,
+            );
+            final rawShared = prefs.getStringList(sharedKey);
+            if (rawShared != null) {
+              final sharedWars = WarDataMigrationService.migrateWarJsonList(
+                rawShared,
+                fallbackKingdomNumber: kNum,
+              );
+              for (final w in sharedWars) {
+                warMap[w.id] = w;
+                if (w.kingdomNumber != null) {
+                  _warKingdomCache[w.id] = w.kingdomNumber!;
+                }
+              }
+            }
+          }
+        } catch (_) {}
+      }
+    }
+
+    // 2. قراءة الحروب من المفتاح المقسم بالمستخدم (للتوافق ولضمان عدم فقدان أي معركة مسجلة محلياً)
+    final rawScoped =
+        await _scopeResolver.readScopedKingdomStringList(
+          prefs,
+          _warsBaseKey,
+          kingdomNumber: effectiveKingdom,
+          overrideUserId: userId,
+          legacyKey: _legacyWarsKey,
+        ) ??
+        [];
+
+    final scopedWars = WarDataMigrationService.migrateWarJsonList(
+      rawScoped,
       fallbackKingdomNumber: effectiveKingdom,
     );
+
+    bool shouldSyncShared = false;
+    for (final w in scopedWars) {
+      if (w.kingdomNumber != null) {
+        _warKingdomCache[w.id] = w.kingdomNumber!;
+      }
+      final existing = warMap[w.id];
+      if (existing == null) {
+        warMap[w.id] = w;
+        shouldSyncShared = true;
+      } else {
+        if ((w.updatedAt ?? DateTime(2000)).isAfter(
+              existing.updatedAt ?? DateTime(2000),
+            ) ||
+            w.version > existing.version) {
+          warMap[w.id] = w;
+          shouldSyncShared = true;
+        }
+      }
+    }
+
+    // مزامنة الحروب إلى المفتاح المشترك للمملكة إن استدعى الأمر
+    if (effectiveKingdom != null && shouldSyncShared && warMap.isNotEmpty) {
+      final sharedKey = _scopeResolver.buildSharedKingdomKey(
+        _warsBaseKey,
+        effectiveKingdom,
+      );
+      final sortedWars = warMap.values.toList()
+        ..sort((a, b) => b.startTime.compareTo(a.startTime));
+      final encoded = sortedWars.map((w) => jsonEncode(w.toMap())).toList();
+      await prefs.setStringList(sharedKey, encoded);
+    }
+
+    // التصفية الصارمة لعزل الممالك (Strict Kingdom Isolation)
+    final list = warMap.values.where((w) {
+      if (effectiveKingdom != null) {
+        return w.kingdomNumber == null || w.kingdomNumber == effectiveKingdom;
+      }
+      return true;
+    }).toList();
+
     list.sort((a, b) => b.startTime.compareTo(a.startTime));
     return list;
   }
 
+  Future<bool> _hasAccessToWar(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final effectiveKingdom =
+        kingdomNumber ??
+        _lookupWarKingdom(warId, prefs) ??
+        _kingdomService.activeKingdomNumber;
+    final war = await getWarById(
+      warId,
+      userId: userId,
+      kingdomNumber: effectiveKingdom,
+    );
+    if (war != null) return true;
+
+    // في حال عدم وجود كائن معركة أصل (كالبيانات التجريبية المعزولة أو الحفظ المستقل للإدخالات والسجلات)، التحقق من وجود المفاتيح محلياً
+    if (kingdomNumber == null) {
+      final baseEntriesKey = '$_entriesBasePrefix$warId';
+      final scopedEntries = await _scopeResolver.readScopedStringList(
+        prefs,
+        baseEntriesKey,
+        overrideUserId: userId,
+      );
+      if (scopedEntries != null && scopedEntries.isNotEmpty) return true;
+
+      final baseAuditKey = '$_auditLogsBasePrefix$warId';
+      final scopedAudit = await _scopeResolver.readScopedStringList(
+        prefs,
+        baseAuditKey,
+        overrideUserId: userId,
+      );
+      if (scopedAudit != null && scopedAudit.isNotEmpty) return true;
+
+      final baseSnapKey = '$_snapshotsBasePrefix$warId';
+      final scopedSnap = await _scopeResolver.readScopedStringList(
+        prefs,
+        baseSnapKey,
+        overrideUserId: userId,
+      );
+      if (scopedSnap != null && scopedSnap.isNotEmpty) return true;
+
+      final basePartKey = '$_participantsBasePrefix$warId';
+      final scopedPart = await _scopeResolver.readScopedStringList(
+        prefs,
+        basePartKey,
+        overrideUserId: userId,
+      );
+      if (scopedPart != null && scopedPart.isNotEmpty) return true;
+
+      final baseObjKey = '$_objectivesBasePrefix$warId';
+      final scopedObj = await _scopeResolver.readScopedStringList(
+        prefs,
+        baseObjKey,
+        overrideUserId: userId,
+      );
+      if (scopedObj != null && scopedObj.isNotEmpty) return true;
+
+      final baseIntKey = '$_intervalsBasePrefix$warId';
+      final scopedInt = await _scopeResolver.readScopedStringList(
+        prefs,
+        baseIntKey,
+        overrideUserId: userId,
+      );
+      if (scopedInt != null && scopedInt.isNotEmpty) return true;
+
+      final baseOppKey = '$_opponentsBasePrefix$warId';
+      final scopedOpp = await _scopeResolver.readScopedStringList(
+        prefs,
+        baseOppKey,
+        overrideUserId: userId,
+      );
+      if (scopedOpp != null && scopedOpp.isNotEmpty) return true;
+
+      final baseAssignKey = '$_assignmentsBasePrefix$warId';
+      final scopedAssign = await _scopeResolver.readScopedStringList(
+        prefs,
+        baseAssignKey,
+        overrideUserId: userId,
+      );
+      if (scopedAssign != null && scopedAssign.isNotEmpty) return true;
+
+      final baseAttachKey = '$_attachmentsBasePrefix$warId';
+      final scopedAttach = await _scopeResolver.readScopedStringList(
+        prefs,
+        baseAttachKey,
+        overrideUserId: userId,
+      );
+      if (scopedAttach != null && scopedAttach.isNotEmpty) return true;
+    }
+    return false;
+  }
+
   @override
-  Future<WarEntity?> getWarById(String id, {String? userId, int? kingdomNumber}) async {
-    final wars = await getWars(userId: userId, kingdomNumber: kingdomNumber);
+  Future<WarEntity?> getWarById(
+    String id, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (kingdomNumber != null) {
+      final indexedKingdom = _lookupWarKingdom(id, prefs);
+      if (indexedKingdom != null && indexedKingdom != kingdomNumber) {
+        // عزل الممالك الصارم: الحرب مسجلة في مملكة أخرى تختلف عن المملكة المطلوبة
+        return null;
+      }
+    }
+    final effectiveKingdom =
+        kingdomNumber ??
+        _lookupWarKingdom(id, prefs) ??
+        _kingdomService.activeKingdomNumber;
+    final wars = await getWars(userId: userId, kingdomNumber: effectiveKingdom);
     try {
       return wars.firstWhere((w) => w.id == id);
     } catch (_) {
-      if (kingdomNumber == null) {
-        final prefs = await SharedPreferences.getInstance();
-        final keys = prefs.getKeys().where((k) => k.contains(_warsBaseKey) || k.contains(_legacyWarsKey));
-        for (final k in keys) {
-          final rawList = prefs.getStringList(k) ?? [];
-          for (final raw in rawList) {
-            try {
-              final map = jsonDecode(raw) as Map<String, dynamic>;
-              if (map['id'] == id) {
-                return WarDataMigrationService.migrateWarMap(map);
-              }
-            } catch (_) {}
-          }
-        }
-      }
       return null;
     }
   }
@@ -258,49 +641,100 @@ class LocalWarRepository implements WarRepository {
     int? kingdomNumber,
     bool requireOnlineConfirmation = false,
   }) async {
-    final effectiveKingdom = _resolveKingdom(kingdomNumber);
+    final effectiveKingdom =
+        _resolveKingdom(kingdomNumber) ?? war.kingdomNumber;
 
     // 1. التحقق الصارم من سياق المملكة وعدم خلط الممالك (Kingdom Isolation Guard)
     if (war.kingdomNumber != null &&
         effectiveKingdom != null &&
         war.kingdomNumber != effectiveKingdom) {
       throw KingdomMismatchException(
-        message: 'رفض العملية: لا يمكن حفظ حرب للمملكة ${war.kingdomNumber} في مساحة تخزين المملكة $effectiveKingdom.',
+        message:
+            'رفض العملية: لا يمكن حفظ حرب للمملكة ${war.kingdomNumber} في مساحة تخزين المملكة $effectiveKingdom.',
         existingKingdomNumber: effectiveKingdom,
         incomingKingdomNumber: war.kingdomNumber,
       );
     }
 
     // 2. التحقق الصارم من الدور المصرّح له بإنشاء أو حفظ المعارك في المملكة النشطة (RBAC Operation Guard)
-    final kingdomRole = (_kingdomService.hasActiveKingdom &&
+    final kingdomRole =
+        (_kingdomService.hasActiveKingdom &&
             (_kingdomService.activeKingdomNumber == effectiveKingdom ||
                 effectiveKingdom == null))
         ? _kingdomService.activeRole
         : null;
 
-    final effectiveRole = callerRole ??
+    final effectiveRole =
+        callerRole ??
         kingdomRole ??
         (_authService.isAuthenticated
             ? _authService.currentSession.primaryRole
             : null);
 
-    if (effectiveRole != null && !RBACAuthorityManager.canCreateWar(effectiveRole)) {
+    if (effectiveRole != null &&
+        !RBACAuthorityManager.canCreateWar(effectiveRole)) {
       throw UnauthorizedOperationException(
-        message: 'غير مصرح: لا يملك هذا الدور (${effectiveRole.name}) صلاحية إنشاء أو حفظ المعارك.',
+        message:
+            'غير مصرح: لا يملك هذا الدور (${effectiveRole.name}) صلاحية إنشاء أو حفظ المعارك.',
         operation: 'saveWar',
         role: effectiveRole,
       );
     }
 
     final prefs = await SharedPreferences.getInstance();
-    final existing = await getWars(userId: userId, kingdomNumber: effectiveKingdom);
+    final existing = await getWars(
+      userId: userId,
+      kingdomNumber: effectiveKingdom,
+    );
+
+    // 2.5 التحقق الصارم من مدة السماح الإضافية (REQ §2.3)
+    if (war.graceMinutes < 0) {
+      throw ArgumentError(
+        'مدة السماح لا يمكن أن تكون سالبة (${war.graceMinutes} دقيقة).',
+      );
+    }
+    if (war.updateCount > 1 && war.durationHours > 0) {
+      final intervalDurationMinutes =
+          (war.durationHours * 60) ~/ war.updateCount;
+      if (war.graceMinutes > intervalDurationMinutes) {
+        throw ArgumentError(
+          'مدة السماح (${war.graceMinutes} دقيقة) لا يجوز أن تتجاوز المسافة الزمنية بين الفترات ($intervalDurationMinutes دقيقة).',
+        );
+      }
+    }
+
+    // 2.6 التحقق الصارم من عدم تشغيل أكثر من حرب نشطة في نفس الوقت ضمن نفس المملكة (REQ §5.1)
+    if (war.status == WarStatus.active) {
+      final existingActive = existing
+          .where((w) => w.id != war.id && w.status == WarStatus.active)
+          .toList();
+
+      if (existingActive.isNotEmpty) {
+        throw SingleActiveWarException(
+          message:
+              'لا يُسمح بوجود أكثر من حرب نشطة في نفس الوقت داخل النطاق الإداري للمملكة ${effectiveKingdom ?? "الحالية"}. الحرب النشطة: "${existingActive.first.title}" [${existingActive.first.id}].',
+          activeWarId: existingActive.first.id,
+          attemptedWarId: war.id,
+          kingdomNumber: effectiveKingdom,
+        );
+      }
+    }
 
     // 3. فض التعارض غير الإتلافي مع حماية الاعتماد وترقية الإصدار
     final existingIndex = existing.indexWhere((w) => w.id == war.id);
     WarEntity warToSave = war;
     if (existingIndex != -1) {
+      final existingWar = existing[existingIndex];
+      // قفل التسوية الصارم: إذا كانت الحرب قد سويت واعتمدت، لا يمكن تعديلها
+      if (existingWar.isSettled) {
+        throw WarSettlementException(
+          message:
+              'لا يمكن تعديل الحرب [${war.id}] لأنها سُوّيت ومقفلة نهائياً (Settlement Locked). لا يُسمح بإعادة فتحها أو تعديل بياناتها.',
+          warId: war.id,
+        );
+      }
       final conflictRes = WarConflictResolutionPolicy.resolveWarConflict(
-        existing: existing[existingIndex],
+        existing: existingWar,
         incoming: war,
         activeKingdomContext: effectiveKingdom,
       );
@@ -314,9 +748,25 @@ class LocalWarRepository implements WarRepository {
       );
     }
 
+    final savedKingdom = warToSave.kingdomNumber ?? effectiveKingdom;
+    if (savedKingdom != null) {
+      await _recordWarKingdom(warToSave.id, savedKingdom, prefs);
+    }
+
     final filtered = existing.where((w) => w.id != warToSave.id).toList();
     filtered.insert(0, warToSave);
     final encoded = filtered.map((w) => jsonEncode(w.toMap())).toList();
+
+    // 4. حفظ الحرب في المفتاح المشترك للمملكة ليراها كافة أعضاء المملكة فوراً
+    if (effectiveKingdom != null) {
+      final sharedKey = _scopeResolver.buildSharedKingdomKey(
+        _warsBaseKey,
+        effectiveKingdom,
+      );
+      await prefs.setStringList(sharedKey, encoded);
+    }
+
+    // 5. حفظ الحرب أيضاً في النطاق المقسم بالمستخدم للتوافق
     await _scopeResolver.writeScopedKingdomStringList(
       prefs,
       _warsBaseKey,
@@ -327,12 +777,38 @@ class LocalWarRepository implements WarRepository {
   }
 
   @override
-  Future<void> deleteWar(String id, {String? userId, int? kingdomNumber}) async {
+  Future<void> deleteWar(
+    String id, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
     final effectiveKingdom = _resolveKingdom(kingdomNumber);
     final prefs = await SharedPreferences.getInstance();
-    final existing = await getWars(userId: userId, kingdomNumber: effectiveKingdom);
+    final existing = await getWars(
+      userId: userId,
+      kingdomNumber: effectiveKingdom,
+    );
+    final target = existing.where((w) => w.id == id).firstOrNull;
+    if (target != null && target.isSettled) {
+      throw WarSettlementException(
+        message:
+            'لا يمكن حذف الحرب [$id] بعد تسويتها وقفلها نهائياً (Settlement Locked).',
+        warId: id,
+      );
+    }
+    await _removeWarKingdom(id, prefs);
+
     final filtered = existing.where((w) => w.id != id).toList();
     final encoded = filtered.map((w) => jsonEncode(w.toMap())).toList();
+
+    if (effectiveKingdom != null) {
+      final sharedKey = _scopeResolver.buildSharedKingdomKey(
+        _warsBaseKey,
+        effectiveKingdom,
+      );
+      await prefs.setStringList(sharedKey, encoded);
+    }
+
     await _scopeResolver.writeScopedKingdomStringList(
       prefs,
       _warsBaseKey,
@@ -340,21 +816,61 @@ class LocalWarRepository implements WarRepository {
       kingdomNumber: effectiveKingdom,
       overrideUserId: userId,
     );
+
+    // تنظيف المفاتيح المشتركة التابعة للمعركة
+    await prefs.remove(_scopeResolver.buildSharedWarKey('intervals', id));
+    await prefs.remove(_scopeResolver.buildSharedWarKey('participants', id));
+    await prefs.remove(_scopeResolver.buildSharedWarKey('entries', id));
+    await prefs.remove(_scopeResolver.buildSharedWarKey('opponents', id));
+    await prefs.remove(_scopeResolver.buildSharedWarKey('snapshots', id));
+    await prefs.remove(_scopeResolver.buildSharedWarKey('objectives', id));
+    await prefs.remove(_scopeResolver.buildSharedWarKey('assignments', id));
+    await prefs.remove(_scopeResolver.buildSharedWarKey('settlement', id));
+    await prefs.remove(_scopeResolver.buildSharedWarKey('audit', id));
+    await prefs.remove(_scopeResolver.buildSharedWarKey('attachments', id));
   }
 
   // ------------------------- اللقطات -------------------------
   @override
-  Future<List<WarSnapshot>> getSnapshots(String warId, {String? userId}) async {
+  Future<List<WarSnapshot>> getSnapshots(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    if (!await _hasAccessToWar(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    )) {
+      return [];
+    }
     final prefs = await SharedPreferences.getInstance();
+    final sharedKey = _scopeResolver.buildSharedWarKey('snapshots', warId);
+    final rawShared = prefs.getStringList(sharedKey);
+
+    if (rawShared != null && rawShared.isNotEmpty) {
+      final list = <WarSnapshot>[];
+      for (final raw in rawShared) {
+        try {
+          final map = jsonDecode(raw) as Map<String, dynamic>;
+          list.add(WarSnapshot.fromMap(map));
+        } catch (_) {}
+      }
+      list.sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
+      return list;
+    }
+
     final baseKey = '$_snapshotsBasePrefix$warId';
     final legacyKey = '$_legacySnapshotsPrefix$warId';
 
-    final rawList = await _scopeResolver.readScopedStringList(
-      prefs,
-      baseKey,
-      overrideUserId: userId,
-      legacyKey: legacyKey,
-    ) ?? [];
+    final rawList =
+        await _scopeResolver.readScopedStringList(
+          prefs,
+          baseKey,
+          overrideUserId: userId,
+          legacyKey: legacyKey,
+        ) ??
+        [];
 
     final list = <WarSnapshot>[];
     for (final raw in rawList) {
@@ -363,18 +879,48 @@ class LocalWarRepository implements WarRepository {
         list.add(WarSnapshot.fromMap(map));
       } catch (_) {}
     }
+
+    if (list.isNotEmpty) {
+      await prefs.setStringList(sharedKey, rawList);
+    }
+
     list.sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
     return list;
   }
 
   @override
-  Future<void> saveSnapshot(WarSnapshot snapshot, {String? userId}) async {
+  Future<void> saveSnapshot(
+    WarSnapshot snapshot, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
-    final baseKey = '$_snapshotsBasePrefix${snapshot.warId}';
-    final existing = await getSnapshots(snapshot.warId, userId: userId);
+    final war = await getWarById(
+      snapshot.warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
+    if (war != null && war.isSettled) {
+      throw WarSettlementException(
+        message: 'لا يمكن إضافة أو تعديل لقطات لمعركة مسوّاة ومقفلة نهائياً.',
+        warId: war.id,
+      );
+    }
+    final sharedKey = _scopeResolver.buildSharedWarKey(
+      'snapshots',
+      snapshot.warId,
+    );
+    final existing = await getSnapshots(
+      snapshot.warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
     final filtered = existing.where((s) => s.id != snapshot.id).toList();
     filtered.add(snapshot);
     final encoded = filtered.map((s) => jsonEncode(s.toMap())).toList();
+    await prefs.setStringList(sharedKey, encoded);
+
+    final baseKey = '$_snapshotsBasePrefix${snapshot.warId}';
     await _scopeResolver.writeScopedStringList(
       prefs,
       baseKey,
@@ -387,12 +933,14 @@ class LocalWarRepository implements WarRepository {
   @override
   Future<List<WarTemplate>> getTemplates({String? userId}) async {
     final prefs = await SharedPreferences.getInstance();
-    final rawList = await _scopeResolver.readScopedStringList(
-      prefs,
-      _templatesBaseKey,
-      overrideUserId: userId,
-      legacyKey: _legacyTemplatesKey,
-    ) ?? [];
+    final rawList =
+        await _scopeResolver.readScopedStringList(
+          prefs,
+          _templatesBaseKey,
+          overrideUserId: userId,
+          legacyKey: _legacyTemplatesKey,
+        ) ??
+        [];
 
     final list = <WarTemplate>[];
     for (final raw in rawList) {
@@ -435,17 +983,44 @@ class LocalWarRepository implements WarRepository {
 
   // ------------------------- المشاركون -------------------------
   @override
-  Future<List<WarParticipant>> getParticipants(String warId, {String? userId}) async {
+  Future<List<WarParticipant>> getParticipants(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    if (!await _hasAccessToWar(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    )) {
+      return [];
+    }
     final prefs = await SharedPreferences.getInstance();
+    final sharedKey = _scopeResolver.buildSharedWarKey('participants', warId);
+    final rawShared = prefs.getStringList(sharedKey);
+
+    if (rawShared != null && rawShared.isNotEmpty) {
+      final list = <WarParticipant>[];
+      for (final raw in rawShared) {
+        try {
+          final map = jsonDecode(raw) as Map<String, dynamic>;
+          list.add(WarParticipant.fromMap(map));
+        } catch (_) {}
+      }
+      return list;
+    }
+
     final baseKey = '$_participantsBasePrefix$warId';
     final legacyKey = '$_legacyParticipantsPrefix$warId';
 
-    final rawList = await _scopeResolver.readScopedStringList(
-      prefs,
-      baseKey,
-      overrideUserId: userId,
-      legacyKey: legacyKey,
-    ) ?? [];
+    final rawList =
+        await _scopeResolver.readScopedStringList(
+          prefs,
+          baseKey,
+          overrideUserId: userId,
+          legacyKey: legacyKey,
+        ) ??
+        [];
 
     final list = <WarParticipant>[];
     for (final raw in rawList) {
@@ -454,17 +1029,47 @@ class LocalWarRepository implements WarRepository {
         list.add(WarParticipant.fromMap(map));
       } catch (_) {}
     }
+
+    if (list.isNotEmpty) {
+      await prefs.setStringList(sharedKey, rawList);
+    }
+
     return list;
   }
 
   @override
-  Future<void> saveParticipant(WarParticipant participant, {String? userId}) async {
+  Future<void> saveParticipant(
+    WarParticipant participant, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
-    final baseKey = '$_participantsBasePrefix${participant.warId}';
-    final existing = await getParticipants(participant.warId, userId: userId);
+    final war = await getWarById(
+      participant.warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
+    if (war != null && war.isSettled) {
+      throw WarSettlementException(
+        message: 'لا يمكن إضافة أو تعديل مشارك لمعركة مسوّاة ومقفلة نهائياً.',
+        warId: war.id,
+      );
+    }
+    final sharedKey = _scopeResolver.buildSharedWarKey(
+      'participants',
+      participant.warId,
+    );
+    final existing = await getParticipants(
+      participant.warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
     final filtered = existing.where((p) => p.id != participant.id).toList();
     filtered.add(participant);
     final encoded = filtered.map((p) => jsonEncode(p.toMap())).toList();
+    await prefs.setStringList(sharedKey, encoded);
+
+    final baseKey = '$_participantsBasePrefix${participant.warId}';
     await _scopeResolver.writeScopedStringList(
       prefs,
       baseKey,
@@ -475,14 +1080,27 @@ class LocalWarRepository implements WarRepository {
 
   // ------------------------- المباني والأهداف التكتيكية (REQ §5) -------------------------
   @override
-  Future<List<WarBuildingObjective>> getObjectives(String warId, {String? userId}) async {
+  Future<List<WarBuildingObjective>> getObjectives(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    if (!await _hasAccessToWar(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    )) {
+      return [];
+    }
     final prefs = await SharedPreferences.getInstance();
     final baseKey = '$_objectivesBasePrefix$warId';
-    final rawList = await _scopeResolver.readScopedStringList(
-      prefs,
-      baseKey,
-      overrideUserId: userId,
-    ) ?? [];
+    final rawList =
+        await _scopeResolver.readScopedStringList(
+          prefs,
+          baseKey,
+          overrideUserId: userId,
+        ) ??
+        [];
 
     return rawList.map((str) {
       final map = jsonDecode(str) as Map<String, dynamic>;
@@ -491,10 +1109,30 @@ class LocalWarRepository implements WarRepository {
   }
 
   @override
-  Future<void> saveObjective(WarBuildingObjective objective, {String? userId}) async {
+  Future<void> saveObjective(
+    WarBuildingObjective objective, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
+    final war = await getWarById(
+      objective.warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
+    if (war != null && war.isSettled) {
+      throw WarSettlementException(
+        message:
+            'لا يمكن تعديل أو إضافة هدف تكتيكي لمعركة مسوّاة ومقفلة نهائياً.',
+        warId: war.id,
+      );
+    }
     final baseKey = '$_objectivesBasePrefix${objective.warId}';
-    final list = await getObjectives(objective.warId, userId: userId);
+    final list = await getObjectives(
+      objective.warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
     final idx = list.indexWhere((o) => o.id == objective.id);
     if (idx >= 0) {
       list[idx] = objective;
@@ -512,9 +1150,15 @@ class LocalWarRepository implements WarRepository {
   }
 
   @override
-  Future<void> deleteObjective(String id, {String? userId}) async {
+  Future<void> deleteObjective(
+    String id, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
-    final keys = prefs.getKeys().where((k) => k.contains(_objectivesBasePrefix));
+    final keys = prefs.getKeys().where(
+      (k) => k.contains(_objectivesBasePrefix),
+    );
     for (final k in keys) {
       final rawList = prefs.getStringList(k) ?? [];
       final filtered = <String>[];
@@ -523,6 +1167,21 @@ class LocalWarRepository implements WarRepository {
         try {
           final map = jsonDecode(raw) as Map<String, dynamic>;
           if (map['id'] == id) {
+            final warId = map['warId'] as String?;
+            if (warId != null) {
+              final war = await getWarById(
+                warId,
+                userId: userId,
+                kingdomNumber: kingdomNumber,
+              );
+              if (war != null && war.isSettled) {
+                throw WarSettlementException(
+                  message:
+                      'لا يمكن حذف هدف تكتيكي لمعركة مسوّاة ومقفلة نهائياً.',
+                  warId: war.id,
+                );
+              }
+            }
             changed = true;
           } else {
             filtered.add(raw);
@@ -542,14 +1201,24 @@ class LocalWarRepository implements WarRepository {
     String warId, {
     String? objectiveId,
     String? userId,
+    int? kingdomNumber,
   }) async {
+    if (!await _hasAccessToWar(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    )) {
+      return [];
+    }
     final prefs = await SharedPreferences.getInstance();
     final baseKey = '$_assignmentsBasePrefix$warId';
-    final rawList = await _scopeResolver.readScopedStringList(
-      prefs,
-      baseKey,
-      overrideUserId: userId,
-    ) ?? [];
+    final rawList =
+        await _scopeResolver.readScopedStringList(
+          prefs,
+          baseKey,
+          overrideUserId: userId,
+        ) ??
+        [];
 
     final list = rawList.map((str) {
       final map = jsonDecode(str) as Map<String, dynamic>;
@@ -566,10 +1235,26 @@ class LocalWarRepository implements WarRepository {
   Future<void> assignPlayerToObjective(
     PlayerObjectiveAssignment assignment, {
     String? userId,
+    int? kingdomNumber,
   }) async {
     final prefs = await SharedPreferences.getInstance();
+    final war = await getWarById(
+      assignment.warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
+    if (war != null && war.isSettled) {
+      throw WarSettlementException(
+        message: 'لا يمكن تعيين لاعب لهدف في معركة مسوّاة ومقفلة نهائياً.',
+        warId: war.id,
+      );
+    }
     final baseKey = '$_assignmentsBasePrefix${assignment.warId}';
-    final list = await getObjectiveAssignments(assignment.warId, userId: userId);
+    final list = await getObjectiveAssignments(
+      assignment.warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
     final idx = list.indexWhere((a) => a.id == assignment.id);
     if (idx >= 0) {
       list[idx] = assignment;
@@ -594,9 +1279,12 @@ class LocalWarRepository implements WarRepository {
     required String reason,
     required String reassignedBy,
     String? userId,
+    int? kingdomNumber,
   }) async {
     final prefs = await SharedPreferences.getInstance();
-    final keys = prefs.getKeys().where((k) => k.contains(_assignmentsBasePrefix));
+    final keys = prefs.getKeys().where(
+      (k) => k.contains(_assignmentsBasePrefix),
+    );
     for (final k in keys) {
       final rawList = prefs.getStringList(k) ?? [];
       final updatedList = <String>[];
@@ -608,7 +1296,21 @@ class LocalWarRepository implements WarRepository {
           final map = jsonDecode(raw) as Map<String, dynamic>;
           if (map['id'] == assignmentId) {
             final old = PlayerObjectiveAssignment.fromMap(map);
-            final closed = old.closeAssignment(at: DateTime.now().toUtc(), reason: reason);
+            final war = await getWarById(
+              old.warId,
+              userId: userId,
+              kingdomNumber: kingdomNumber,
+            );
+            if (war != null && war.isSettled) {
+              throw WarSettlementException(
+                message: 'لا يمكن إعادة تعيين هدف للاعب في معركة مسوّاة ومقفلة نهائياً.',
+                warId: war.id,
+              );
+            }
+            final closed = old.closeAssignment(
+              at: DateTime.now().toUtc(),
+              reason: reason,
+            );
             closedAssignment = closed;
             updatedList.add(jsonEncode(closed.toMap()));
             changed = true;
@@ -641,17 +1343,45 @@ class LocalWarRepository implements WarRepository {
 
   // ------------------------- الفترات والإدخالات -------------------------
   @override
-  Future<List<WarInterval>> getIntervals(String warId, {String? userId}) async {
+  Future<List<WarInterval>> getIntervals(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    if (!await _hasAccessToWar(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    )) {
+      return [];
+    }
     final prefs = await SharedPreferences.getInstance();
+    final sharedKey = _scopeResolver.buildSharedWarKey('intervals', warId);
+    final rawShared = prefs.getStringList(sharedKey);
+
+    if (rawShared != null && rawShared.isNotEmpty) {
+      final list = <WarInterval>[];
+      for (final raw in rawShared) {
+        try {
+          final map = jsonDecode(raw) as Map<String, dynamic>;
+          list.add(WarInterval.fromMap(map));
+        } catch (_) {}
+      }
+      list.sort((a, b) => a.intervalNumber.compareTo(b.intervalNumber));
+      return list;
+    }
+
     final baseKey = '$_intervalsBasePrefix$warId';
     final legacyKey = '$_legacyIntervalsPrefix$warId';
 
-    final rawList = await _scopeResolver.readScopedStringList(
-      prefs,
-      baseKey,
-      overrideUserId: userId,
-      legacyKey: legacyKey,
-    ) ?? [];
+    final rawList =
+        await _scopeResolver.readScopedStringList(
+          prefs,
+          baseKey,
+          overrideUserId: userId,
+          legacyKey: legacyKey,
+        ) ??
+        [];
 
     final list = <WarInterval>[];
     for (final raw in rawList) {
@@ -660,18 +1390,48 @@ class LocalWarRepository implements WarRepository {
         list.add(WarInterval.fromMap(map));
       } catch (_) {}
     }
+
+    if (list.isNotEmpty) {
+      await prefs.setStringList(sharedKey, rawList);
+    }
+
     list.sort((a, b) => a.intervalNumber.compareTo(b.intervalNumber));
     return list;
   }
 
   @override
-  Future<void> saveInterval(WarInterval interval, {String? userId}) async {
+  Future<void> saveInterval(
+    WarInterval interval, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
-    final baseKey = '$_intervalsBasePrefix${interval.warId}';
-    final existing = await getIntervals(interval.warId, userId: userId);
+    final war = await getWarById(
+      interval.warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
+    if (war != null && war.isSettled) {
+      throw WarSettlementException(
+        message: 'لا يمكن تعديل أو إضافة فترة لمعركة مسوّاة ومقفلة نهائياً.',
+        warId: war.id,
+      );
+    }
+    final sharedKey = _scopeResolver.buildSharedWarKey(
+      'intervals',
+      interval.warId,
+    );
+    final existing = await getIntervals(
+      interval.warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
     final filtered = existing.where((i) => i.id != interval.id).toList();
     filtered.add(interval);
     final encoded = filtered.map((i) => jsonEncode(i.toMap())).toList();
+    await prefs.setStringList(sharedKey, encoded);
+
+    final baseKey = '$_intervalsBasePrefix${interval.warId}';
     await _scopeResolver.writeScopedStringList(
       prefs,
       baseKey,
@@ -681,7 +1441,17 @@ class LocalWarRepository implements WarRepository {
   }
 
   @override
-  Future<void> generateDefaultIntervals(WarEntity war, {String? userId}) async {
+  Future<void> generateDefaultIntervals(
+    WarEntity war, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    if (war.isSettled) {
+      throw WarSettlementException(
+        message: 'لا يمكن توليد فترات لمعركة مسوّاة ومقفلة نهائياً.',
+        warId: war.id,
+      );
+    }
     final updateCount = war.updateCount > 0 ? war.updateCount : 4;
     final totalDurationMinutes = war.durationHours * 60;
     final intervalMinutes = (totalDurationMinutes / updateCount).round();
@@ -693,20 +1463,25 @@ class LocalWarRepository implements WarRepository {
     for (int i = 1; i <= updateCount; i++) {
       final currentEnd = currentStart.add(Duration(minutes: intervalMinutes));
       final graceEnd = currentEnd.add(Duration(minutes: graceMinutes));
-      intervals.add(WarInterval(
-        id: '${war.id}_int_$i',
-        warId: war.id,
-        intervalNumber: i,
-        openTime: currentStart,
-        closeTime: currentEnd,
-        graceCloseTime: graceEnd,
-      ));
+      intervals.add(
+        WarInterval(
+          id: '${war.id}_int_$i',
+          warId: war.id,
+          intervalNumber: i,
+          openTime: currentStart,
+          closeTime: currentEnd,
+          graceCloseTime: graceEnd,
+        ),
+      );
       currentStart = currentEnd;
     }
 
     final prefs = await SharedPreferences.getInstance();
-    final baseKey = '$_intervalsBasePrefix${war.id}';
+    final sharedKey = _scopeResolver.buildSharedWarKey('intervals', war.id);
     final encoded = intervals.map((i) => jsonEncode(i.toMap())).toList();
+    await prefs.setStringList(sharedKey, encoded);
+
+    final baseKey = '$_intervalsBasePrefix${war.id}';
     await _scopeResolver.writeScopedStringList(
       prefs,
       baseKey,
@@ -716,47 +1491,146 @@ class LocalWarRepository implements WarRepository {
   }
 
   @override
-  Future<List<WarEntry>> getEntries(String warId, {String? userId}) async {
+  Future<List<WarEntry>> getEntries(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    if (!await _hasAccessToWar(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    )) {
+      return [];
+    }
     final prefs = await SharedPreferences.getInstance();
+    final effectiveKingdom = _resolveKingdom(
+      kingdomNumber,
+      warId: warId,
+      prefs: prefs,
+    );
+    final sharedKey = _scopeResolver.buildSharedWarKey('entries', warId);
+    final rawShared = prefs.getStringList(sharedKey);
+
+    final Map<String, WarEntry> entryMap = {};
+
+    if (rawShared != null && rawShared.isNotEmpty) {
+      final sharedEntries = WarDataMigrationService.migrateEntryJsonList(
+        rawShared,
+        fallbackKingdomNumber: effectiveKingdom,
+      );
+      for (final e in sharedEntries) {
+        entryMap[e.id] = e;
+      }
+    }
+
     final baseKey = '$_entriesBasePrefix$warId';
     final legacyKey = '$_legacyEntriesPrefix$warId';
 
-    final rawList = await _scopeResolver.readScopedStringList(
-      prefs,
-      baseKey,
-      overrideUserId: userId,
-      legacyKey: legacyKey,
-    ) ?? [];
+    final rawScoped =
+        await _scopeResolver.readScopedStringList(
+          prefs,
+          baseKey,
+          overrideUserId: userId,
+          legacyKey: legacyKey,
+        ) ??
+        [];
 
-    final list = WarDataMigrationService.migrateEntryJsonList(
-      rawList,
-      fallbackKingdomNumber: _resolveKingdom(null),
+    final scopedEntries = WarDataMigrationService.migrateEntryJsonList(
+      rawScoped,
+      fallbackKingdomNumber: effectiveKingdom,
     );
+
+    bool shouldUpdateShared = false;
+    for (final e in scopedEntries) {
+      final existing = entryMap[e.id];
+      if (existing == null) {
+        entryMap[e.id] = e;
+        shouldUpdateShared = true;
+      } else {
+        if (e.revisionVersion > existing.revisionVersion ||
+            (e.revisionVersion == existing.revisionVersion &&
+                e.recordedAt.isAfter(existing.recordedAt))) {
+          entryMap[e.id] = e;
+          shouldUpdateShared = true;
+        }
+      }
+    }
+
+    if (shouldUpdateShared && entryMap.isNotEmpty) {
+      final encoded = entryMap.values
+          .map((e) => jsonEncode(e.toMap()))
+          .toList();
+      await prefs.setStringList(sharedKey, encoded);
+    }
+
+    final list = entryMap.values.toList();
     list.sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
     return list;
   }
 
   @override
-  Future<List<WarEntry>> getAuthoritativeEntries(String warId, {String? userId}) async {
-    final all = await getEntries(warId, userId: userId);
-    final approved = all.where((e) =>
-      e.isApproved || e.syncStatus == EntrySyncStatus.authoritativeApproved
-    ).toList();
+  Future<List<WarEntry>> getAuthoritativeEntries(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+    bool approvedOnly = false,
+  }) async {
+    final all = await getEntries(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
 
-    final sourceList = approved.isNotEmpty ? approved : all.where((e) =>
-      e.syncStatus != EntrySyncStatus.rejectedIntervalClosed
-    ).toList();
+    final valid = all
+        .where(
+          (e) =>
+              e.syncStatus != EntrySyncStatus.rejectedIntervalClosed &&
+              e.syncStatus != EntrySyncStatus.conflictStale,
+        )
+        .toList();
+
+    final hasAnyApproved = valid.any(
+      (e) =>
+          e.isApproved || e.syncStatus == EntrySyncStatus.authoritativeApproved,
+    );
+    final hasAnySynced = valid.any(
+      (e) => e.syncStatus == EntrySyncStatus.synced,
+    );
+    final mustBeApproved = approvedOnly || hasAnyApproved;
+
+    final filtered = valid.where((e) {
+      if (mustBeApproved) {
+        return e.isApproved ||
+            e.syncStatus == EntrySyncStatus.authoritativeApproved;
+      }
+      if (hasAnySynced) {
+        return e.syncStatus != EntrySyncStatus.localOnly;
+      }
+      return true;
+    }).toList();
 
     final Map<String, WarEntry> authoritativeMap = {};
-    for (final e in sourceList) {
+    for (final e in filtered) {
       final key = '${e.playerId}_${e.intervalNumber}';
       final existing = authoritativeMap[key];
       if (existing == null) {
         authoritativeMap[key] = e;
       } else {
-        if (e.revisionVersion > existing.revisionVersion ||
-            (e.revisionVersion == existing.revisionVersion && e.recordedAt.isAfter(existing.recordedAt))) {
+        final isExistingApproved =
+            existing.isApproved ||
+            existing.syncStatus == EntrySyncStatus.authoritativeApproved;
+        final isIncomingApproved =
+            e.isApproved ||
+            e.syncStatus == EntrySyncStatus.authoritativeApproved;
+        if (isIncomingApproved && !isExistingApproved) {
           authoritativeMap[key] = e;
+        } else if (isIncomingApproved == isExistingApproved) {
+          if (e.revisionVersion > existing.revisionVersion ||
+              (e.revisionVersion == existing.revisionVersion &&
+                  e.recordedAt.isAfter(existing.recordedAt))) {
+            authoritativeMap[key] = e;
+          }
         }
       }
     }
@@ -777,11 +1651,22 @@ class LocalWarRepository implements WarRepository {
     DateTime? serverTimeUtc,
     bool isCoordinatorAction = false,
     String? userId,
+    int? kingdomNumber,
     bool requireOnlineConfirmation = false,
+    AppRole? callerRole,
+    Set<AssistantPermission>? callerPermissions,
+    bool isAssistantExpired = false,
   }) async {
     final prefs = await SharedPreferences.getInstance();
+    final effectiveKingdom =
+        _resolveKingdom(kingdomNumber, warId: entry.warId, prefs: prefs) ??
+        entry.kingdomNumber;
     final baseKey = '$_entriesBasePrefix${entry.warId}';
-    final existingList = await getEntries(entry.warId, userId: userId);
+    final existingList = await getEntries(
+      entry.warId,
+      userId: userId,
+      kingdomNumber: effectiveKingdom,
+    );
 
     // التحقق من صحة الكميات ومنع القيم السالبة
     if (entry.armyLost < 0 ||
@@ -793,16 +1678,31 @@ class LocalWarRepository implements WarRepository {
       throw ArgumentError('قيم إحصائيات واستهلاك الحرب لا يمكن أن تكون سالبة.');
     }
 
-    // التحقق من عدم إضافة استهلاك جديد لمعركة معتمدة ومقفلة نهائياً دون صلاحية منسق معتمدة
-    final war = await getWarById(entry.warId, userId: userId);
+    // التحقق الصارم من سياق المملكة المسجل للحرب (Kingdom Isolation Guard)
+    final indexedKingdom = _lookupWarKingdom(entry.warId, prefs);
+    if (indexedKingdom != null &&
+        entry.kingdomNumber != null &&
+        entry.kingdomNumber != indexedKingdom) {
+      throw KingdomMismatchException(
+        message:
+            'تعارض سياق المملكة: لا يمكن حفظ إدخال يحمل المملكة ${entry.kingdomNumber} في حرب تنتمي للمملكة $indexedKingdom.',
+        existingKingdomNumber: indexedKingdom,
+        incomingKingdomNumber: entry.kingdomNumber,
+      );
+    }
+
+    // التحقق من عدم إضافة استهلاك جديد لمعركة معتمدة ومقفلة نهائياً (Settlement Lock)
+    final war = await getWarById(
+      entry.warId,
+      userId: userId,
+      kingdomNumber: effectiveKingdom,
+    );
     if (war != null) {
       if (war.isSettled) {
-        if (!isCoordinatorAction && entry.entrySource != EntrySource.coordinatorOverride) {
-          throw WarSettlementException(
-            message: 'لا يمكن إضافة إدخال أو استهلاك جديد إلى معركة تم اعتماد نتائجها وخصم استهلاكها نهائياً.',
-            warId: entry.warId,
-          );
-        }
+        throw WarSettlementException(
+          message: 'لا يمكن إضافة إدخال أو تعديل استهلاك معركة تم اعتماد نتائجها وخصم استهلاكها نهائياً (Settlement Locked).',
+          warId: entry.warId,
+        );
       }
 
       // التحقق الصارم من سياق المملكة
@@ -810,10 +1710,62 @@ class LocalWarRepository implements WarRepository {
           war.kingdomNumber != null &&
           entry.kingdomNumber != war.kingdomNumber) {
         throw KingdomMismatchException(
-          message: 'تعارض سياق المملكة: لا يمكن حفظ إدخال يحمل المملكة ${entry.kingdomNumber} في حرب تنتمي للمملكة ${war.kingdomNumber}.',
+          message:
+              'تعارض سياق المملكة: لا يمكن حفظ إدخال يحمل المملكة ${entry.kingdomNumber} في حرب تنتمي للمملكة ${war.kingdomNumber}.',
           existingKingdomNumber: war.kingdomNumber,
           incomingKingdomNumber: entry.kingdomNumber,
         );
+      }
+    }
+
+    // التحقق من صلاحيات الإدخال بالنيابة (input_on_behalf)
+    final isExplicitOnBehalf =
+        entry.enteredOnBehalf ||
+        (isCoordinatorAction &&
+            entry.playerId.isNotEmpty &&
+            entry.playerId != userId &&
+            entry.playerId != entry.coordinatorId);
+
+    if (isExplicitOnBehalf) {
+      final kingdomRole =
+          (_kingdomService.hasActiveKingdom &&
+              (_kingdomService.activeKingdomNumber == effectiveKingdom ||
+                  effectiveKingdom == null))
+          ? _kingdomService.activeRole
+          : null;
+      final effectiveRole =
+          callerRole ??
+          kingdomRole ??
+          (_authService.isAuthenticated
+              ? _authService.currentSession.primaryRole
+              : AppRole.coordinator);
+
+      if (effectiveRole == AppRole.player) {
+        throw UnauthorizedOperationException(
+          message: 'غير مصرح: لا يملك اللاعب صلاحية الإدخال بالنيابة عن لاعبين آخرين.',
+          operation: 'input_on_behalf',
+          role: effectiveRole,
+        );
+      }
+
+      if (effectiveRole == AppRole.assistantCoordinator) {
+        if (isAssistantExpired) {
+          throw UnauthorizedOperationException(
+            message: 'غير مصرح: انتهت فترة تفويض المساعد التلقائية ولا يمكنه الإدخال.',
+            operation: 'input_on_behalf',
+            role: effectiveRole,
+          );
+        }
+        final hasPerm =
+            callerPermissions?.contains(AssistantPermission.inputOnBehalf) ??
+            false;
+        if (!hasPerm) {
+          throw UnauthorizedOperationException(
+            message: 'غير مصرح: لا يملك المساعد صلاحية الإدخال بالنيابة (غير مفوضة).',
+            operation: 'input_on_behalf',
+            role: effectiveRole,
+          );
+        }
       }
     }
 
@@ -823,22 +1775,47 @@ class LocalWarRepository implements WarRepository {
       recordedAt: entry.recordedAt.toUtc(),
       createdAt: entry.createdAt?.toUtc() ?? entry.recordedAt.toUtc(),
       updatedAt: entry.updatedAt?.toUtc() ?? entry.recordedAt.toUtc(),
-      kingdomNumber: entry.kingdomNumber ?? war?.kingdomNumber,
+      kingdomNumber:
+          entry.kingdomNumber ?? war?.kingdomNumber ?? indexedKingdom,
       kingdomId: entry.kingdomId ?? war?.kingdomId,
     );
 
-    // 1. فحص إغلاق الفترة بتوقيت الخادم UTC (Untrusted Client Clock Guard / REQ-46 §3.1)
+    // 1. فحص بداية وإغلاق الفترة بتوقيت الخادم UTC (Untrusted Client Clock Guard / REQ-46 §3.1)
     if (interval != null) {
-      final isClosed = effectiveServerTimeUtc.isAfter(interval.graceCloseTime.toUtc());
-      if (isClosed && !isCoordinatorAction && entry.entrySource != EntrySource.coordinatorOverride) {
+      final isBeforeOpen = effectiveServerTimeUtc.isBefore(
+        interval.openTime.toUtc(),
+      );
+      if (isBeforeOpen &&
+          !isCoordinatorAction &&
+          entry.entrySource != EntrySource.coordinatorOverride) {
+        throw ArgumentError(
+          'لا يمكن إرسال بيانات لفترة لم تبدأ بعد (مجدولة لتبدأ في ${interval.openTime.toUtc()}).',
+        );
+      }
+
+      final isClosed = effectiveServerTimeUtc.isAfter(
+        interval.graceCloseTime.toUtc(),
+      );
+      if (isClosed &&
+          !isCoordinatorAction &&
+          entry.entrySource != EntrySource.coordinatorOverride) {
         // إرسال متأخر بعد إغلاق الفترة: يُرفض ويعزل محلياً دون دمجه في النتائج المعتمدة
         final rejectedEntry = normalizedEntry.copyWith(
           syncStatus: EntrySyncStatus.rejectedIntervalClosed,
         );
 
-        final filtered = existingList.where((e) => e.id != rejectedEntry.id).toList();
+        final filtered = existingList
+            .where((e) => e.id != rejectedEntry.id)
+            .toList();
         filtered.add(rejectedEntry);
         final encoded = filtered.map((e) => jsonEncode(e.toMap())).toList();
+
+        final sharedKey = _scopeResolver.buildSharedWarKey(
+          'entries',
+          entry.warId,
+        );
+        await prefs.setStringList(sharedKey, encoded);
+
         await _scopeResolver.writeScopedStringList(
           prefs,
           baseKey,
@@ -857,10 +1834,12 @@ class LocalWarRepository implements WarRepository {
             fieldChanged: 'sync_status',
             oldValue: entry.syncStatus.name,
             newValue: EntrySyncStatus.rejectedIntervalClosed.name,
-            reason: 'رفض إدخال بعد إغلاق فترة الحرب بتوقيت الخادم UTC ($effectiveServerTimeUtc)',
+            reason:
+                'رفض إدخال بعد إغلاق فترة الحرب بتوقيت الخادم UTC ($effectiveServerTimeUtc)',
             timestamp: effectiveServerTimeUtc,
           ),
           userId: userId,
+          kingdomNumber: effectiveKingdom,
         );
         return;
       }
@@ -889,6 +1868,7 @@ class LocalWarRepository implements WarRepository {
             timestamp: effectiveServerTimeUtc,
           ),
           userId: userId,
+          kingdomNumber: effectiveKingdom,
         );
 
         throw OptimisticLockConflictException(
@@ -903,9 +1883,13 @@ class LocalWarRepository implements WarRepository {
 
       // ب) تعديل متزامن يحمل نفس رقم المراجعة
       if (entry.revisionVersion == existing.revisionVersion) {
-        final isExistingByCoordinator = existing.entrySource == EntrySource.coordinatorOverride ||
-            (existing.coordinatorId != null && existing.coordinatorId!.isNotEmpty);
-        final isIncomingByPlayer = !isCoordinatorAction && entry.entrySource != EntrySource.coordinatorOverride;
+        final isExistingByCoordinator =
+            existing.entrySource == EntrySource.coordinatorOverride ||
+            (existing.coordinatorId != null &&
+                existing.coordinatorId!.isNotEmpty);
+        final isIncomingByPlayer =
+            !isCoordinatorAction &&
+            entry.entrySource != EntrySource.coordinatorOverride;
 
         if (isExistingByCoordinator && isIncomingByPlayer) {
           // أولوية اعتماد المنسق الصارمة مع حفظ المحاولة في التدقيق (§3.1)
@@ -919,10 +1903,12 @@ class LocalWarRepository implements WarRepository {
               fieldChanged: 'army_lost',
               oldValue: 'v${existing.revisionVersion} (منسق)',
               newValue: 'v${entry.revisionVersion} (لاعب)',
-              reason: 'رفض تعديل اللاعب: الأولوية لاعتماد المنسق الموثق في الحرب',
+              reason:
+                  'رفض تعديل اللاعب: الأولوية لاعتماد المنسق الموثق في الحرب',
               timestamp: effectiveServerTimeUtc,
             ),
             userId: userId,
+            kingdomNumber: effectiveKingdom,
           );
 
           throw OptimisticLockConflictException(
@@ -940,7 +1926,7 @@ class LocalWarRepository implements WarRepository {
       final conflictRes = WarConflictResolutionPolicy.resolveEntryConflict(
         existing: existing,
         incoming: normalizedEntry,
-        activeKingdomContext: war?.kingdomNumber,
+        activeKingdomContext: war?.kingdomNumber ?? indexedKingdom,
       );
 
       if (conflictRes.hasConflicts) {
@@ -959,6 +1945,7 @@ class LocalWarRepository implements WarRepository {
               timestamp: effectiveServerTimeUtc,
             ),
             userId: userId,
+            kingdomNumber: effectiveKingdom,
           );
         }
       }
@@ -971,12 +1958,41 @@ class LocalWarRepository implements WarRepository {
     final filtered = existingList.where((e) => e.id != toSave.id).toList();
     filtered.add(toSave);
     final encoded = filtered.map((e) => jsonEncode(e.toMap())).toList();
+
+    final sharedKey = _scopeResolver.buildSharedWarKey('entries', entry.warId);
+    await prefs.setStringList(sharedKey, encoded);
+
     await _scopeResolver.writeScopedStringList(
       prefs,
       baseKey,
       encoded,
       overrideUserId: userId,
     );
+
+    // توثيق عملية الإدخال بالنيابة في سجل التدقيق الميداني
+    if (isExplicitOnBehalf) {
+      final operatorId =
+          entry.enteredByUserId ??
+          userId ??
+          entry.coordinatorId ??
+          'coordinator';
+      await logCoordinatorAction(
+        CoordinatorAuditLog(
+          id: 'audit_behalf_${DateTime.now().millisecondsSinceEpoch}',
+          warId: entry.warId,
+          coordinatorId: operatorId,
+          action: 'input_on_behalf',
+          targetPlayerId: entry.playerId,
+          fieldChanged: 'all_entries',
+          oldValue: '',
+          newValue: 'entered_on_behalf',
+          reason: 'تسجيل إدخال استهلاك بالنيابة عن اللاعب',
+          timestamp: effectiveServerTimeUtc,
+        ),
+        userId: userId,
+        kingdomNumber: effectiveKingdom,
+      );
+    }
   }
 
   @override
@@ -989,11 +2005,15 @@ class LocalWarRepository implements WarRepository {
     String? userId,
     int? kingdomNumber,
   }) async {
-    final canApprove = callerRole == AppRole.owner ||
+    final canApprove =
+        callerRole == AppRole.owner ||
         callerRole == AppRole.kingdomOwner ||
         callerRole == AppRole.coordinator ||
         (callerRole == AppRole.assistantCoordinator &&
-            (callerPermissions?.contains(AssistantPermission.reviewAndApprove) ?? false));
+            (callerPermissions?.contains(
+                  AssistantPermission.reviewAndApprove,
+                ) ??
+                false));
     if (callerRole != null && !canApprove) {
       throw UnauthorizedOperationException(
         message: 'ليس لديك صلاحية اعتماد إدخالات الحرب رسمياً.',
@@ -1003,10 +2023,34 @@ class LocalWarRepository implements WarRepository {
     }
 
     final prefs = await SharedPreferences.getInstance();
-    final wars = await getWars(userId: userId, kingdomNumber: kingdomNumber);
+    final effectiveKingdom =
+        kingdomNumber ??
+        (warId != null ? _lookupWarKingdom(warId, prefs) : null) ??
+        _kingdomService.activeKingdomNumber;
+    final List<WarEntity> wars;
+    if (warId != null) {
+      final w = await getWarById(
+        warId,
+        userId: userId,
+        kingdomNumber: effectiveKingdom,
+      );
+      wars = w != null ? [w] : [];
+    } else {
+      wars = await getWars(userId: userId, kingdomNumber: effectiveKingdom);
+    }
     for (final war in wars) {
       if (warId != null && war.id != warId) continue;
-      final entries = await getEntries(war.id, userId: userId);
+      if (war.isSettled) {
+        throw WarSettlementException(
+          message: 'لا يمكن اعتماد إدخالات حرب مسوّاة ومقفلة نهائياً (Settlement Locked).',
+          warId: war.id,
+        );
+      }
+      final entries = await getEntries(
+        war.id,
+        userId: userId,
+        kingdomNumber: effectiveKingdom ?? war.kingdomNumber,
+      );
       final idx = entries.indexWhere((e) => e.id == entryId);
       if (idx != -1) {
         final target = entries[idx];
@@ -1020,6 +2064,10 @@ class LocalWarRepository implements WarRepository {
         entries[idx] = approved;
         final baseKey = '$_entriesBasePrefix${war.id}';
         final encoded = entries.map((e) => jsonEncode(e.toMap())).toList();
+
+        final sharedKey = _scopeResolver.buildSharedWarKey('entries', war.id);
+        await prefs.setStringList(sharedKey, encoded);
+
         await _scopeResolver.writeScopedStringList(
           prefs,
           baseKey,
@@ -1041,6 +2089,7 @@ class LocalWarRepository implements WarRepository {
             timestamp: DateTime.now().toUtc(),
           ),
           userId: userId,
+          kingdomNumber: kingdomNumber,
         );
         return;
       }
@@ -1049,17 +2098,44 @@ class LocalWarRepository implements WarRepository {
 
   // ------------------------- الخصوم -------------------------
   @override
-  Future<List<WarOpponentKingdom>> getOpponents(String warId, {String? userId}) async {
+  Future<List<WarOpponentKingdom>> getOpponents(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    if (!await _hasAccessToWar(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    )) {
+      return [];
+    }
     final prefs = await SharedPreferences.getInstance();
+    final sharedKey = _scopeResolver.buildSharedWarKey('opponents', warId);
+    final rawShared = prefs.getStringList(sharedKey);
+
+    if (rawShared != null && rawShared.isNotEmpty) {
+      final list = <WarOpponentKingdom>[];
+      for (final raw in rawShared) {
+        try {
+          final map = jsonDecode(raw) as Map<String, dynamic>;
+          list.add(WarOpponentKingdom.fromMap(map));
+        } catch (_) {}
+      }
+      return list;
+    }
+
     final baseKey = '$_opponentsBasePrefix$warId';
     final legacyKey = '$_legacyOpponentsPrefix$warId';
 
-    final rawList = await _scopeResolver.readScopedStringList(
-      prefs,
-      baseKey,
-      overrideUserId: userId,
-      legacyKey: legacyKey,
-    ) ?? [];
+    final rawList =
+        await _scopeResolver.readScopedStringList(
+          prefs,
+          baseKey,
+          overrideUserId: userId,
+          legacyKey: legacyKey,
+        ) ??
+        [];
 
     final list = <WarOpponentKingdom>[];
     for (final raw in rawList) {
@@ -1068,17 +2144,46 @@ class LocalWarRepository implements WarRepository {
         list.add(WarOpponentKingdom.fromMap(map));
       } catch (_) {}
     }
+
+    if (list.isNotEmpty) {
+      await prefs.setStringList(sharedKey, rawList);
+    }
     return list;
   }
 
   @override
-  Future<void> saveOpponent(WarOpponentKingdom opponent, {String? userId}) async {
+  Future<void> saveOpponent(
+    WarOpponentKingdom opponent, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
-    final baseKey = '$_opponentsBasePrefix${opponent.warId}';
-    final existing = await getOpponents(opponent.warId, userId: userId);
+    final war = await getWarById(
+      opponent.warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
+    if (war != null && war.isSettled) {
+      throw WarSettlementException(
+        message: 'لا يمكن إضافة أو تعديل خصوم لمعركة مسوّاة ومقفلة نهائياً.',
+        warId: war.id,
+      );
+    }
+    final sharedKey = _scopeResolver.buildSharedWarKey(
+      'opponents',
+      opponent.warId,
+    );
+    final existing = await getOpponents(
+      opponent.warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
     final filtered = existing.where((o) => o.id != opponent.id).toList();
     filtered.add(opponent);
     final encoded = filtered.map((o) => jsonEncode(o.toMap())).toList();
+    await prefs.setStringList(sharedKey, encoded);
+
+    final baseKey = '$_opponentsBasePrefix${opponent.warId}';
     await _scopeResolver.writeScopedStringList(
       prefs,
       baseKey,
@@ -1089,17 +2194,32 @@ class LocalWarRepository implements WarRepository {
 
   // ------------------------- سجل تدقيق المنسق -------------------------
   @override
-  Future<List<CoordinatorAuditLog>> getAuditLogs(String warId, {String? userId}) async {
+  Future<List<CoordinatorAuditLog>> getAuditLogs(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    if (!await _hasAccessToWar(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    )) {
+      return [];
+    }
     final prefs = await SharedPreferences.getInstance();
     final baseKey = '$_auditLogsBasePrefix$warId';
     final legacyKey = '$_legacyAuditLogsPrefix$warId';
-
-    final rawList = await _scopeResolver.readScopedStringList(
-      prefs,
-      baseKey,
-      overrideUserId: userId,
-      legacyKey: legacyKey,
-    ) ?? [];
+    final sharedKey = _scopeResolver.buildSharedWarKey('audit', warId);
+    final rawShared = prefs.getStringList(sharedKey);
+    final rawList = (rawShared != null && rawShared.isNotEmpty)
+        ? rawShared
+        : (await _scopeResolver.readScopedStringList(
+                prefs,
+                baseKey,
+                overrideUserId: userId,
+                legacyKey: legacyKey,
+              ) ??
+              []);
 
     final list = <CoordinatorAuditLog>[];
     for (final raw in rawList) {
@@ -1113,12 +2233,24 @@ class LocalWarRepository implements WarRepository {
   }
 
   @override
-  Future<void> logCoordinatorAction(CoordinatorAuditLog log, {String? userId}) async {
+  Future<void> logCoordinatorAction(
+    CoordinatorAuditLog log, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
     final baseKey = '$_auditLogsBasePrefix${log.warId}';
-    final existing = await getAuditLogs(log.warId, userId: userId);
+    final existing = await getAuditLogs(
+      log.warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
     existing.insert(0, log);
     final encoded = existing.map((l) => jsonEncode(l.toMap())).toList();
+
+    final sharedKey = _scopeResolver.buildSharedWarKey('audit', log.warId);
+    await prefs.setStringList(sharedKey, encoded);
+
     await _scopeResolver.writeScopedStringList(
       prefs,
       baseKey,
@@ -1129,17 +2261,30 @@ class LocalWarRepository implements WarRepository {
 
   // ------------------------- مرفقات المعارك (REQ-47) -------------------------
   @override
-  Future<List<WarAttachment>> getAttachments(String warId, {String? userId}) async {
+  Future<List<WarAttachment>> getAttachments(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    if (!await _hasAccessToWar(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    )) {
+      return [];
+    }
     final prefs = await SharedPreferences.getInstance();
     final baseKey = '$_attachmentsBasePrefix$warId';
     final legacyKey = '$_legacyAttachmentsPrefix$warId';
 
-    final rawList = await _scopeResolver.readScopedStringList(
-      prefs,
-      baseKey,
-      overrideUserId: userId,
-      legacyKey: legacyKey,
-    ) ?? [];
+    final rawList =
+        await _scopeResolver.readScopedStringList(
+          prefs,
+          baseKey,
+          overrideUserId: userId,
+          legacyKey: legacyKey,
+        ) ??
+        [];
 
     final list = <WarAttachment>[];
     for (final raw in rawList) {
@@ -1153,10 +2298,29 @@ class LocalWarRepository implements WarRepository {
   }
 
   @override
-  Future<void> saveAttachment(WarAttachment attachment, {String? userId}) async {
+  Future<void> saveAttachment(
+    WarAttachment attachment, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
+    final war = await getWarById(
+      attachment.warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
+    if (war != null && war.isSettled) {
+      throw WarSettlementException(
+        message: 'لا يمكن إضافة أو تعديل مرفقات لمعركة مسوّاة ومقفلة نهائياً.',
+        warId: war.id,
+      );
+    }
     final baseKey = '$_attachmentsBasePrefix${attachment.warId}';
-    final existing = await getAttachments(attachment.warId, userId: userId);
+    final existing = await getAttachments(
+      attachment.warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
     final filtered = existing.where((a) => a.id != attachment.id).toList();
     filtered.insert(0, attachment);
     final encoded = filtered.map((a) => jsonEncode(a.toMap())).toList();
@@ -1176,8 +2340,12 @@ class LocalWarRepository implements WarRepository {
     String? userId,
     int? kingdomNumber,
   }) async {
-    final effectiveKingdom = _resolveKingdom(kingdomNumber);
-    final war = await getWarById(warId, userId: userId, kingdomNumber: effectiveKingdom);
+    final effectiveKingdom = _resolveKingdom(kingdomNumber, warId: warId);
+    final war = await getWarById(
+      warId,
+      userId: userId,
+      kingdomNumber: effectiveKingdom,
+    );
     if (war == null) {
       throw WarSettlementException(
         message: 'المعركة غير موجودة.',
@@ -1185,8 +2353,16 @@ class LocalWarRepository implements WarRepository {
       );
     }
 
-    final participants = await getParticipants(warId, userId: userId);
-    final entries = await getEntries(warId, userId: userId);
+    final participants = await getParticipants(
+      warId,
+      userId: userId,
+      kingdomNumber: effectiveKingdom,
+    );
+    final entries = await getAuthoritativeEntries(
+      warId,
+      userId: userId,
+      kingdomNumber: effectiveKingdom,
+    );
     final speedupRecords = await _speedupRepo.getWarConsumptionRecords(
       warId,
       userId: userId,
@@ -1201,12 +2377,25 @@ class LocalWarRepository implements WarRepository {
 
     for (final p in participants) {
       final pEntries = entries.where((e) => e.playerId == p.playerId).toList();
-      final pSpeedupRecords = speedupRecords.where((r) => r.userId == p.playerId).toList();
+      final pSpeedupRecords = speedupRecords
+          .where((r) => r.userId == p.playerId)
+          .toList();
 
-      final speedupsFromRecords = pSpeedupRecords.fold<double>(0.0, (sum, r) => sum + r.totalHours);
-      final speedupsFromEntries = pEntries.fold<double>(0.0, (sum, e) => sum + e.speedupsUsed);
-      final pSpeedupHours = speedupsFromRecords > 0 ? speedupsFromRecords : speedupsFromEntries;
-      final pResourcesMillions = pEntries.fold<double>(0.0, (sum, e) => sum + e.resourcesUsed);
+      final speedupsFromRecords = pSpeedupRecords.fold<double>(
+        0.0,
+        (sum, r) => sum + r.totalHours,
+      );
+      final speedupsFromEntries = pEntries.fold<double>(
+        0.0,
+        (sum, e) => sum + e.speedupsUsed,
+      );
+      final pSpeedupHours = speedupsFromRecords > 0
+          ? speedupsFromRecords
+          : speedupsFromEntries;
+      final pResourcesMillions = pEntries.fold<double>(
+        0.0,
+        (sum, e) => sum + e.resourcesUsed,
+      );
 
       totalSpeedupHours += pSpeedupHours;
       totalResourcesMillions += pResourcesMillions;
@@ -1217,8 +2406,11 @@ class LocalWarRepository implements WarRepository {
       );
 
       final preSpeedupHours = profile.speedups.totalHours;
-      final preResourcesDirect = profile.resources.wheat.direct + profile.resources.wood.direct;
-      final preResourcesTotal = profile.resources.wheat.availableTotal + profile.resources.wood.availableTotal;
+      final preResourcesDirect =
+          profile.resources.wheat.direct + profile.resources.wood.direct;
+      final preResourcesTotal =
+          profile.resources.wheat.availableTotal +
+          profile.resources.wood.availableTotal;
 
       bool hasShortage = false;
       final shortageList = <String>[];
@@ -1227,7 +2419,9 @@ class LocalWarRepository implements WarRepository {
       if (war.warType.usesSpeedups && pSpeedupHours > 0) {
         if (preSpeedupHours < pSpeedupHours) {
           hasShortage = true;
-          shortageList.add('عجز تسريع: مطلوب ${pSpeedupHours.toStringAsFixed(1)}س والمتاح ${preSpeedupHours.toStringAsFixed(1)}س');
+          shortageList.add(
+            'عجز تسريع: مطلوب ${pSpeedupHours.toStringAsFixed(1)}س والمتاح ${preSpeedupHours.toStringAsFixed(1)}س',
+          );
         }
       }
 
@@ -1236,30 +2430,43 @@ class LocalWarRepository implements WarRepository {
         final reqTotal = pResourcesMillions * 1000000.0;
         if (preResourcesTotal < reqTotal) {
           hasShortage = true;
-          shortageList.add('عجز موارد: مطلوب ${pResourcesMillions.toStringAsFixed(1)}M والمتاح ${(preResourcesTotal / 1000000.0).toStringAsFixed(1)}M');
+          shortageList.add(
+            'عجز موارد: مطلوب ${pResourcesMillions.toStringAsFixed(1)}M والمتاح ${(preResourcesTotal / 1000000.0).toStringAsFixed(1)}M',
+          );
         }
       }
 
-      final postSpeedupHours = (preSpeedupHours - pSpeedupHours).clamp(0.0, double.infinity);
-      final postResourcesDirect = (preResourcesDirect - (pResourcesMillions * 1000000.0)).clamp(0.0, double.infinity);
+      final postSpeedupHours = (preSpeedupHours - pSpeedupHours).clamp(
+        0.0,
+        double.infinity,
+      );
+      final postResourcesDirect =
+          (preResourcesDirect - (pResourcesMillions * 1000000.0)).clamp(
+            0.0,
+            double.infinity,
+          );
 
       if (hasShortage) {
         canSettle = false;
         warning = 'يوجد نقص في رصيد بعض المشاركين، لا يمكن إتمام الخصم بالحالة الحالية.';
       }
 
-      details.add(ParticipantSettlementDetail(
-        playerId: p.playerId,
-        playerName: p.playerName,
-        speedupHoursConsumed: pSpeedupHours,
-        resourcesConsumedMillions: pResourcesMillions,
-        preSpeedupHours: preSpeedupHours,
-        postSpeedupHours: postSpeedupHours,
-        preResourcesDirect: preResourcesDirect,
-        postResourcesDirect: postResourcesDirect,
-        hasShortage: hasShortage,
-        shortageDetails: shortageList.isNotEmpty ? shortageList.join('، ') : null,
-      ));
+      details.add(
+        ParticipantSettlementDetail(
+          playerId: p.playerId,
+          playerName: p.playerName,
+          speedupHoursConsumed: pSpeedupHours,
+          resourcesConsumedMillions: pResourcesMillions,
+          preSpeedupHours: preSpeedupHours,
+          postSpeedupHours: postSpeedupHours,
+          preResourcesDirect: preResourcesDirect,
+          postResourcesDirect: postResourcesDirect,
+          hasShortage: hasShortage,
+          shortageDetails: shortageList.isNotEmpty
+              ? shortageList.join('، ')
+              : null,
+        ),
+      );
     }
 
     return WarSettlementPreview(
@@ -1299,58 +2506,88 @@ class LocalWarRepository implements WarRepository {
 
     try {
       // 2. التحقق من وجود المعركة وحالتها
-      final war = await getWarById(warId, userId: userId, kingdomNumber: effectiveKingdom);
+      final war = await getWarById(
+        warId,
+        userId: userId,
+        kingdomNumber: effectiveKingdom,
+      );
       if (war == null) {
-        throw WarSettlementException(message: 'المعركة غير موجودة.', warId: warId);
+        throw WarSettlementException(
+          message: 'المعركة غير موجودة.',
+          warId: warId,
+        );
       }
 
       final deterministicSettlementId = 'settle_${war.id}';
 
       // 3. التحقق من عدم تكرار الاعتماد (Idempotency Protection)
       if (war.isSettled) {
-        final existingSettlement = await getWarSettlement(warId, userId: userId, kingdomNumber: effectiveKingdom);
+        final existingSettlement = await getWarSettlement(
+          warId,
+          userId: userId,
+          kingdomNumber: effectiveKingdom,
+        );
         if (existingSettlement != null) {
           return existingSettlement;
         }
       }
 
-      final existingRecord = await getWarSettlement(warId, userId: userId, kingdomNumber: effectiveKingdom);
+      final existingRecord = await getWarSettlement(
+        warId,
+        userId: userId,
+        kingdomNumber: effectiveKingdom,
+      );
       if (existingRecord != null) {
         return existingRecord;
       }
 
       // 4. التحقق الصارم من الصلاحيات (RBAC Check)
-      final kingdomRole = (_kingdomService.hasActiveKingdom &&
+      final kingdomRole =
+          (_kingdomService.hasActiveKingdom &&
               (_kingdomService.activeKingdomNumber == effectiveKingdom ||
                   effectiveKingdom == null))
           ? _kingdomService.activeRole
           : null;
 
-      final effectiveRole = callerRole ??
+      final effectiveRole =
+          callerRole ??
           kingdomRole ??
           (_authService.isAuthenticated
               ? _authService.currentSession.primaryRole
               : AppRole.player);
 
-      final hasPermission = effectiveRole == AppRole.kingdomOwner ||
+      final hasPermission =
+          effectiveRole == AppRole.kingdomOwner ||
           effectiveRole == AppRole.coordinator ||
           (effectiveRole == AppRole.assistantCoordinator &&
-              (callerPermissions?.contains(AssistantPermission.reviewAndApprove) ?? false));
+              (callerPermissions?.contains(
+                    AssistantPermission.reviewAndApprove,
+                  ) ??
+                  false));
 
       if (!hasPermission) {
         throw UnauthorizedOperationException(
-          message: 'غير مصرح: لا يملك هذا الدور (${effectiveRole.name}) صلاحية اعتماد نتائج الحرب وخصم الاستهلاك.',
+          message:
+              'غير مصرح: لا يملك هذا الدور (${effectiveRole.name}) صلاحية اعتماد نتائج الحرب وخصم الاستهلاك.',
           operation: 'settleWarConsumption',
           role: effectiveRole,
         );
       }
 
       // 5. حساب المعاينة والتأكد من عدم وجود عجز غير مسموح به
-      final preview = await previewWarSettlement(warId, userId: userId, kingdomNumber: effectiveKingdom);
-      if (!preview.canSettle && preview.participantDetails.any((p) => p.hasShortage)) {
-        final shortageDetail = preview.participantDetails.firstWhere((p) => p.hasShortage);
+      final preview = await previewWarSettlement(
+        warId,
+        userId: userId,
+        kingdomNumber: effectiveKingdom,
+      );
+      if (!preview.canSettle &&
+          preview.participantDetails.any((p) => p.hasShortage)) {
+        final shortageDetail = preview.participantDetails.firstWhere(
+          (p) => p.hasShortage,
+        );
         throw InsufficientInventoryException(
-          message: 'تعذر الاعتماد: رصيد المشارك (${shortageDetail.playerName}) غير كافٍ لخصم الاستهلاك الفعلي.',
+          message:
+              'تعذر الاعتماد: رصيد المشارك (${shortageDetail.playerName}) غير كافٍ لخصم الاستهلاك الفعلي.',
           warId: warId,
           playerId: shortageDetail.playerId,
           resourceType: 'resources_or_speedups',
@@ -1361,8 +2598,9 @@ class LocalWarRepository implements WarRepository {
       }
 
       final settledAt = DateTime.now().toUtc();
+      final transactions = <ConsumptionTransaction>[];
 
-      // 6. تطبيق الخصم الفعلي على المخزون الأساسي لكل مشارك (مع الحفاظ الصارم على أعداد الجيش دون أدنى تعديل)
+      // 6. تطبيق الخصم الفعلي على المخزون الأساسي لكل مشارك بمعاملات موثقة (مع الحفاظ الصارم على أعداد الجيش)
       for (final detail in preview.participantDetails) {
         final profile = await _profileRepo.getProfile(
           userId: detail.playerId,
@@ -1370,9 +2608,8 @@ class LocalWarRepository implements WarRepository {
         );
 
         var updatedSpeedups = profile.speedups;
-        var updatedResources = profile.resources;
 
-        // خصم التسريعات إذا كان نوع الحرب يستهلكها
+        // خصم التسريعات إذا كان نوع الحرب يستهلكها (وفق التوزيع الأمثل الفعلي)
         if (war.warType.usesSpeedups && detail.speedupHoursConsumed > 0) {
           final targetMinutes = (detail.speedupHoursConsumed * 60).round();
           final availableMap = {
@@ -1394,48 +2631,99 @@ class LocalWarRepository implements WarRepository {
           );
 
           updatedSpeedups = CastleSpeedupInventory(
-            m1: (updatedSpeedups.m1 - (allocation.piecesUsed['m1'] ?? 0)).clamp(0, 999999999),
-            m5: (updatedSpeedups.m5 - (allocation.piecesUsed['m5'] ?? 0)).clamp(0, 999999999),
-            m15: (updatedSpeedups.m15 - (allocation.piecesUsed['m15'] ?? 0)).clamp(0, 999999999),
-            m30: (updatedSpeedups.m30 - (allocation.piecesUsed['m30'] ?? 0)).clamp(0, 999999999),
-            h1: (updatedSpeedups.h1 - (allocation.piecesUsed['h1'] ?? 0)).clamp(0, 999999999),
-            h2: (updatedSpeedups.h2 - (allocation.piecesUsed['h2'] ?? 0)).clamp(0, 999999999),
-            h8: (updatedSpeedups.h8 - (allocation.piecesUsed['h8'] ?? 0)).clamp(0, 999999999),
-            h12: (updatedSpeedups.h12 - (allocation.piecesUsed['h12'] ?? 0)).clamp(0, 999999999),
-            h24: (updatedSpeedups.h24 - (allocation.piecesUsed['h24'] ?? 0)).clamp(0, 999999999),
-            boxes2h: (updatedSpeedups.boxes2h - (allocation.piecesUsed['boxes2h'] ?? 0)).clamp(0, 999999999),
+            m1: (updatedSpeedups.m1 - (allocation.piecesUsed['m1'] ?? 0)).clamp(
+              0,
+              999999999,
+            ),
+            m5: (updatedSpeedups.m5 - (allocation.piecesUsed['m5'] ?? 0)).clamp(
+              0,
+              999999999,
+            ),
+            m15: (updatedSpeedups.m15 - (allocation.piecesUsed['m15'] ?? 0))
+                .clamp(0, 999999999),
+            m30: (updatedSpeedups.m30 - (allocation.piecesUsed['m30'] ?? 0))
+                .clamp(0, 999999999),
+            h1: (updatedSpeedups.h1 - (allocation.piecesUsed['h1'] ?? 0)).clamp(
+              0,
+              999999999,
+            ),
+            h2: (updatedSpeedups.h2 - (allocation.piecesUsed['h2'] ?? 0)).clamp(
+              0,
+              999999999,
+            ),
+            h8: (updatedSpeedups.h8 - (allocation.piecesUsed['h8'] ?? 0)).clamp(
+              0,
+              999999999,
+            ),
+            h12: (updatedSpeedups.h12 - (allocation.piecesUsed['h12'] ?? 0))
+                .clamp(0, 999999999),
+            h24: (updatedSpeedups.h24 - (allocation.piecesUsed['h24'] ?? 0))
+                .clamp(0, 999999999),
+            boxes2h:
+                (updatedSpeedups.boxes2h -
+                        (allocation.piecesUsed['boxes2h'] ?? 0))
+                    .clamp(0, 999999999),
+          );
+
+          // توثيق معاملة استهلاك التسريعات الصريحة
+          transactions.add(
+            ConsumptionTransaction(
+              id: 'tx_spd_${war.id}_${detail.playerId}_${settledAt.millisecondsSinceEpoch}',
+              warId: war.id,
+              settlementId: deterministicSettlementId,
+              playerId: detail.playerId,
+              itemType: 'speedupHours',
+              previousValue: detail.preSpeedupHours,
+              newValue: detail.postSpeedupHours,
+              delta: detail.speedupHoursConsumed,
+              reason: 'war_settlement_speedup_consumption',
+              operatorId: settledBy,
+              timestamp: settledAt,
+              status: 'completed',
+            ),
           );
         }
 
-        // خصم الموارد إذا كان نوع الحرب يستهلكها (مناصفة بين القمح والخشب كعلاج قياسي)
+        // توثيق معاملة استهلاك الموارد الصريحة دون فرض قسمة 50/50 غير مثبتة
         if (war.warType.usesResources && detail.resourcesConsumedMillions > 0) {
-          final halfTotal = (detail.resourcesConsumedMillions * 1000000.0) / 2.0;
+          transactions.add(
+            ConsumptionTransaction(
+              id: 'tx_res_${war.id}_${detail.playerId}_${settledAt.millisecondsSinceEpoch}',
+              warId: war.id,
+              settlementId: deterministicSettlementId,
+              playerId: detail.playerId,
+              itemType: 'resourcesConsumedMillions',
+              previousValue: detail.preResourcesDirect,
+              newValue: detail.postResourcesDirect,
+              delta: detail.resourcesConsumedMillions,
+              reason: 'war_settlement_resource_record',
+              operatorId: settledBy,
+              timestamp: settledAt,
+              status: 'completed',
+            ),
+          );
+        }
 
-          // خصم القمح
-          var wheatDirect = profile.resources.wheat.direct;
-          var wheatBag = profile.resources.wheat.bag;
-          if (wheatDirect >= halfTotal) {
-            wheatDirect -= halfTotal;
-          } else {
-            final remaining = halfTotal - wheatDirect;
-            wheatDirect = 0.0;
-            wheatBag = (wheatBag - remaining).clamp(0.0, double.infinity);
-          }
-
-          // خصم الخشب
-          var woodDirect = profile.resources.wood.direct;
-          var woodBag = profile.resources.wood.bag;
-          if (woodDirect >= halfTotal) {
-            woodDirect -= halfTotal;
-          } else {
-            final remaining = halfTotal - woodDirect;
-            woodDirect = 0.0;
-            woodBag = (woodBag - remaining).clamp(0.0, double.infinity);
-          }
+        var updatedResources = profile.resources;
+        if (war.warType.usesResources && detail.resourcesConsumedMillions > 0) {
+          final halfDeduction =
+              (detail.resourcesConsumedMillions * 1000000.0) / 2.0;
+          final updatedWheatDirect = (profile.resources.wheat.direct - halfDeduction)
+              .clamp(0.0, double.infinity);
+          final updatedWoodDirect = (profile.resources.wood.direct - halfDeduction)
+              .clamp(0.0, double.infinity);
 
           updatedResources = CastleResourceInventory(
-            wheat: ResourceBalance(direct: wheatDirect, bag: wheatBag, boxes: profile.resources.wheat.boxes),
-            wood: ResourceBalance(direct: woodDirect, bag: woodBag, boxes: profile.resources.wood.boxes),
+            wheat: ResourceBalance(
+              direct: updatedWheatDirect,
+              bag: profile.resources.wheat.bag,
+              boxes: profile.resources.wheat.boxes,
+            ),
+            wood: ResourceBalance(
+              direct: updatedWoodDirect,
+              bag: profile.resources.wood.bag,
+              boxes: profile.resources.wood.boxes,
+            ),
             iron: profile.resources.iron,
             silver: profile.resources.silver,
             crystal: profile.resources.crystal,
@@ -1444,19 +2732,22 @@ class LocalWarRepository implements WarRepository {
           );
         }
 
-        // حفظ المخزون المعدل مع الحفاظ التام والصارم على أعداد الجيش (profile.troops دون أي تعديل)
-        final updatedProfile = profile.copyWith(
-          speedups: updatedSpeedups,
-          resources: updatedResources,
-          troops: profile.troops, // الجيش الأساسي غير معدل إطلاقاً!
-          updatedAt: DateTime.now(),
-        );
+        // حفظ الرصيد المعدل للتسريعات والموارد مع الحفاظ التام والصارم على أعداد الجيش
+        if ((war.warType.usesSpeedups && detail.speedupHoursConsumed > 0) ||
+            (war.warType.usesResources && detail.resourcesConsumedMillions > 0)) {
+          final updatedProfile = profile.copyWith(
+            speedups: updatedSpeedups,
+            resources: updatedResources,
+            troops: profile.troops, // الجيش الأساسي غير معدل إطلاقاً!
+            updatedAt: DateTime.now(),
+          );
 
-        await _profileRepo.saveProfile(
-          updatedProfile,
-          userId: detail.playerId,
-          kingdomNumber: effectiveKingdom,
-        );
+          await _profileRepo.saveProfile(
+            updatedProfile,
+            userId: detail.playerId,
+            kingdomNumber: effectiveKingdom,
+          );
+        }
       }
 
       // 7. اعتماد وتحديث سجلات استهلاك التسريعات المرتبطة بالحرب
@@ -1483,12 +2774,27 @@ class LocalWarRepository implements WarRepository {
 
       final prefs = await SharedPreferences.getInstance();
       final settlementKey = '$_settlementBasePrefix$warId';
+      final settlementJson = jsonEncode(settlementRecord.toMap());
+
+      final sharedSettleKey = _scopeResolver.buildSharedWarKey(
+        'settlement',
+        warId,
+      );
+      await prefs.setString(sharedSettleKey, settlementJson);
+
       await _scopeResolver.writeScopedKingdomString(
         prefs,
         settlementKey,
-        jsonEncode(settlementRecord.toMap()),
+        settlementJson,
         kingdomNumber: effectiveKingdom,
         overrideUserId: userId,
+      );
+
+      // حفظ معاملات الاستهلاك المستقلة لمنع التكرار وتمكين التدقيق
+      final txKey = 'war_transactions_${war.id}';
+      await prefs.setStringList(
+        txKey,
+        transactions.map((t) => t.toJson()).toList(),
       );
 
       // 9. تحديث حالة الحرب إلى معتمدة ومجمدة
@@ -1499,7 +2805,12 @@ class LocalWarRepository implements WarRepository {
         settledAt: settledAt,
         settledBy: settledBy,
       );
-      await saveWar(updatedWar, callerRole: effectiveRole, userId: userId, kingdomNumber: effectiveKingdom);
+      await saveWar(
+        updatedWar,
+        callerRole: effectiveRole,
+        userId: userId,
+        kingdomNumber: effectiveKingdom,
+      );
 
       // 10. توثيق العملية في سجل التدقيق
       await logCoordinatorAction(
@@ -1512,7 +2823,8 @@ class LocalWarRepository implements WarRepository {
           fieldChanged: 'is_settled',
           oldValue: 'false',
           newValue: 'true [id: $deterministicSettlementId]',
-          reason: 'اعتماد نتائج الحرب وخصم الاستهلاك الفعلي من المخزون الأساسي مرة واحدة فقط',
+          reason:
+              'اعتماد نتائج الحرب وخصم الاستهلاك الفعلي وتوثيق ${transactions.length} معاملة استهلاك صريحة',
           timestamp: settledAt,
         ),
         userId: userId,
@@ -1525,13 +2837,155 @@ class LocalWarRepository implements WarRepository {
   }
 
   @override
+  Future<WarCorrectionRecord> correctWarSettlement({
+    required String warId,
+    required String settlementId,
+    required String operatorId,
+    required String reason,
+    required String affectedPlayerId,
+    Map<String, dynamic> correctionDetails = const {},
+    AppRole? callerRole,
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    final effectiveKingdom = _resolveKingdom(kingdomNumber);
+    final war = await getWarById(
+      warId,
+      userId: userId,
+      kingdomNumber: effectiveKingdom,
+    );
+    if (war == null) {
+      throw WarSettlementException(
+        message: 'المعركة غير موجودة.',
+        warId: warId,
+      );
+    }
+    if (!war.isSettled) {
+      throw WarSettlementException(
+        message: 'لا يمكن تصحيح معركة لم يتم تسويتها واعتمادها بعد.',
+        warId: warId,
+      );
+    }
+
+    final role = callerRole ?? AppRole.coordinator;
+    if (role != AppRole.coordinator &&
+        role != AppRole.kingdomOwner &&
+        role != AppRole.owner) {
+      throw UnauthorizedOperationException(
+        message:
+            'غير مصرح: لا يملك هذا الدور ($role) صلاحية تصحيح تسوية الحرب.',
+        operation: 'correctWarSettlement',
+        role: role,
+      );
+    }
+
+    final now = DateTime.now().toUtc();
+    final correction = WarCorrectionRecord(
+      id: 'corr_${warId}_${now.millisecondsSinceEpoch}',
+      warId: warId,
+      settlementId: settlementId,
+      correctionType: 'entry_adjustment',
+      reason: reason,
+      operatorId: operatorId,
+      affectedPlayerId: affectedPlayerId,
+      correctionDetails: correctionDetails,
+      timestamp: now,
+    );
+
+    final prefs = await SharedPreferences.getInstance();
+    final corrKey = 'war_corrections_$warId';
+    final existingRaw = prefs.getStringList(corrKey) ?? [];
+    final updatedList = List<String>.from(existingRaw);
+    updatedList.add(correction.toJson());
+    await prefs.setStringList(corrKey, updatedList);
+
+    // توثيق التصحيح في سجل التدقيق كإجراء مستقل
+    await logCoordinatorAction(
+      CoordinatorAuditLog(
+        id: 'audit_corr_${now.millisecondsSinceEpoch}',
+        warId: warId,
+        coordinatorId: operatorId,
+        action: 'settlement_correction',
+        targetPlayerId: affectedPlayerId,
+        fieldChanged: 'settlement_correction',
+        oldValue: 'original_settlement_$settlementId',
+        newValue: jsonEncode(correctionDetails),
+        reason: reason,
+        timestamp: now,
+      ),
+      userId: userId,
+      kingdomNumber: effectiveKingdom,
+    );
+
+    return correction;
+  }
+
+  @override
+  Future<List<WarCorrectionRecord>> getWarCorrections(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final corrKey = 'war_corrections_$warId';
+    final rawList = prefs.getStringList(corrKey) ?? [];
+    final list = <WarCorrectionRecord>[];
+    for (final raw in rawList) {
+      try {
+        list.add(WarCorrectionRecord.fromJson(raw));
+      } catch (_) {}
+    }
+    list.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    return list;
+  }
+
+  @override
+  Future<List<ConsumptionTransaction>> getWarConsumptionTransactions(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final txKey = 'war_transactions_$warId';
+    final rawList = prefs.getStringList(txKey) ?? [];
+    final list = <ConsumptionTransaction>[];
+    for (final raw in rawList) {
+      try {
+        list.add(ConsumptionTransaction.fromJson(raw));
+      } catch (_) {}
+    }
+    list.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    return list;
+  }
+
+  @override
   Future<WarSettlementRecord?> getWarSettlement(
     String warId, {
     String? userId,
     int? kingdomNumber,
   }) async {
+    if (!await _hasAccessToWar(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    )) {
+      return null;
+    }
     final effectiveKingdom = _resolveKingdom(kingdomNumber);
     final prefs = await SharedPreferences.getInstance();
+
+    final sharedSettleKey = _scopeResolver.buildSharedWarKey(
+      'settlement',
+      warId,
+    );
+    final sharedRaw = prefs.getString(sharedSettleKey);
+    if (sharedRaw != null && sharedRaw.trim().isNotEmpty) {
+      try {
+        final map = jsonDecode(sharedRaw) as Map<String, dynamic>;
+        return WarSettlementRecord.fromMap(map);
+      } catch (_) {}
+    }
+
     final settlementKey = '$_settlementBasePrefix$warId';
     final legacyKey = '$_legacySettlementPrefix$warId';
 
@@ -1547,14 +3001,20 @@ class LocalWarRepository implements WarRepository {
 
     try {
       final map = jsonDecode(raw) as Map<String, dynamic>;
-      return WarSettlementRecord.fromMap(map);
+      final record = WarSettlementRecord.fromMap(map);
+      // ترحيل تلقائي إلى المفتاح المشترك
+      await prefs.setString(sharedSettleKey, raw);
+      return record;
     } catch (_) {
       return null;
     }
   }
 
   @override
-  Future<List<KingdomWarSchedule>> getWarSchedules({String? kingdomId, String? userId}) async {
+  Future<List<KingdomWarSchedule>> getWarSchedules({
+    String? kingdomId,
+    String? userId,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
     final raw = await _scopeResolver.readScopedString(
       prefs,
@@ -1567,7 +3027,9 @@ class LocalWarRepository implements WarRepository {
     try {
       final list = jsonDecode(raw) as List<dynamic>;
       final schedules = list
-          .map((item) => KingdomWarSchedule.fromMap(item as Map<String, dynamic>))
+          .map(
+            (item) => KingdomWarSchedule.fromMap(item as Map<String, dynamic>),
+          )
           .toList();
       if (kingdomId != null && kingdomId.isNotEmpty) {
         return schedules.where((s) => s.kingdomId == kingdomId).toList();
@@ -1579,7 +3041,10 @@ class LocalWarRepository implements WarRepository {
   }
 
   @override
-  Future<void> saveWarSchedule(KingdomWarSchedule schedule, {String? userId}) async {
+  Future<void> saveWarSchedule(
+    KingdomWarSchedule schedule, {
+    String? userId,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
     final all = await getWarSchedules(userId: userId);
     final idx = all.indexWhere((s) => s.id == schedule.id);
@@ -1611,5 +3076,3 @@ class LocalWarRepository implements WarRepository {
     );
   }
 }
-
-

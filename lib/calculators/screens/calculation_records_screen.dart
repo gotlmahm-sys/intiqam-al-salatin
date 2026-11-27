@@ -329,9 +329,7 @@ class _CalculationRecordsScreenState extends State<CalculationRecordsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: Navigator.canPop(context)
-            ? const BackButton()
-            : null,
+        leading: Navigator.canPop(context) ? const BackButton() : null,
         title: Text('سجل ${widget.calculatorTitle}'),
         actions: [
           if (_records.isNotEmpty)

@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -7,12 +8,7 @@ import '../../rbac/models/rbac_models.dart';
 import 'supabase_auth_service.dart';
 
 /// وسيلة تسجيل الدخول المستخدمة للحساب
-enum AuthProviderType {
-  emailPassword,
-  google,
-  apple,
-  phone,
-}
+enum AuthProviderType { emailPassword, google, apple, phone }
 
 extension AuthProviderTypeExtension on AuthProviderType {
   String get titleArabic {
@@ -74,13 +70,13 @@ class SavedAccount {
   });
 
   Map<String, dynamic> toMap() => {
-        'user_id': userId,
-        'email': email,
-        'display_name': displayName,
-        'auth_provider': authProvider.apiKey,
-        'primary_role': primaryRole.name,
-        'last_active_utc': lastActiveUtc.toIso8601String(),
-      };
+    'user_id': userId,
+    'email': email,
+    'display_name': displayName,
+    'auth_provider': authProvider.apiKey,
+    'primary_role': primaryRole.name,
+    'last_active_utc': lastActiveUtc.toIso8601String(),
+  };
 
   factory SavedAccount.fromMap(Map<String, dynamic> map) {
     return SavedAccount(
@@ -94,7 +90,8 @@ class SavedAccount {
         (r) => r.name == map['primary_role']?.toString(),
         orElse: () => AppRole.player,
       ),
-      lastActiveUtc: DateTime.tryParse(map['last_active_utc']?.toString() ?? '') ??
+      lastActiveUtc:
+          DateTime.tryParse(map['last_active_utc']?.toString() ?? '') ??
           DateTime.now().toUtc(),
     );
   }
@@ -137,8 +134,8 @@ class AccountManagerService extends ChangeNotifier {
   AccountManagerService._internal({
     SupabaseAuthService? authService,
     ActiveKingdomService? kingdomService,
-  })  : _authService = authService ?? SupabaseAuthService.instance,
-        _kingdomService = kingdomService ?? ActiveKingdomService.instance;
+  }) : _authService = authService ?? SupabaseAuthService.instance,
+       _kingdomService = kingdomService ?? ActiveKingdomService.instance;
 
   factory AccountManagerService({
     SupabaseAuthService? authService,
@@ -185,7 +182,9 @@ class AccountManagerService extends ChangeNotifier {
       _savedAccounts.sort((a, b) => b.lastActiveUtc.compareTo(a.lastActiveUtc));
       notifyListeners();
     } catch (e) {
-      debugPrint('⚠️ [AccountManagerService] خطأ في تحميل الحسابات المحفوظة: $e');
+      debugPrint(
+        '⚠️ [AccountManagerService] خطأ في تحميل الحسابات المحفوظة: $e',
+      );
     }
   }
 
@@ -196,8 +195,9 @@ class AccountManagerService extends ChangeNotifier {
   }) async {
     if (session.userId.isEmpty) return;
 
-    final existingIndex =
-        _savedAccounts.indexWhere((a) => a.userId == session.userId);
+    final existingIndex = _savedAccounts.indexWhere(
+      (a) => a.userId == session.userId,
+    );
 
     final account = SavedAccount(
       userId: session.userId,
@@ -223,7 +223,9 @@ class AccountManagerService extends ChangeNotifier {
   Future<bool> switchToAccount(String targetUserId) async {
     final target = _savedAccounts.firstWhere(
       (a) => a.userId == targetUserId,
-      orElse: () => throw Exception('الحساب المطلوب غير موجود في قائمة الحسابات المحفوظة'),
+      orElse: () => throw Exception(
+        'الحساب المطلوب غير موجود في قائمة الحسابات المحفوظة',
+      ),
     );
 
     // 1. تفريغ السياقات الحالية الخاصة بالمستخدم السابق تماماً
@@ -231,7 +233,9 @@ class AccountManagerService extends ChangeNotifier {
 
     // 2. تحديث جلسة المستخدم النشط
     _activeUserId = target.userId;
-    final updatedTarget = target.copyWith(lastActiveUtc: DateTime.now().toUtc());
+    final updatedTarget = target.copyWith(
+      lastActiveUtc: DateTime.now().toUtc(),
+    );
     final idx = _savedAccounts.indexWhere((a) => a.userId == targetUserId);
     if (idx >= 0) {
       _savedAccounts[idx] = updatedTarget;
@@ -240,15 +244,17 @@ class AccountManagerService extends ChangeNotifier {
     await _persistAccounts();
 
     // 3. ضبط الجلسة في خدمة المصادقة
-    await _authService.switchSession(UserSessionState(
-      userId: updatedTarget.userId,
-      email: updatedTarget.email,
-      displayName: updatedTarget.displayName,
-      accountStatus: AccountStatus.active,
-      rawRoles: [updatedTarget.primaryRole.apiKey],
-      primaryRole: updatedTarget.primaryRole,
-      isOwner: updatedTarget.primaryRole == AppRole.owner,
-    ));
+    await _authService.switchSession(
+      UserSessionState(
+        userId: updatedTarget.userId,
+        email: updatedTarget.email,
+        displayName: updatedTarget.displayName,
+        accountStatus: AccountStatus.active,
+        rawRoles: [updatedTarget.primaryRole.apiKey],
+        primaryRole: updatedTarget.primaryRole,
+        isOwner: updatedTarget.primaryRole == AppRole.owner,
+      ),
+    );
 
     // 4. تحميل عضويات الممالك الخاصة بالمستخدم الجديد
     await _kingdomService.loadMemberships(userId: updatedTarget.userId);
@@ -261,7 +267,9 @@ class AccountManagerService extends ChangeNotifier {
   Future<void> removeAccount(String userId) async {
     _savedAccounts.removeWhere((a) => a.userId == userId);
     if (_activeUserId == userId) {
-      _activeUserId = _savedAccounts.isNotEmpty ? _savedAccounts.first.userId : null;
+      _activeUserId = _savedAccounts.isNotEmpty
+          ? _savedAccounts.first.userId
+          : null;
       if (_activeUserId == null) {
         _kingdomService.clear();
       }
@@ -303,7 +311,9 @@ class AccountManagerService extends ChangeNotifier {
         await prefs.remove(_activeSavedUserIdKey);
       }
     } catch (e) {
-      debugPrint('⚠️ [AccountManagerService] فشل حفظ الحسابات في SharedPreferences: $e');
+      debugPrint(
+        '⚠️ [AccountManagerService] فشل حفظ الحسابات في SharedPreferences: $e',
+      );
     }
   }
 }

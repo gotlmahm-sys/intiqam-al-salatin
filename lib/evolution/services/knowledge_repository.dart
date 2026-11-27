@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/errors/unauthorized_operation_exception.dart';
@@ -22,7 +23,11 @@ abstract class KnowledgeBaseRepository {
     AppRole? callerRole,
   });
   Future<void> saveCategory(EvolutionCategory category, {AppRole? callerRole});
-  Future<void> deleteCategory(String categoryId, {AppRole? callerRole, bool permanent = false});
+  Future<void> deleteCategory(
+    String categoryId, {
+    AppRole? callerRole,
+    bool permanent = false,
+  });
 
   Future<List<KnowledgePost>> getPosts({
     String? categoryId,
@@ -46,7 +51,11 @@ abstract class KnowledgeBaseRepository {
     required String targetCategoryId,
     AppRole? callerRole,
   });
-  Future<void> deletePost(String postId, {AppRole? callerRole, bool permanent = false});
+  Future<void> deletePost(
+    String postId, {
+    AppRole? callerRole,
+    bool permanent = false,
+  });
 }
 
 /// اسم مرادف للمستودع المحلي للمعلومات
@@ -63,16 +72,15 @@ class LocalKnowledgeBaseRepository implements KnowledgeBaseRepository {
   LocalKnowledgeBaseRepository({
     SupabaseAuthService? authService,
     KnowledgeCacheService? cacheService,
-  })  : _authService = authService ?? SupabaseAuthService.instance,
-        _cacheService = cacheService ?? KnowledgeCacheService();
+  }) : _authService = authService ?? SupabaseAuthService.instance,
+       _cacheService = cacheService ?? KnowledgeCacheService();
 
   /// حراسة صلاحيات المالك في طبقة البيانات [AI_RULES: §3 & REQ-48]
   Future<void> _assertOwnerRole(AppRole? overrideRole) async {
     final role = overrideRole ?? await _authService.getEffectiveRole();
     if (role != AppRole.owner) {
       throw UnauthorizedOperationException(
-        message:
-            'عملية محظورة: لا تملك صلاحية مالك النظام (Owner) لإنشاء أو تعديل أو اعتماد مكتبة الصور والمعلومات.',
+        message: 'عملية محظورة: لا تملك صلاحية مالك النظام (Owner) لإنشاء أو تعديل أو اعتماد مكتبة الصور والمعلومات.',
         operation: 'manage_knowledge_library',
         role: role,
       );
@@ -151,7 +159,13 @@ class LocalKnowledgeBaseRepository implements KnowledgeBaseRepository {
           categoryId: 'cat_titan_cards',
           contentType: KnowledgeContentType.cardProperties,
           status: EvolutionTableStatus.published,
-          keywords: const ['بطاقات المارد', 'قمع الحرب', 'درع الصمود', 'صاعقة الفرسان', 'المارد'],
+          keywords: const [
+            'بطاقات المارد',
+            'قمع الحرب',
+            'درع الصمود',
+            'صاعقة الفرسان',
+            'المارد',
+          ],
           cards: const [
             EvolutionCardRecord(
               id: 'card_1',
@@ -159,7 +173,8 @@ class LocalKnowledgeBaseRepository implements KnowledgeBaseRepository {
               cardName: 'قمع الحرب',
               fullAttributes: '179.4',
               specialEffect: 'احتمال 100% لنزع سلاح 10% من الجنود',
-              rawExtractedText: '1 | قمع الحرب | 179.4 | احتمال 100% لنزع سلاح 10% من الجنود',
+              rawExtractedText:
+                  '1 | قمع الحرب | 179.4 | احتمال 100% لنزع سلاح 10% من الجنود',
               keywords: ['قمع الحرب', 'نزع سلاح'],
               isConfirmed: true,
             ),
@@ -169,7 +184,8 @@ class LocalKnowledgeBaseRepository implements KnowledgeBaseRepository {
               cardName: 'درع الصمود',
               fullAttributes: '155.0',
               specialEffect: 'تقليل ضرر المشاة المتلقى بنسبة 15%',
-              rawExtractedText: '2 | درع الصمود | 155.0 | تقليل ضرر المشاة المتلقى بنسبة 15%',
+              rawExtractedText:
+                  '2 | درع الصمود | 155.0 | تقليل ضرر المشاة المتلقى بنسبة 15%',
               keywords: ['درع الصمود', 'مشاة', 'دفاع'],
               isConfirmed: true,
             ),
@@ -246,8 +262,7 @@ class LocalKnowledgeBaseRepository implements KnowledgeBaseRepository {
         KnowledgePost(
           id: 'post_titan_discount_1_300',
           title: 'المارد الجديد بالتخفيض من ليفيل 1 إلى ليفيل 300',
-          description:
-              'جدول المارد الجديد بالتخفيض من ليفيل 1 إلى ليفيل 300 المعتمد بقسم عيوش مع فصل تكلفة لهب عن المورد المفصلي.',
+          description: 'جدول المارد الجديد بالتخفيض من ليفيل 1 إلى ليفيل 300 المعتمد بقسم عيوش مع فصل تكلفة لهب عن المورد المفصلي.',
           publisherName: 'الناشر الرسمي',
           categoryId: 'cat_ayoosh',
           contentType: KnowledgeContentType.evolutionTable,
@@ -292,7 +307,9 @@ class LocalKnowledgeBaseRepository implements KnowledgeBaseRepository {
 
       if (publisherName != null && publisherName.trim().isNotEmpty) {
         final normPub = _normalizeArabic(publisherName);
-        list = list.where((c) => _normalizeArabic(c.publisherName).contains(normPub)).toList();
+        list = list
+            .where((c) => _normalizeArabic(c.publisherName).contains(normPub))
+            .toList();
       }
 
       return list;
@@ -334,7 +351,10 @@ class LocalKnowledgeBaseRepository implements KnowledgeBaseRepository {
   }
 
   @override
-  Future<void> saveCategory(EvolutionCategory category, {AppRole? callerRole}) async {
+  Future<void> saveCategory(
+    EvolutionCategory category, {
+    AppRole? callerRole,
+  }) async {
     await _assertOwnerRole(callerRole);
 
     final prefs = await SharedPreferences.getInstance();
@@ -354,7 +374,11 @@ class LocalKnowledgeBaseRepository implements KnowledgeBaseRepository {
   }
 
   @override
-  Future<void> deleteCategory(String categoryId, {AppRole? callerRole, bool permanent = false}) async {
+  Future<void> deleteCategory(
+    String categoryId, {
+    AppRole? callerRole,
+    bool permanent = false,
+  }) async {
     await _assertOwnerRole(callerRole);
 
     final prefs = await SharedPreferences.getInstance();
@@ -393,20 +417,25 @@ class LocalKnowledgeBaseRepository implements KnowledgeBaseRepository {
           .map((m) => KnowledgePost.fromMap(m as Map<String, dynamic>))
           .toList();
 
-      final effectiveUserId = (currentUserId != null && currentUserId.isNotEmpty)
+      final effectiveUserId =
+          (currentUserId != null && currentUserId.isNotEmpty)
           ? currentUserId
           : _authService.currentSession.userId;
 
       // حظر المسودات والمخفي للاعبين، وعزل محتوى الممالك الخاصة عن اللاعبين غير المصرح لهم
       if (!isOwner) {
         list = list
-            .where((p) =>
-                p.isPublished &&
-                p.canViewForKingdom(userKingdomNumber, isOwner: false))
+            .where(
+              (p) =>
+                  p.isPublished &&
+                  p.canViewForKingdom(userKingdomNumber, isOwner: false),
+            )
             .toList();
       } else if (effectiveUserId.isNotEmpty) {
         // المالك يرى المنشورات المنشورة + مسوداته الخاصة فقط
-        list = list.where((p) => p.isPublished || p.ownerUserId == effectiveUserId).toList();
+        list = list
+            .where((p) => p.isPublished || p.ownerUserId == effectiveUserId)
+            .toList();
       }
 
       if (categoryId != null && categoryId.isNotEmpty) {
@@ -419,12 +448,20 @@ class LocalKnowledgeBaseRepository implements KnowledgeBaseRepository {
 
       if (publisherName != null && publisherName.trim().isNotEmpty) {
         final normPub = _normalizeArabic(publisherName);
-        list = list.where((p) => _normalizeArabic(p.publisherName).contains(normPub)).toList();
+        list = list
+            .where((p) => _normalizeArabic(p.publisherName).contains(normPub))
+            .toList();
       }
 
       if (personName != null && personName.trim().isNotEmpty) {
         final normPerson = _normalizeArabic(personName);
-        list = list.where((p) => _normalizeArabic(p.associatedPersonName ?? '').contains(normPerson)).toList();
+        list = list
+            .where(
+              (p) =>
+                  _normalizeArabic(p.associatedPersonName ?? '')
+                      .contains(normPerson),
+            )
+            .toList();
       }
 
       if (query != null && query.trim().isNotEmpty) {
@@ -436,7 +473,8 @@ class LocalKnowledgeBaseRepository implements KnowledgeBaseRepository {
           final personNorm = _normalizeArabic(p.associatedPersonName ?? '');
           final ocrNorm = _normalizeArabic(p.rawOcrText);
 
-          final matchesBasic = titleNorm.contains(normQuery) ||
+          final matchesBasic =
+              titleNorm.contains(normQuery) ||
               descNorm.contains(normQuery) ||
               pubNorm.contains(normQuery) ||
               personNorm.contains(normQuery) ||
@@ -457,10 +495,14 @@ class LocalKnowledgeBaseRepository implements KnowledgeBaseRepository {
           // مطابقة جداول التطوير الحسابية المرتبطة
           if (p.workingTable != null) {
             final t = p.workingTable!;
-            final tableMatch = _normalizeArabic(t.tableName).contains(normQuery) ||
+            final tableMatch =
+                _normalizeArabic(t.tableName).contains(normQuery) ||
                 _normalizeArabic(t.evolutionType).contains(normQuery) ||
-                (t.description != null && _normalizeArabic(t.description!).contains(normQuery)) ||
-                t.keywords.any((k) => _normalizeArabic(k).contains(normQuery)) ||
+                (t.description != null &&
+                    _normalizeArabic(t.description!).contains(normQuery)) ||
+                t.keywords.any(
+                  (k) => _normalizeArabic(k).contains(normQuery),
+                ) ||
                 t.resources.any((r) => _normalizeArabic(r).contains(normQuery));
             if (tableMatch) return true;
           }
@@ -521,7 +563,9 @@ class LocalKnowledgeBaseRepository implements KnowledgeBaseRepository {
     if (str != null && str.trim().isNotEmpty) {
       try {
         final decoded = jsonDecode(str) as List<dynamic>;
-        allPosts.addAll(decoded.map((m) => KnowledgePost.fromMap(m as Map<String, dynamic>)));
+        allPosts.addAll(
+          decoded.map((m) => KnowledgePost.fromMap(m as Map<String, dynamic>)),
+        );
       } catch (_) {}
     }
 
@@ -573,7 +617,11 @@ class LocalKnowledgeBaseRepository implements KnowledgeBaseRepository {
   }
 
   @override
-  Future<void> deletePost(String postId, {AppRole? callerRole, bool permanent = false}) async {
+  Future<void> deletePost(
+    String postId, {
+    AppRole? callerRole,
+    bool permanent = false,
+  }) async {
     await _assertOwnerRole(callerRole);
 
     if (permanent) {

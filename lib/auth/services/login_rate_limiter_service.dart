@@ -5,6 +5,7 @@
 library;
 
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -61,7 +62,10 @@ class LoginRateLimiterService {
   }
 
   /// يحفظ سجل التوقيتات بعد تنقيته من السجلات الأقدم من 24 ساعة
-  Future<void> _saveAttemptTimestamps(String email, List<int> timestamps) async {
+  Future<void> _saveAttemptTimestamps(
+    String email,
+    List<int> timestamps,
+  ) async {
     final now = DateTime.now().millisecondsSinceEpoch;
     final dayAgo = now - oneDay.inMilliseconds;
     // استبعاد المحاولات الأقدم من 24 ساعة
@@ -94,9 +98,11 @@ class LoginRateLimiterService {
 
       return RateLimitStatus(
         isAllowed: false,
-        message: 'تم تجاوز الحد الأقصى لمحاولات تسجيل الدخول (10 محاولات في الساعة). يرجى الانتظار $waitMins دقيقة والمحاولة مجدداً.',
+        message:
+            'تم تجاوز الحد الأقصى لمحاولات تسجيل الدخول (10 محاولات في الساعة). يرجى الانتظار $waitMins دقيقة والمحاولة مجدداً.',
         remainingAttemptsThisHour: 0,
-        remainingAttemptsToday: (maxAttemptsPerDay - attemptsLastDay.length).clamp(0, maxAttemptsPerDay),
+        remainingAttemptsToday: (maxAttemptsPerDay - attemptsLastDay.length)
+            .clamp(0, maxAttemptsPerDay),
         retryAfter: Duration(milliseconds: waitMs),
       );
     }
@@ -111,8 +117,13 @@ class LoginRateLimiterService {
 
       return RateLimitStatus(
         isAllowed: false,
-        message: 'تم تجاوز الحد الأقصى لمحاولات تسجيل الدخول اليومية (15 محاولة في اليوم). يرجى الانتظار $waitHours ساعة أو التواصل مع إدارة المملكة.',
-        remainingAttemptsThisHour: (maxAttemptsPerHour - attemptsLastHour.length).clamp(0, maxAttemptsPerHour),
+        message:
+            'تم تجاوز الحد الأقصى لمحاولات تسجيل الدخول اليومية (15 محاولة في اليوم). يرجى الانتظار $waitHours ساعة أو التواصل مع إدارة المملكة.',
+        remainingAttemptsThisHour:
+            (maxAttemptsPerHour - attemptsLastHour.length).clamp(
+              0,
+              maxAttemptsPerHour,
+            ),
         remainingAttemptsToday: 0,
         retryAfter: Duration(milliseconds: waitMs),
       );

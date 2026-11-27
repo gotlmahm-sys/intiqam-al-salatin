@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../core/services/supabase_auth_service.dart';
@@ -13,7 +14,8 @@ import '../../evolution/services/supabase_knowledge_repository.dart';
 import '../../evolution/widgets/reference_image_viewer_dialog.dart';
 import '../../rbac/models/rbac_models.dart';
 import '../../theme.dart';
-import 'owner_knowledge_management_screen.dart' show ImageExtractionProcessState;
+import 'owner_knowledge_management_screen.dart'
+    show ImageExtractionProcessState;
 import '../../evolution/services/seed_titan_300_table_data.dart';
 import '../../evolution/services/unified_table_data_import_service.dart';
 import '../../evolution/widgets/image_cropper_dialog.dart';
@@ -45,10 +47,12 @@ class EvolutionTableEditorScreen extends StatefulWidget {
   });
 
   @override
-  State<EvolutionTableEditorScreen> createState() => _EvolutionTableEditorScreenState();
+  State<EvolutionTableEditorScreen> createState() =>
+      _EvolutionTableEditorScreenState();
 }
 
-class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen> {
+class _EvolutionTableEditorScreenState
+    extends State<EvolutionTableEditorScreen> {
   final _extractionEngine = LocalEvolutionImageExtractionEngine();
   late final KnowledgeImagePickerService _imagePickerService;
 
@@ -60,11 +64,15 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
   late TextEditingController _keywordsController;
   late TextEditingController _synonymsController;
   late TextEditingController _milestoneResourceNameController;
+  late TextEditingController _sortOrderController;
 
   late List<EvolutionCategory> _categories;
   late String _selectedCategoryId;
   late LevelCostMeaning _selectedLevelMeaning;
   late List<String> _resources;
+  late List<TableResourceDefinition> _resourceDefinitions;
+  late List<TableFieldDefinition> _fieldDefinitions;
+  late List<TableCalculationMethod> _supportedCalculationMethods;
   late List<EvolutionRate> _rates;
   late List<EvolutionTableRow> _rows;
   late List<int> _explicitZeroCostLevels;
@@ -79,50 +87,88 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
   String? _extractionErrorMessage;
   double? _originalDiscountPercentage;
 
-  ImageExtractionProcessState _processState = ImageExtractionProcessState.noImage;
+  ImageExtractionProcessState _processState =
+      ImageExtractionProcessState.noImage;
 
   @override
   void initState() {
     super.initState();
-    _imagePickerService = widget.imagePickerService ?? KnowledgeImagePickerService();
+    _imagePickerService =
+        widget.imagePickerService ?? KnowledgeImagePickerService();
 
     final t = widget.initialTable;
 
     _categories = List<EvolutionCategory>.from(widget.categories);
     _tableNameController = TextEditingController(text: t?.tableName ?? '');
-    _publisherController = TextEditingController(text: t?.publisherName ?? 'الموقع');
+    _publisherController = TextEditingController(
+      text: t?.publisherName ?? 'الموقع',
+    );
     _sourceUrlController = TextEditingController(text: t?.sourceUrl ?? '');
-    _evolutionTypeController = TextEditingController(text: t?.evolutionType ?? '');
+    _evolutionTypeController = TextEditingController(
+      text: t?.evolutionType ?? '',
+    );
     _descriptionController = TextEditingController(text: t?.description ?? '');
-    _keywordsController = TextEditingController(text: (t?.keywords ?? []).join(', '));
-    _synonymsController = TextEditingController(text: (t?.synonyms ?? []).join(', '));
+    _keywordsController = TextEditingController(
+      text: (t?.keywords ?? []).join(', '),
+    );
+    _synonymsController = TextEditingController(
+      text: (t?.synonyms ?? []).join(', '),
+    );
+    _sortOrderController = TextEditingController(
+      text: (t?.sortOrder ?? 0).toString(),
+    );
     _explicitZeroCostLevels = List<int>.from(t?.explicitZeroCostLevels ?? []);
 
-    _selectedCategoryId = t?.categoryId ??
-        (_categories.isNotEmpty ? _categories.first.id : '');
-    _selectedLevelMeaning = t?.levelMeaning ?? LevelCostMeaning.transitionToLevel;
+    _selectedCategoryId =
+        t?.categoryId ?? (_categories.isNotEmpty ? _categories.first.id : '');
+    _selectedLevelMeaning =
+        t?.levelMeaning ?? LevelCostMeaning.transitionToLevel;
     _resources = List<String>.from(t?.resources ?? ['لهب']);
+    _resourceDefinitions = List<TableResourceDefinition>.from(
+      t?.resourceDefinitions ?? [],
+    );
+    if (_resourceDefinitions.isEmpty) {
+      _resourceDefinitions = _resources
+          .map((r) => TableResourceDefinition(id: r, displayName: r))
+          .toList();
+    }
+    _supportedCalculationMethods = List<TableCalculationMethod>.from(
+      t?.supportedCalculationMethods ??
+          [
+            TableCalculationMethod.rangeCost,
+            TableCalculationMethod.reachableLevel,
+            TableCalculationMethod.discountDiscovery,
+          ],
+    );
+    _fieldDefinitions = List<TableFieldDefinition>.from(
+      t?.fieldDefinitions ?? [],
+    );
 
     final defaultMilestone = _resources.firstWhere(
       (r) => r != 'لهب' && r != 'اللهب' && r != 'gold_cost',
       orElse: () => SeedTitan300TableData.defaultMilestoneResourceName,
     );
-    _milestoneResourceNameController = TextEditingController(text: defaultMilestone);
+    _milestoneResourceNameController = TextEditingController(
+      text: defaultMilestone,
+    );
 
-    _rates = List<EvolutionRate>.from(t?.rates ?? [
-      const EvolutionRate(
-        id: 'r_std',
-        name: 'بدون تخفيض',
-        rateType: EvolutionRateType.calculatedDiscount,
-        discountPercentage: 0.0,
-      ),
-      const EvolutionRate(
-        id: 'r_d20',
-        name: 'تخفيض 20%',
-        rateType: EvolutionRateType.calculatedDiscount,
-        discountPercentage: 20.0,
-      ),
-    ]);
+    _rates = List<EvolutionRate>.from(
+      t?.rates ??
+          [
+            const EvolutionRate(
+              id: 'r_std',
+              name: 'بدون تخفيض',
+              rateType: EvolutionRateType.calculatedDiscount,
+              discountPercentage: 0.0,
+            ),
+            const EvolutionRate(
+              id: 'r_d20',
+              name: 'تخفيض 20%',
+              rateType: EvolutionRateType.calculatedDiscount,
+              discountPercentage: 20.0,
+            ),
+          ],
+    );
     _rows = List<EvolutionTableRow>.from(t?.rows ?? []);
     _status = t?.status ?? EvolutionTableStatus.draft;
     _imageFileName = t?.imageFileName ?? 'titan_discount_350.jpg';
@@ -164,6 +210,7 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
     _keywordsController.dispose();
     _synonymsController.dispose();
     _milestoneResourceNameController.dispose();
+    _sortOrderController.dispose();
     super.dispose();
   }
 
@@ -219,15 +266,17 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
 
   void _saveSnapshotForUndo() {
     final snapshot = _rows
-        .map((r) => EvolutionTableRow(
-              level: r.level,
-              costs: Map<String, num>.from(r.costs),
-              originalCosts: Map<String, num>.from(r.originalCosts),
-              textValues: Map<String, String>.from(r.textValues),
-              isMilestone: r.isMilestone,
-              isConfirmed: r.isConfirmed,
-              notes: r.notes,
-            ))
+        .map(
+          (r) => EvolutionTableRow(
+            level: r.level,
+            costs: Map<String, num>.from(r.costs),
+            originalCosts: Map<String, num>.from(r.originalCosts),
+            textValues: Map<String, String>.from(r.textValues),
+            isMilestone: r.isMilestone,
+            isConfirmed: r.isConfirmed,
+            notes: r.notes,
+          ),
+        )
         .toList();
     _undoStack.add(snapshot);
     if (_undoStack.length > 25) {
@@ -249,59 +298,132 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
     );
   }
 
-  /// إضافة عمود / مورد جديد للجدول
+  /// إضافة عمود / مورد جديد للجدول بتعريف متكامل
   void _promptAddColumn() {
     final colController = TextEditingController();
+    final idController = TextEditingController();
+    final unitController = TextEditingController();
+    bool isRequiredInCalc = true;
+
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.view_column, color: AppColors.primaryGold),
-            SizedBox(width: 8),
-            Text('إضافة عمود / مورد جديد'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.view_column, color: AppColors.primaryGold),
+              SizedBox(width: 8),
+              Text('إضافة مورد أو عمود جديد'),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  key: const Key('new_column_name_input'),
+                  controller: colController,
+                  decoration: const InputDecoration(
+                    labelText: 'اسم المورد الظاهر للاعب (مثل: حجر النجم، الصلب، اللهب) *',
+                    border: OutlineInputBorder(),
+                  ),
+                  autofocus: true,
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('new_column_id_input'),
+                  controller: idController,
+                  decoration: const InputDecoration(
+                    labelText: 'معرّف ثابت للمورد (اختياري - مثل: star_stone)',
+                    hintText: 'يتم توليده تلقائياً إن تُرِك فارغاً',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('new_column_unit_input'),
+                  controller: unitController,
+                  decoration: const InputDecoration(
+                    labelText: 'وحدة القياس (اختياري - مثل: حجر، شعلة، قطعة)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'مورد استهلاك مطلوب في الحساب التراكمي',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  value: isRequiredInCalc,
+                  activeColor: AppColors.primaryGold,
+                  onChanged: (val) =>
+                      setDlgState(() => isRequiredInCalc = val ?? true),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              key: const Key('confirm_add_column_btn'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryGold,
+                foregroundColor: Colors.black,
+              ),
+              onPressed: () {
+                final name = colController.text.trim();
+                if (name.isNotEmpty && !_resources.contains(name)) {
+                  final rawId = idController.text.trim();
+                  final id = rawId.isNotEmpty
+                      ? rawId
+                      : name.toLowerCase().replaceAll(' ', '_');
+                  final unit = unitController.text.trim().isNotEmpty
+                      ? unitController.text.trim()
+                      : null;
+
+                  _saveSnapshotForUndo();
+                  setState(() {
+                    _resources.add(name);
+                    _resourceDefinitions.add(
+                      TableResourceDefinition(
+                        id: id,
+                        displayName: name,
+                        unit: unit,
+                        isRequiredInCalculation: isRequiredInCalc,
+                        displayOrder: _resourceDefinitions.length,
+                      ),
+                    );
+                    _rows = _rows.map((r) {
+                      final updatedCosts = Map<String, num>.from(r.costs);
+                      updatedCosts.putIfAbsent(name, () => 0);
+                      return r.copyWith(costs: updatedCosts);
+                    }).toList();
+                    _markDirty();
+                  });
+                  Navigator.of(ctx).pop();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('تمت إضافة مورد "$name" بنجاح.'),
+                      backgroundColor: AppColors.statusSuccess,
+                    ),
+                  );
+                } else if (_resources.contains(name)) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('هذا المورد موجود بالفعل في الجدول.'),
+                      backgroundColor: Colors.orange,
+                    ),
+                  );
+                }
+              },
+              child: const Text('إضافة'),
+            ),
           ],
         ),
-        content: TextField(
-          key: const Key('new_column_name_input'),
-          controller: colController,
-          decoration: const InputDecoration(
-            labelText: 'اسم المورد (مثل: الذهب، الصلب، اللهب)',
-            border: OutlineInputBorder(),
-          ),
-          autofocus: true,
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('إلغاء')),
-          ElevatedButton(
-            key: const Key('confirm_add_column_btn'),
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryGold, foregroundColor: Colors.black),
-            onPressed: () {
-              final name = colController.text.trim();
-              if (name.isNotEmpty && !_resources.contains(name)) {
-                _saveSnapshotForUndo();
-                setState(() {
-                  _resources.add(name);
-                  _rows = _rows.map((r) {
-                    final updatedCosts = Map<String, num>.from(r.costs);
-                    updatedCosts.putIfAbsent(name, () => 0);
-                    return r.copyWith(costs: updatedCosts);
-                  }).toList();
-                  _markDirty();
-                });
-                Navigator.of(ctx).pop();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('تمت إضافة عمود "$name" بنجاح.'), backgroundColor: AppColors.statusSuccess),
-                );
-              } else if (_resources.contains(name)) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('هذا المورد موجود بالفعل في الجدول.'), backgroundColor: Colors.orange),
-                );
-              }
-            },
-            child: const Text('إضافة'),
-          ),
-        ],
       ),
     );
   }
@@ -310,7 +432,10 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
   void _promptDeleteColumn(String resource) {
     if (_resources.length <= 1) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('لا يمكن حذف العمود الوحيد في الجدول.'), backgroundColor: Colors.redAccent),
+        const SnackBar(
+          content: Text('لا يمكن حذف العمود الوحيد في الجدول.'),
+          backgroundColor: Colors.redAccent,
+        ),
       );
       return;
     }
@@ -318,9 +443,14 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('تأكيد حذف العمود'),
-        content: Text('هل أنت متأكد من حذف عمود "$resource" وجميع قيمه في كافة الصفوف؟'),
+        content: Text(
+          'هل أنت متأكد من حذف عمود "$resource" وجميع قيمه في كافة الصفوف؟',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('إلغاء')),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('إلغاء'),
+          ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
             onPressed: () {
@@ -328,10 +458,17 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
               setState(() {
                 _resources.remove(resource);
                 _rows = _rows.map((r) {
-                  final updatedCosts = Map<String, num>.from(r.costs)..remove(resource);
-                  final updatedOrig = Map<String, num>.from(r.originalCosts)..remove(resource);
-                  final updatedText = Map<String, String>.from(r.textValues)..remove(resource);
-                  return r.copyWith(costs: updatedCosts, originalCosts: updatedOrig, textValues: updatedText);
+                  final updatedCosts = Map<String, num>.from(r.costs)
+                    ..remove(resource);
+                  final updatedOrig = Map<String, num>.from(r.originalCosts)
+                    ..remove(resource);
+                  final updatedText = Map<String, String>.from(r.textValues)
+                    ..remove(resource);
+                  return r.copyWith(
+                    costs: updatedCosts,
+                    originalCosts: updatedOrig,
+                    textValues: updatedText,
+                  );
                 }).toList();
                 _markDirty();
               });
@@ -370,10 +507,16 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
           autofocus: true,
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('إلغاء')),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('إلغاء'),
+          ),
           ElevatedButton(
             key: const Key('confirm_rename_column_btn'),
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryGold, foregroundColor: Colors.black),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryGold,
+              foregroundColor: Colors.black,
+            ),
             onPressed: () {
               final newName = renameController.text.trim();
               if (newName.isEmpty || newName == oldResource) {
@@ -382,7 +525,10 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
               }
               if (_resources.contains(newName)) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('المورد "$newName" موجود بالفعل في الجدول.'), backgroundColor: Colors.orange),
+                  SnackBar(
+                    content: Text('المورد "$newName" موجود بالفعل في الجدول.'),
+                    backgroundColor: Colors.orange,
+                  ),
                 );
                 return;
               }
@@ -408,13 +554,20 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                     final val = updatedTexts.remove(oldResource)!;
                     updatedTexts[newName] = val;
                   }
-                  return r.copyWith(costs: updatedCosts, originalCosts: updatedOrig, textValues: updatedTexts);
+                  return r.copyWith(
+                    costs: updatedCosts,
+                    originalCosts: updatedOrig,
+                    textValues: updatedTexts,
+                  );
                 }).toList();
                 _markDirty();
               });
               Navigator.of(ctx).pop();
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('تمت إعادة تسمية العمود إلى "$newName" بنجاح.'), backgroundColor: AppColors.statusSuccess),
+                SnackBar(
+                  content: Text('تمت إعادة تسمية العمود إلى "$newName" بنجاح.'),
+                  backgroundColor: AppColors.statusSuccess,
+                ),
               );
             },
             child: const Text('حفظ التعديل'),
@@ -459,10 +612,16 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('إلغاء')),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('إلغاء'),
+          ),
           ElevatedButton(
             key: const Key('confirm_batch_add_columns_btn'),
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryGold, foregroundColor: Colors.black),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryGold,
+              foregroundColor: Colors.black,
+            ),
             onPressed: () {
               final text = batchColController.text.trim();
               if (text.isEmpty) {
@@ -478,7 +637,12 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
 
               if (newCols.isEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('لم يتم إدخال أعمدة جديدة أو الأعمدة مضافة بالفعل.'), backgroundColor: Colors.orange),
+                  const SnackBar(
+                    content: Text(
+                      'لم يتم إدخال أعمدة جديدة أو الأعمدة مضافة بالفعل.',
+                    ),
+                    backgroundColor: Colors.orange,
+                  ),
                 );
                 return;
               }
@@ -497,7 +661,12 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
               });
               Navigator.of(ctx).pop();
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('تمت إضافة ${newCols.length} أعمدة جديدة بنجاح (${newCols.join(", ")}).'), backgroundColor: AppColors.statusSuccess),
+                SnackBar(
+                  content: Text(
+                    'تمت إضافة ${newCols.length} أعمدة جديدة بنجاح (${newCols.join(", ")}).',
+                  ),
+                  backgroundColor: AppColors.statusSuccess,
+                ),
               );
             },
             child: const Text('إضافة الأعمدة'),
@@ -513,7 +682,9 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
     final startLevel = _rows.isEmpty
         ? 1
         : (_rows.map((r) => r.level).reduce((a, b) => a > b ? a : b) + 1);
-    final startLevelController = TextEditingController(text: startLevel.toString());
+    final startLevelController = TextEditingController(
+      text: startLevel.toString(),
+    );
 
     showDialog(
       context: context,
@@ -552,17 +723,26 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('إلغاء')),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('إلغاء'),
+          ),
           ElevatedButton(
             key: const Key('confirm_batch_add_rows_btn'),
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryGold, foregroundColor: Colors.black),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryGold,
+              foregroundColor: Colors.black,
+            ),
             onPressed: () {
               final count = int.tryParse(countController.text.trim()) ?? 0;
               final start = int.tryParse(startLevelController.text.trim()) ?? 1;
 
               if (count <= 0) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('يرجى إدخال عدد صفوف صحيح أكبر من صفر.'), backgroundColor: Colors.redAccent),
+                  const SnackBar(
+                    content: Text('يرجى إدخال عدد صفوف صحيح أكبر من صفر.'),
+                    backgroundColor: Colors.redAccent,
+                  ),
                 );
                 return;
               }
@@ -583,7 +763,12 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
               });
               Navigator.of(ctx).pop();
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('تمت إضافة $count صفوف بنجاح (المستويات من $start إلى ${start + count - 1}).'), backgroundColor: AppColors.statusSuccess),
+                SnackBar(
+                  content: Text(
+                    'تمت إضافة $count صفوف بنجاح (المستويات من $start إلى ${start + count - 1}).',
+                  ),
+                  backgroundColor: AppColors.statusSuccess,
+                ),
               );
             },
             child: const Text('إضافة الصفوف'),
@@ -618,7 +803,9 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('تم اعتماد المستويات (${missing.join(", ")}) صراحة كمتطلبات صفرية.'),
+        content: Text(
+          'تم اعتماد المستويات (${missing.join(", ")}) صراحة كمتطلبات صفرية.',
+        ),
         backgroundColor: AppColors.statusSuccess,
       ),
     );
@@ -638,7 +825,9 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
           final query = searchCtrl.text.trim();
           if (query.isNotEmpty) {
             for (final r in _rows) {
-              final colsToCheck = selectedCol == 'ALL' ? _resources : [selectedCol];
+              final colsToCheck = selectedCol == 'ALL'
+                  ? _resources
+                  : [selectedCol];
               for (final col in colsToCheck) {
                 final costStr = (r.costs[col] ?? 0).toString();
                 final textStr = r.textValues[col] ?? '';
@@ -665,39 +854,71 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                 children: [
                   DropdownButtonFormField<String>(
                     initialValue: selectedCol,
-                    decoration: const InputDecoration(labelText: 'نطاق البحث', border: OutlineInputBorder(), isDense: true),
+                    decoration: const InputDecoration(
+                      labelText: 'نطاق البحث',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
                     items: [
-                      const DropdownMenuItem(value: 'ALL', child: Text('جميع الأعمدة والموارد')),
-                      ..._resources.map((r) => DropdownMenuItem(value: r, child: Text('عمود: $r'))),
+                      const DropdownMenuItem(
+                        value: 'ALL',
+                        child: Text('جميع الأعمدة والموارد'),
+                      ),
+                      ..._resources.map(
+                        (r) =>
+                            DropdownMenuItem(value: r, child: Text('عمود: $r')),
+                      ),
                     ],
-                    onChanged: (val) => setDlgState(() => selectedCol = val ?? 'ALL'),
+                    onChanged: (val) =>
+                        setDlgState(() => selectedCol = val ?? 'ALL'),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     key: const Key('find_replace_search_input'),
                     controller: searchCtrl,
-                    decoration: const InputDecoration(labelText: 'القيمة المراد البحث عنها', border: OutlineInputBorder(), isDense: true),
+                    decoration: const InputDecoration(
+                      labelText: 'القيمة المراد البحث عنها',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
                     onChanged: (_) => setDlgState(() {}),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     key: const Key('find_replace_replacement_input'),
                     controller: replaceCtrl,
-                    decoration: const InputDecoration(labelText: 'القيمة البديلة الجديدة', border: OutlineInputBorder(), isDense: true),
+                    decoration: const InputDecoration(
+                      labelText: 'القيمة البديلة الجديدة',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    query.isEmpty ? 'أدخل القيمة لمعاينة عدد التطابقات.' : 'عدد الخلايا المطابقة: $matchCount خلية.',
-                    style: TextStyle(fontSize: 12, color: matchCount > 0 ? AppColors.primaryGold : Colors.white60),
+                    query.isEmpty
+                        ? 'أدخل القيمة لمعاينة عدد التطابقات.'
+                        : 'عدد الخلايا المطابقة: $matchCount خلية.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: matchCount > 0
+                          ? AppColors.primaryGold
+                          : Colors.white60,
+                    ),
                   ),
                 ],
               ),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('إلغاء')),
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('إلغاء'),
+              ),
               ElevatedButton.icon(
                 key: const Key('apply_find_replace_btn'),
-                style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryGold, foregroundColor: Colors.black),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryGold,
+                  foregroundColor: Colors.black,
+                ),
                 icon: const Icon(Icons.check, size: 16),
                 label: const Text('استبدال الكل'),
                 onPressed: matchCount == 0
@@ -711,11 +932,16 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                         setState(() {
                           _rows = _rows.map((r) {
                             final updatedCosts = Map<String, num>.from(r.costs);
-                            final updatedText = Map<String, String>.from(r.textValues);
-                            final colsToCheck = selectedCol == 'ALL' ? _resources : [selectedCol];
+                            final updatedText = Map<String, String>.from(
+                              r.textValues,
+                            );
+                            final colsToCheck = selectedCol == 'ALL'
+                                ? _resources
+                                : [selectedCol];
 
                             for (final col in colsToCheck) {
-                              final costStr = (updatedCosts[col] ?? 0).toString();
+                              final costStr = (updatedCosts[col] ?? 0)
+                                  .toString();
                               final textStr = updatedText[col] ?? '';
 
                               if (costStr == searchVal) {
@@ -735,13 +961,19 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                                 }
                               }
                             }
-                            return r.copyWith(costs: updatedCosts, textValues: updatedText);
+                            return r.copyWith(
+                              costs: updatedCosts,
+                              textValues: updatedText,
+                            );
                           }).toList();
                           _markDirty();
                         });
                         Navigator.of(ctx).pop();
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('تم استبدال $matchCount خلية بنجاح.'), backgroundColor: AppColors.statusSuccess),
+                          SnackBar(
+                            content: Text('تم استبدال $matchCount خلية بنجاح.'),
+                            backgroundColor: AppColors.statusSuccess,
+                          ),
                         );
                       },
               ),
@@ -776,29 +1008,55 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
               children: [
                 DropdownButtonFormField<String>(
                   initialValue: mode,
-                  decoration: const InputDecoration(labelText: 'نوع العملية الجماعية', border: OutlineInputBorder(), isDense: true),
+                  decoration: const InputDecoration(
+                    labelText: 'نوع العملية الجماعية',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
                   items: const [
-                    DropdownMenuItem(value: 'multiply', child: Text('ضرب في معامل (مثال: 1.2 لزيادة 20%، 0.8 لخصم 20%)')),
-                    DropdownMenuItem(value: 'add', child: Text('إضافة / طرح قيمة ثابتة (+ / -)')),
-                    DropdownMenuItem(value: 'setConstant', child: Text('تعيين قيمة ثابتة لجميع الصفوف')),
+                    DropdownMenuItem(
+                      value: 'multiply',
+                      child: Text(
+                        'ضرب في معامل (مثال: 1.2 لزيادة 20%، 0.8 لخصم 20%)',
+                      ),
+                    ),
+                    DropdownMenuItem(
+                      value: 'add',
+                      child: Text('إضافة / طرح قيمة ثابتة (+ / -)'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'setConstant',
+                      child: Text('تعيين قيمة ثابتة لجميع الصفوف'),
+                    ),
                   ],
-                  onChanged: (val) => setDlgState(() => mode = val ?? 'multiply'),
+                  onChanged: (val) =>
+                      setDlgState(() => mode = val ?? 'multiply'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   key: const Key('bulk_adjust_value_input'),
                   controller: valCtrl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'القيمة أو المعامل *', border: OutlineInputBorder(), isDense: true),
+                  decoration: const InputDecoration(
+                    labelText: 'القيمة أو المعامل *',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
                 ),
               ],
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('إلغاء')),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('إلغاء'),
+            ),
             ElevatedButton(
               key: const Key('apply_bulk_adjust_btn'),
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryGold, foregroundColor: Colors.black),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryGold,
+                foregroundColor: Colors.black,
+              ),
               onPressed: () {
                 final param = num.tryParse(valCtrl.text.trim());
                 if (param == null) return;
@@ -824,7 +1082,12 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                 });
                 Navigator.of(ctx).pop();
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('تم تطبيق التعديل الجماعي على عمود "$resource" بنجاح.'), backgroundColor: AppColors.statusSuccess),
+                  SnackBar(
+                    content: Text(
+                      'تم تطبيق التعديل الجماعي على عمود "$resource" بنجاح.',
+                    ),
+                    backgroundColor: AppColors.statusSuccess,
+                  ),
                 );
               },
               child: const Text('تطبيق التعديل'),
@@ -859,12 +1122,19 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
             children: [
               Row(
                 children: [
-                  const Icon(Icons.input_rounded, color: AppColors.primaryGold, size: 24),
+                  const Icon(
+                    Icons.input_rounded,
+                    color: AppColors.primaryGold,
+                    size: 24,
+                  ),
                   const SizedBox(width: 8),
                   const Expanded(
                     child: Text(
                       'مركز استيراد البيانات الموحد',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 17,
+                      ),
                     ),
                   ),
                   IconButton(
@@ -880,7 +1150,9 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                 decoration: BoxDecoration(
                   color: Colors.black26,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.primaryGold.withValues(alpha: 0.3)),
+                  border: Border.all(
+                    color: AppColors.primaryGold.withValues(alpha: 0.3),
+                  ),
                 ),
                 padding: const EdgeInsets.all(4),
                 child: Row(
@@ -896,21 +1168,31 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                         child: Container(
                           padding: const EdgeInsets.symmetric(vertical: 8),
                           decoration: BoxDecoration(
-                            color: activeTab == 0 ? AppColors.primaryGold : Colors.transparent,
+                            color: activeTab == 0
+                                ? AppColors.primaryGold
+                                : Colors.transparent,
                             borderRadius: BorderRadius.circular(6),
                           ),
                           alignment: Alignment.center,
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(Icons.paste, size: 16, color: activeTab == 0 ? Colors.black : Colors.white70),
+                              Icon(
+                                Icons.paste,
+                                size: 16,
+                                color: activeTab == 0
+                                    ? Colors.black
+                                    : Colors.white70,
+                              ),
                               const SizedBox(width: 6),
                               Text(
                                 'لصق نص',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
-                                  color: activeTab == 0 ? Colors.black : Colors.white70,
+                                  color: activeTab == 0
+                                      ? Colors.black
+                                      : Colors.white70,
                                 ),
                               ),
                             ],
@@ -930,21 +1212,31 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                         child: Container(
                           padding: const EdgeInsets.symmetric(vertical: 8),
                           decoration: BoxDecoration(
-                            color: activeTab == 1 ? AppColors.primaryGold : Colors.transparent,
+                            color: activeTab == 1
+                                ? AppColors.primaryGold
+                                : Colors.transparent,
                             borderRadius: BorderRadius.circular(6),
                           ),
                           alignment: Alignment.center,
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(Icons.data_object, size: 16, color: activeTab == 1 ? Colors.black : Colors.white70),
+                              Icon(
+                                Icons.data_object,
+                                size: 16,
+                                color: activeTab == 1
+                                    ? Colors.black
+                                    : Colors.white70,
+                              ),
                               const SizedBox(width: 6),
                               Text(
                                 'JSON',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
-                                  color: activeTab == 1 ? Colors.black : Colors.white70,
+                                  color: activeTab == 1
+                                      ? Colors.black
+                                      : Colors.white70,
                                 ),
                               ),
                             ],
@@ -964,21 +1256,31 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                         child: Container(
                           padding: const EdgeInsets.symmetric(vertical: 8),
                           decoration: BoxDecoration(
-                            color: activeTab == 2 ? AppColors.primaryGold : Colors.transparent,
+                            color: activeTab == 2
+                                ? AppColors.primaryGold
+                                : Colors.transparent,
                             borderRadius: BorderRadius.circular(6),
                           ),
                           alignment: Alignment.center,
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(Icons.image_search, size: 16, color: activeTab == 2 ? Colors.black : Colors.white70),
+                              Icon(
+                                Icons.image_search,
+                                size: 16,
+                                color: activeTab == 2
+                                    ? Colors.black
+                                    : Colors.white70,
+                              ),
                               const SizedBox(width: 6),
                               Text(
                                 'صورة',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
-                                  color: activeTab == 2 ? Colors.black : Colors.white70,
+                                  color: activeTab == 2
+                                      ? Colors.black
+                                      : Colors.white70,
                                 ),
                               ),
                             ],
@@ -1004,7 +1306,11 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                       'ألصق نص جدول منسقاً بعلامات جدولة (Excel / Sheets)، أو خطوط رأسية (|)، أو فواصل (CSV):\n'
                       '• السطر الأول يمكن أن يحتوي على ترويسة أسماء الموارد أو يبدأ بالبيانات مباشرة.\n'
                       '• العمود الأول يمثل رقم المستوى تلقائياً، والأعمدة التالية تمثل التكاليف.',
-                      style: TextStyle(fontSize: 12, height: 1.4, color: Colors.white70),
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.4,
+                        color: Colors.white70,
+                      ),
                     ),
                     const SizedBox(height: 10),
                     Wrap(
@@ -1018,7 +1324,8 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                             key: const Key('dialog_text_milestone_name_input'),
                             controller: milestoneNameController,
                             decoration: const InputDecoration(
-                              labelText: 'اسم المورد المفصلي للمستويات (10..300)',
+                              labelText:
+                                  'اسم المورد المفصلي للمستويات (10..300)',
                               hintText: 'مورد مفصلي',
                               border: OutlineInputBorder(),
                               isDense: true,
@@ -1029,13 +1336,15 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                           key: const Key('load_sample_tsv_btn'),
                           onPressed: () {
                             setDialogState(() {
-                              textController.text =
-                                  "المستوى\tلهب\tمورد مفصلي\n1\t0\t0\n2\t90\t0\n3\t99\t0\n10\t198\t30";
+                              textController.text = "المستوى\tلهب\tمورد مفصلي\n1\t0\t0\n2\t90\t0\n3\t99\t0\n10\t198\t30";
                               dialogError = null;
                             });
                           },
                           icon: const Icon(Icons.playlist_add, size: 16),
-                          label: const Text('تحميل نموذج تجريبي (TSV)', style: TextStyle(fontSize: 12)),
+                          label: const Text(
+                            'تحميل نموذج تجريبي (TSV)',
+                            style: TextStyle(fontSize: 12),
+                          ),
                         ),
                       ],
                     ),
@@ -1044,7 +1353,10 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                       key: const Key('pasted_text_input_field'),
                       controller: textController,
                       maxLines: 8,
-                      style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontFamily: 'monospace',
+                      ),
                       decoration: const InputDecoration(
                         labelText: 'ألصق النص المجدول هنا *',
                         hintText: "المستوى\tلهب\tذهب\n1\t90\t500\n2\t100\t600",
@@ -1057,14 +1369,22 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                   if (activeTab == 1) ...[
                     const Text(
                       'استيراد بيانات المستويات من JSON (1 إلى 300)',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.primaryGold),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                        color: AppColors.primaryGold,
+                      ),
                     ),
                     const SizedBox(height: 6),
                     const Text(
                       'يدعم هذا المعالج استيراد بيانات المستويات من JSON مباشرة (عام أو مارد 1-300):\n'
                       '• يدعم مصفوفة الكائنات العادية [{"level": 1, "resourceA": 100}].\n'
                       '• يدعم بنية المارد 300 واستخراج gold_cost وفصل المورد المفصلي تلقائياً.',
-                      style: TextStyle(fontSize: 12, height: 1.4, color: Colors.white70),
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.4,
+                        color: Colors.white70,
+                      ),
                     ),
                     const SizedBox(height: 10),
                     Wrap(
@@ -1078,7 +1398,8 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                             key: const Key('dialog_milestone_name_input'),
                             controller: milestoneNameController,
                             decoration: const InputDecoration(
-                              labelText: 'اسم المورد المفصلي للمستويات (10..300)',
+                              labelText:
+                                  'اسم المورد المفصلي للمستويات (10..300)',
                               hintText: 'مورد مفصلي',
                               border: OutlineInputBorder(),
                               isDense: true,
@@ -1089,12 +1410,20 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                           key: const Key('load_seed_json_btn'),
                           onPressed: () {
                             setDialogState(() {
-                              jsonController.text = jsonEncode(SeedTitan300TableData.exportToJsonRecords());
+                              jsonController.text = jsonEncode(
+                                SeedTitan300TableData.exportToJsonRecords(),
+                              );
                               dialogError = null;
                             });
                           },
-                          icon: const Icon(Icons.file_download_outlined, size: 16),
-                          label: const Text('تحميل بيانات 1-300 الجاهزة', style: TextStyle(fontSize: 12)),
+                          icon: const Icon(
+                            Icons.file_download_outlined,
+                            size: 16,
+                          ),
+                          label: const Text(
+                            'تحميل بيانات 1-300 الجاهزة',
+                            style: TextStyle(fontSize: 12),
+                          ),
                         ),
                       ],
                     ),
@@ -1103,7 +1432,10 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                       key: const Key('json_input_field'),
                       controller: jsonController,
                       maxLines: 8,
-                      style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontFamily: 'monospace',
+                      ),
                       decoration: const InputDecoration(
                         labelText: 'ألصق بيانات JSON هنا *',
                         hintText: '[{"level": 1, "gold_cost": 0}, ...]',
@@ -1116,14 +1448,22 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                   if (activeTab == 2) ...[
                     const Text(
                       'استيراد واستخراج بيانات الجداول من الصور باستخدام التعرف الضوئي (OCR):',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.primaryGold),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                        color: AppColors.primaryGold,
+                      ),
                     ),
                     const SizedBox(height: 6),
                     const Text(
                       '• يدعم صور الجداول (PNG, JPG, WebP) مع تحليل الأرقام والنسب المئوية.\n'
                       '• يمكنك قص منطقة الجدول بدقة لتحسين جودة الاستخراج.\n'
                       '• يتم نقل البيانات المستخرجة إلى محرر الجدول للمراجعة والتعديل قبل الاعتماد دون حفظ تلقائي.',
-                      style: TextStyle(fontSize: 12, height: 1.4, color: Colors.white70),
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.4,
+                        color: Colors.white70,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     if (_uploadedImageBytes == null) ...[
@@ -1132,15 +1472,24 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                         decoration: BoxDecoration(
                           color: Colors.blueGrey.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: Colors.blueGrey.withValues(alpha: 0.4)),
+                          border: Border.all(
+                            color: Colors.blueGrey.withValues(alpha: 0.4),
+                          ),
                         ),
                         child: Column(
                           children: [
-                            const Icon(Icons.add_photo_alternate_outlined, size: 48, color: Colors.white70),
+                            const Icon(
+                              Icons.add_photo_alternate_outlined,
+                              size: 48,
+                              color: Colors.white70,
+                            ),
                             const SizedBox(height: 8),
                             const Text(
                               'لم يتم اختيار صورة بعد. اختر صورة جدول من جهازك للبدء.',
-                              style: TextStyle(fontSize: 12, color: Colors.white70),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.white70,
+                              ),
                             ),
                             const SizedBox(height: 12),
                             ElevatedButton.icon(
@@ -1150,17 +1499,25 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                                 foregroundColor: Colors.black,
                               ),
                               onPressed: () async {
-                                final res = await _imagePickerService.pickImage();
+                                final res = await _imagePickerService
+                                    .pickImage();
                                 if (res.isSuccess && res.bytes != null) {
                                   setState(() {
                                     _uploadedImageBytes = res.bytes;
-                                    _imageFileName = res.fileName ?? 'table_reference.png';
+                                    _imageFileName =
+                                        res.fileName ?? 'table_reference.png';
                                     _fileSizeKb = res.fileSizeKb;
-                                    _processState = ImageExtractionProcessState.imageSelected;
+                                    _processState = ImageExtractionProcessState
+                                        .imageSelected;
                                     _extractionErrorMessage = null;
                                     _showImagePreview = true;
-                                    if (_tableNameController.text.trim().isEmpty && res.fileName != null) {
-                                      final dotIdx = res.fileName!.lastIndexOf('.');
+                                    if (_tableNameController.text
+                                            .trim()
+                                            .isEmpty &&
+                                        res.fileName != null) {
+                                      final dotIdx = res.fileName!.lastIndexOf(
+                                        '.',
+                                      );
                                       _tableNameController.text = dotIdx > 0
                                           ? res.fileName!.substring(0, dotIdx)
                                           : res.fileName!;
@@ -1168,14 +1525,23 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                                   });
                                   setDialogState(() {
                                     dialogError = null;
-                                    dialogOcrSuccessMessage = 'تم اختيار الصورة "${res.fileName}" بنجاح (${res.fileSizeKb.toStringAsFixed(1)} KB).';
+                                    dialogOcrSuccessMessage =
+                                        'تم اختيار الصورة "${res.fileName}" بنجاح (${res.fileSizeKb.toStringAsFixed(1)} KB).';
                                   });
-                                } else if (res.errorMessageArabic != null && !res.errorMessageArabic!.contains('إلغاء')) {
-                                  setDialogState(() => dialogError = res.errorMessageArabic);
+                                } else if (res.errorMessageArabic != null &&
+                                    !res.errorMessageArabic!.contains(
+                                      'إلغاء',
+                                    )) {
+                                  setDialogState(
+                                    () => dialogError = res.errorMessageArabic,
+                                  );
                                 }
                               },
                               icon: const Icon(Icons.upload_file, size: 18),
-                              label: const Text('اختيار صورة جدول من الجهاز', style: TextStyle(fontWeight: FontWeight.bold)),
+                              label: const Text(
+                                'اختيار صورة جدول من الجهاز',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
                             ),
                           ],
                         ),
@@ -1187,7 +1553,9 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                         decoration: BoxDecoration(
                           color: Colors.black38,
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: AppColors.primaryGold.withValues(alpha: 0.5)),
+                          border: Border.all(
+                            color: AppColors.primaryGold.withValues(alpha: 0.5),
+                          ),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1206,23 +1574,34 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         _imageFileName,
-                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13,
+                                        ),
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                       const SizedBox(height: 4),
                                       Text(
                                         'الحجم: ${_fileSizeKb.toStringAsFixed(1)} KB',
-                                        style: const TextStyle(fontSize: 11, color: Colors.white70),
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: Colors.white70,
+                                        ),
                                       ),
                                       if (dialogCandidate != null) ...[
                                         const SizedBox(height: 4),
                                         Text(
                                           'تم استخراج ${dialogCandidate!.totalRowsCount} صفاً (درجة الثقة: ${(dialogCandidate!.confidenceScore * 100).toInt()}%)',
-                                          style: const TextStyle(fontSize: 11, color: Colors.greenAccent, fontWeight: FontWeight.bold),
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            color: Colors.greenAccent,
+                                            fontWeight: FontWeight.bold,
+                                          ),
                                         ),
                                       ],
                                     ],
@@ -1237,45 +1616,68 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                               children: [
                                 OutlinedButton.icon(
                                   key: const Key('dialog_repick_image_btn'),
-                                  onPressed: isDialogExtracting ? null : () async {
-                                    final res = await _imagePickerService.pickImage();
-                                    if (res.isSuccess && res.bytes != null) {
-                                      setState(() {
-                                        _uploadedImageBytes = res.bytes;
-                                        _imageFileName = res.fileName ?? 'table_reference.png';
-                                        _fileSizeKb = res.fileSizeKb;
-                                        _processState = ImageExtractionProcessState.imageSelected;
-                                      });
-                                      setDialogState(() {
-                                        dialogCandidate = null;
-                                        dialogError = null;
-                                        dialogOcrSuccessMessage = 'تم تحديث الصورة: ${res.fileName}';
-                                      });
-                                    }
-                                  },
+                                  onPressed: isDialogExtracting
+                                      ? null
+                                      : () async {
+                                          final res = await _imagePickerService
+                                              .pickImage();
+                                          if (res.isSuccess &&
+                                              res.bytes != null) {
+                                            setState(() {
+                                              _uploadedImageBytes = res.bytes;
+                                              _imageFileName =
+                                                  res.fileName ??
+                                                  'table_reference.png';
+                                              _fileSizeKb = res.fileSizeKb;
+                                              _processState =
+                                                  ImageExtractionProcessState
+                                                      .imageSelected;
+                                            });
+                                            setDialogState(() {
+                                              dialogCandidate = null;
+                                              dialogError = null;
+                                              dialogOcrSuccessMessage =
+                                                  'تم تحديث الصورة: ${res.fileName}';
+                                            });
+                                          }
+                                        },
                                   icon: const Icon(Icons.refresh, size: 16),
-                                  label: const Text('تغيير الصورة', style: TextStyle(fontSize: 12)),
+                                  label: const Text(
+                                    'تغيير الصورة',
+                                    style: TextStyle(fontSize: 12),
+                                  ),
                                 ),
                                 OutlinedButton.icon(
                                   key: const Key('dialog_crop_image_btn'),
-                                  onPressed: isDialogExtracting ? null : () async {
-                                    final cropResult = await ImageCropperDialog.show(
-                                      context,
-                                      imageBytes: _uploadedImageBytes!,
-                                      fileName: _imageFileName,
-                                    );
-                                    if (cropResult != null && cropResult.croppedBytes.isNotEmpty) {
-                                      setState(() {
-                                        _uploadedImageBytes = cropResult.croppedBytes;
-                                      });
-                                      setDialogState(() {
-                                        dialogCandidate = null;
-                                        dialogOcrSuccessMessage = 'تم قص وتحديد منطقة الجدول بنجاح.';
-                                      });
-                                    }
-                                  },
+                                  onPressed: isDialogExtracting
+                                      ? null
+                                      : () async {
+                                          final cropResult =
+                                              await ImageCropperDialog.show(
+                                                context,
+                                                imageBytes:
+                                                    _uploadedImageBytes!,
+                                                fileName: _imageFileName,
+                                              );
+                                          if (cropResult != null &&
+                                              cropResult
+                                                  .croppedBytes
+                                                  .isNotEmpty) {
+                                            setState(() {
+                                              _uploadedImageBytes =
+                                                  cropResult.croppedBytes;
+                                            });
+                                            setDialogState(() {
+                                              dialogCandidate = null;
+                                              dialogOcrSuccessMessage = 'تم قص وتحديد منطقة الجدول بنجاح.';
+                                            });
+                                          }
+                                        },
                                   icon: const Icon(Icons.crop, size: 16),
-                                  label: const Text('قص وتحديد الجدول', style: TextStyle(fontSize: 12)),
+                                  label: const Text(
+                                    'قص وتحديد الجدول',
+                                    style: TextStyle(fontSize: 12),
+                                  ),
                                 ),
                                 ElevatedButton.icon(
                                   key: const Key('dialog_run_ocr_btn'),
@@ -1283,43 +1685,70 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                                     backgroundColor: Colors.pink.shade700,
                                     foregroundColor: Colors.white,
                                   ),
-                                  onPressed: isDialogExtracting ? null : () async {
-                                    setDialogState(() {
-                                      isDialogExtracting = true;
-                                      dialogError = null;
-                                      dialogOcrSuccessMessage = null;
-                                    });
-                                    try {
-                                      final cand = await _extractionEngine.extractTableFromImage(
-                                        imageBytes: _uploadedImageBytes!,
-                                        fileName: _imageFileName,
-                                        hintText: '${_tableNameController.text} ${_evolutionTypeController.text}',
-                                      );
-                                      if (cand.hasError || (cand.extractedRows.isEmpty && cand.confidenceScore == 0.0)) {
-                                        setDialogState(() {
-                                          isDialogExtracting = false;
-                                          dialogError = cand.errorMessage ?? cand.rawOcrText;
-                                        });
-                                      } else {
-                                        setDialogState(() {
-                                          isDialogExtracting = false;
-                                          dialogCandidate = cand;
-                                          dialogOcrSuccessMessage = 'تم استخراج ${cand.totalRowsCount} صفاً بنجاح (درجة الثقة: ${(cand.confidenceScore * 100).toInt()}%). انقر على "تطبيق البيانات في المحرر" لمراجعتها.';
-                                        });
-                                      }
-                                    } catch (e) {
-                                      setDialogState(() {
-                                        isDialogExtracting = false;
-                                        dialogError = 'خطأ أثناء استخراج البيانات: $e';
-                                      });
-                                    }
-                                  },
+                                  onPressed: isDialogExtracting
+                                      ? null
+                                      : () async {
+                                          setDialogState(() {
+                                            isDialogExtracting = true;
+                                            dialogError = null;
+                                            dialogOcrSuccessMessage = null;
+                                          });
+                                          try {
+                                            final cand = await _extractionEngine
+                                                .extractTableFromImage(
+                                                  imageBytes:
+                                                      _uploadedImageBytes!,
+                                                  fileName: _imageFileName,
+                                                  hintText:
+                                                      '${_tableNameController.text} ${_evolutionTypeController.text}',
+                                                );
+                                            if (cand.hasError ||
+                                                (cand.extractedRows.isEmpty &&
+                                                    cand.confidenceScore ==
+                                                        0.0)) {
+                                              setDialogState(() {
+                                                isDialogExtracting = false;
+                                                dialogError =
+                                                    cand.errorMessage ??
+                                                    cand.rawOcrText;
+                                              });
+                                            } else {
+                                              setDialogState(() {
+                                                isDialogExtracting = false;
+                                                dialogCandidate = cand;
+                                                dialogOcrSuccessMessage =
+                                                    'تم استخراج ${cand.totalRowsCount} صفاً بنجاح (درجة الثقة: ${(cand.confidenceScore * 100).toInt()}%). انقر على "تطبيق البيانات في المحرر" لمراجعتها.';
+                                              });
+                                            }
+                                          } catch (e) {
+                                            setDialogState(() {
+                                              isDialogExtracting = false;
+                                              dialogError =
+                                                  'خطأ أثناء استخراج البيانات: $e';
+                                            });
+                                          }
+                                        },
                                   icon: isDialogExtracting
-                                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                      : const Icon(Icons.auto_awesome, size: 16),
+                                      ? const SizedBox(
+                                          width: 14,
+                                          height: 14,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.auto_awesome,
+                                          size: 16,
+                                        ),
                                   label: Text(
-                                    isDialogExtracting ? 'جارٍ التحليل...' : 'تشغيل استخراج OCR الآن',
-                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                                    isDialogExtracting
+                                        ? 'جارٍ التحليل...'
+                                        : 'تشغيل استخراج OCR الآن',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -1341,7 +1770,10 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                       ),
                       child: Text(
                         dialogOcrSuccessMessage!,
-                        style: const TextStyle(color: Colors.greenAccent, fontSize: 12),
+                        style: const TextStyle(
+                          color: Colors.greenAccent,
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                   ],
@@ -1357,7 +1789,10 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                       ),
                       child: Text(
                         dialogError!,
-                        style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+                        style: const TextStyle(
+                          color: Colors.redAccent,
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                   ],
@@ -1380,21 +1815,31 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                 onPressed: () {
                   final raw = textController.text.trim();
                   if (raw.isEmpty) {
-                    setDialogState(() => dialogError = 'يرجى لصق النص المجدول أولاً.');
+                    setDialogState(
+                      () => dialogError = 'يرجى لصق النص المجدول أولاً.',
+                    );
                     return;
                   }
-                  final milestoneName = milestoneNameController.text.trim().isNotEmpty
+                  final milestoneName =
+                      milestoneNameController.text.trim().isNotEmpty
                       ? milestoneNameController.text.trim()
                       : SeedTitan300TableData.defaultMilestoneResourceName;
 
-                  final result = UnifiedTableDataImportService.importFromDelimitedText(
-                    raw,
-                    milestoneResourceName: milestoneName,
-                    tableName: _tableNameController.text.trim().isNotEmpty ? _tableNameController.text.trim() : null,
-                  );
+                  final result =
+                      UnifiedTableDataImportService.importFromDelimitedText(
+                        raw,
+                        milestoneResourceName: milestoneName,
+                        tableName: _tableNameController.text.trim().isNotEmpty
+                            ? _tableNameController.text.trim()
+                            : null,
+                      );
 
                   if (!result.isValid || result.table == null) {
-                    setDialogState(() => dialogError = result.errors.isNotEmpty ? result.errors.join('\n') : 'فشل تحليل النص المجدول.');
+                    setDialogState(
+                      () => dialogError = result.errors.isNotEmpty
+                          ? result.errors.join('\n')
+                          : 'فشل تحليل النص المجدول.',
+                    );
                     return;
                   }
 
@@ -1434,11 +1879,14 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                 onPressed: () {
                   final rawText = jsonController.text.trim();
                   if (rawText.isEmpty) {
-                    setDialogState(() => dialogError = 'يرجى لصق بيانات JSON أو النقر على "تحميل بيانات 1-300 الجاهزة".');
+                    setDialogState(
+                      () => dialogError = 'يرجى لصق بيانات JSON أو النقر على "تحميل بيانات 1-300 الجاهزة".',
+                    );
                     return;
                   }
 
-                  final milestoneName = milestoneNameController.text.trim().isNotEmpty
+                  final milestoneName =
+                      milestoneNameController.text.trim().isNotEmpty
                       ? milestoneNameController.text.trim()
                       : SeedTitan300TableData.defaultMilestoneResourceName;
 
@@ -1451,9 +1899,11 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                   );
 
                   if (!result.isValid || result.table == null) {
-                    setDialogState(() => dialogError = result.errors.isNotEmpty
-                        ? result.errors.join('\n')
-                        : 'بيانات JSON غير صالحة.');
+                    setDialogState(
+                      () => dialogError = result.errors.isNotEmpty
+                          ? result.errors.join('\n')
+                          : 'بيانات JSON غير صالحة.',
+                    );
                     return;
                   }
 
@@ -1478,7 +1928,9 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                       _selectedCategoryId = ayooshCat.id;
                     }
                     if (_keywordsController.text.trim().isEmpty) {
-                      _keywordsController.text = SeedTitan300TableData.tableKeywords.join(', ');
+                      _keywordsController.text = SeedTitan300TableData
+                          .tableKeywords
+                          .join(', ');
                     }
                     _processState = ImageExtractionProcessState.completed;
                     _hasUnsavedChanges = true;
@@ -1489,7 +1941,9 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                       content: Text(
                         'تم استيراد ${result.table!.rows.length} مستوى بنجاح (${result.milestoneLevels.length} مستوى مفصلي، الموارد: ${_resources.join("، ")}).',
                       ),
-                      backgroundColor: result.warnings.isNotEmpty ? Colors.orange : AppColors.statusSuccess,
+                      backgroundColor: result.warnings.isNotEmpty
+                          ? Colors.orange
+                          : AppColors.statusSuccess,
                     ),
                   );
                 },
@@ -1515,14 +1969,21 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                             _tableNameController.text = cand.detectedTableName;
                           }
                           if (_evolutionTypeController.text.trim().isEmpty) {
-                            _evolutionTypeController.text = cand.detectedEvolutionType;
+                            _evolutionTypeController.text =
+                                cand.detectedEvolutionType;
                           }
-                          _resources = List<String>.from(cand.detectedResources);
+                          _resources = List<String>.from(
+                            cand.detectedResources,
+                          );
                           _selectedLevelMeaning = cand.detectedLevelMeaning;
                           _rates = List<EvolutionRate>.from(cand.detectedRates);
-                          _rows = List<EvolutionTableRow>.from(cand.extractedRows);
-                          if (cand.detectedDiscountPercentage != null && cand.detectedDiscountPercentage! > 0) {
-                            _originalDiscountPercentage = cand.detectedDiscountPercentage;
+                          _rows = List<EvolutionTableRow>.from(
+                            cand.extractedRows,
+                          );
+                          if (cand.detectedDiscountPercentage != null &&
+                              cand.detectedDiscountPercentage! > 0) {
+                            _originalDiscountPercentage =
+                                cand.detectedDiscountPercentage;
                           }
                           _processState = ImageExtractionProcessState.completed;
                           _hasUnsavedChanges = true;
@@ -1556,16 +2017,20 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
       if (res.isSuccess && res.bytes != null) {
         setState(() {
           _uploadedImageBytes = res.bytes;
-          _imageFileName = res.fileName ?? 'table_image.${res.extension ?? "png"}';
+          _imageFileName =
+              res.fileName ?? 'table_image.${res.extension ?? "png"}';
           _fileSizeKb = res.fileSizeKb;
           _processState = ImageExtractionProcessState.imageSelected;
           _extractionErrorMessage = null;
           _showImagePreview = true;
           _markDirty();
 
-          if (_tableNameController.text.trim().isEmpty && res.fileName != null) {
+          if (_tableNameController.text.trim().isEmpty &&
+              res.fileName != null) {
             final dotIdx = res.fileName!.lastIndexOf('.');
-            final base = dotIdx > 0 ? res.fileName!.substring(0, dotIdx) : res.fileName!;
+            final base = dotIdx > 0
+                ? res.fileName!.substring(0, dotIdx)
+                : res.fileName!;
             _tableNameController.text = base;
           }
         });
@@ -1573,12 +2038,15 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('تم اختيار الصورة "$_imageFileName" بنجاح. انقر على "استخراج البيانات من الصورة الآن".'),
+              content: Text(
+                'تم اختيار الصورة "$_imageFileName" بنجاح. انقر على "استخراج البيانات من الصورة الآن".',
+              ),
               backgroundColor: AppColors.statusSuccess,
             ),
           );
         }
-      } else if (res.errorMessageArabic != null && !res.errorMessageArabic!.contains('إلغاء')) {
+      } else if (res.errorMessageArabic != null &&
+          !res.errorMessageArabic!.contains('إلغاء')) {
         setState(() {
           _extractionErrorMessage = res.errorMessageArabic;
           _processState = ImageExtractionProcessState.failed;
@@ -1597,7 +2065,8 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
     final bytes = _uploadedImageBytes;
     if (bytes == null) {
       setState(() {
-        _extractionErrorMessage = 'يرجى اختيار صورة من جهازك أولاً لبدء التحليل.';
+        _extractionErrorMessage =
+            'يرجى اختيار صورة من جهازك أولاً لبدء التحليل.';
         _processState = ImageExtractionProcessState.failed;
       });
       return;
@@ -1613,14 +2082,18 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
       final candidate = await _extractionEngine.extractTableFromImage(
         imageBytes: bytes,
         fileName: _imageFileName,
-        hintText: '${_tableNameController.text} ${_evolutionTypeController.text}',
+        hintText:
+            '${_tableNameController.text} ${_evolutionTypeController.text}',
       );
 
-      if (candidate.hasError || (candidate.extractedRows.isEmpty && candidate.confidenceScore == 0.0)) {
+      if (candidate.hasError ||
+          (candidate.extractedRows.isEmpty &&
+              candidate.confidenceScore == 0.0)) {
         setState(() {
           _isExtracting = false;
           _processState = ImageExtractionProcessState.failed;
-          _extractionErrorMessage = candidate.errorMessage ?? candidate.rawOcrText;
+          _extractionErrorMessage =
+              candidate.errorMessage ?? candidate.rawOcrText;
         });
         return;
       }
@@ -1636,7 +2109,8 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
         _selectedLevelMeaning = candidate.detectedLevelMeaning;
         _rates = List<EvolutionRate>.from(candidate.detectedRates);
         _rows = List<EvolutionTableRow>.from(candidate.extractedRows);
-        if (candidate.detectedDiscountPercentage != null && candidate.detectedDiscountPercentage! > 0) {
+        if (candidate.detectedDiscountPercentage != null &&
+            candidate.detectedDiscountPercentage! > 0) {
           _originalDiscountPercentage = candidate.detectedDiscountPercentage;
         }
         _isExtracting = false;
@@ -1651,7 +2125,9 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
               'تم استخراج ${candidate.totalRowsCount} صفاً بنجاح (درجة الثقة: ${(candidate.confidenceScore * 100).toInt()}%). '
               '${candidate.unconfirmedCount > 0 ? "توجد ${candidate.unconfirmedCount} خلايا بحاجة للمراجعة." : "جميع البيانات مؤكدة."}',
             ),
-            backgroundColor: candidate.unconfirmedCount > 0 ? Colors.orange : AppColors.statusSuccess,
+            backgroundColor: candidate.unconfirmedCount > 0
+                ? Colors.orange
+                : AppColors.statusSuccess,
           ),
         );
       }
@@ -1668,7 +2144,10 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
   void _copyResourceToNextRow(int rowIndex, String resourceName) {
     if (rowIndex + 1 >= _rows.length) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('لا يوجد صف تالٍ للنسخ إليه.'), backgroundColor: Colors.orange),
+        const SnackBar(
+          content: Text('لا يوجد صف تالٍ للنسخ إليه.'),
+          backgroundColor: Colors.orange,
+        ),
       );
       return;
     }
@@ -1691,7 +2170,9 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
 
     // تحديث القيمة الأصلية المناظرة إن كانت نسبة الخصم معروفة دون تكرار أو مضاعفة
     final updatedOrig = Map<String, num>.from(targetRow.originalCosts);
-    if (_originalDiscountPercentage != null && _originalDiscountPercentage! > 0 && sourceVal != null) {
+    if (_originalDiscountPercentage != null &&
+        _originalDiscountPercentage! > 0 &&
+        sourceVal != null) {
       final factor = 1.0 - (_originalDiscountPercentage! / 100.0);
       if (factor > 0) {
         updatedOrig[resourceName] = (sourceVal / factor).round();
@@ -1710,7 +2191,9 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('تم نسخ قيمة $resourceName (${sourceRow.formatResourceDisplay(resourceName)}) إلى مستوى ${targetRow.level} وتحديث القيم المرتبطة بنجاح.'),
+        content: Text(
+          'تم نسخ قيمة $resourceName (${sourceRow.formatResourceDisplay(resourceName)}) إلى مستوى ${targetRow.level} وتحديث القيم المرتبطة بنجاح.',
+        ),
         duration: const Duration(seconds: 1),
       ),
     );
@@ -1739,7 +2222,8 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
 
         row.costs.forEach((res, val) {
           // الحالة 1: القيمة الأصلية محفوظة مسبقاً بدقة
-          if (row.originalCosts.containsKey(res) && row.originalCosts[res]! > 0) {
+          if (row.originalCosts.containsKey(res) &&
+              row.originalCosts[res]! > 0) {
             restoredCosts[res] = row.originalCosts[res]!;
           } else {
             // الحالة 2: الحساب الدقيق = القيمة الظاهرة ÷ (1 - نسبة الخصم)
@@ -1761,7 +2245,9 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('تم إرجاع كافة قيم الجدول إلى 100% الأصلية بناءً على نسبة تخفيض ${discount.toInt()}%.'),
+          content: Text(
+            'تم إرجاع كافة قيم الجدول إلى 100% الأصلية بناءً على نسبة تخفيض ${discount.toInt()}%.',
+          ),
           backgroundColor: AppColors.statusSuccess,
         ),
       );
@@ -1809,14 +2295,20 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
             child: const Text('إلغاء'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryGold, foregroundColor: Colors.black),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryGold,
+              foregroundColor: Colors.black,
+            ),
             onPressed: () {
               final val = double.tryParse(controller.text.trim());
               if (val != null && val > 0 && val < 100) {
                 Navigator.of(ctx).pop(val);
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('يرجى إدخال نسبة صحيحة بين 1% و 99%'), backgroundColor: Colors.redAccent),
+                  const SnackBar(
+                    content: Text('يرجى إدخال نسبة صحيحة بين 1% و 99%'),
+                    backgroundColor: Colors.redAccent,
+                  ),
                 );
               }
             },
@@ -1829,7 +2321,9 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
 
   // --- إضافة صف يدوي جديد ---
   void _addNewRow() {
-    final nextLevel = _rows.isEmpty ? 1 : (_rows.map((r) => r.level).reduce((a, b) => a > b ? a : b) + 1);
+    final nextLevel = _rows.isEmpty
+        ? 1
+        : (_rows.map((r) => r.level).reduce((a, b) => a > b ? a : b) + 1);
     final costs = <String, num>{for (final r in _resources) r: 0};
     setState(() {
       _rows.add(
@@ -1853,7 +2347,8 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
     }
 
     final suspiciousDuplicates = <int>[]; // تكرار لنفس المورد
-    final validAdditionalDuplicates = <int>[]; // تكرار بموارد إضافية مختلفة (مقبول ومعتمد)
+    final validAdditionalDuplicates =
+        <int>[]; // تكرار بموارد إضافية مختلفة (مقبول ومعتمد)
     final duplicateDetails = <Map<String, dynamic>>[];
 
     rowsByLevel.forEach((level, levelRows) {
@@ -1880,7 +2375,8 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
             'level': level,
             'isSuspicious': true,
             'resource': conflictResource,
-            'message': 'تكرار مشبوه لنفس المورد ($conflictResource) عند المستوى $level',
+            'message':
+                'تكرار مشبوه لنفس المورد ($conflictResource) عند المستوى $level',
           });
         } else {
           validAdditionalDuplicates.add(level);
@@ -1888,7 +2384,8 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
             'level': level,
             'isSuspicious': false,
             'resources': seenResources.toList(),
-            'message': 'متطلب موارد إضافية (${seenResources.join(", ")}) عند المستوى $level (مدمج ومعتمد)',
+            'message':
+                'متطلب موارد إضافية (${seenResources.join(", ")}) عند المستوى $level (مدمج ومعتمد)',
           });
         }
       }
@@ -1932,7 +2429,10 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
     final name = _tableNameController.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('يرجى إدخال اسم الجدول'), backgroundColor: Colors.redAccent),
+        const SnackBar(
+          content: Text('يرجى إدخال اسم الجدول'),
+          backgroundColor: Colors.redAccent,
+        ),
       );
       return;
     }
@@ -1957,9 +2457,15 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
             'هل تود المتابعة والاعتماد مع دمج البيانات، أم التراجع لتصحيح التكرار؟',
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('تراجع للتصحيح')),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('تراجع للتصحيح'),
+            ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.orange, foregroundColor: Colors.black),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.orange,
+                foregroundColor: Colors.black,
+              ),
               onPressed: () => Navigator.of(ctx).pop(true),
               child: const Text('متابعة واعتماد'),
             ),
@@ -1987,10 +2493,16 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
             'في حال تأكيدك، سيتم تسجيلها كصفر معتمد في الجدول ومحرك الحسابات.',
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('تراجع لتعديل البيانات')),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('تراجع لتعديل البيانات'),
+            ),
             ElevatedButton(
               key: const Key('dialog_confirm_missing_as_zero_btn'),
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryGold, foregroundColor: Colors.black),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryGold,
+                foregroundColor: Colors.black,
+              ),
               onPressed: () => Navigator.of(ctx).pop(true),
               child: const Text('نعم، متطلباتها صفر'),
             ),
@@ -2026,6 +2538,20 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
         ? _sourceUrlController.text.trim()
         : null;
 
+    // مزامنة تعريفات الموارد مع الأعمدة الحالية
+    final finalResDefs = <TableResourceDefinition>[];
+    for (final res in _resources) {
+      final existing = _resourceDefinitions
+          .where((d) => d.displayName == res || d.id == res)
+          .firstOrNull;
+      if (existing != null) {
+        finalResDefs.add(existing);
+      } else {
+        finalResDefs.add(TableResourceDefinition(id: res, displayName: res));
+      }
+    }
+    final sortOrder = int.tryParse(_sortOrderController.text.trim()) ?? 0;
+
     final table = EvolutionTable(
       id: widget.initialTable?.id ?? 'table_${now.millisecondsSinceEpoch}',
       categoryId: _selectedCategoryId,
@@ -2046,15 +2572,40 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
       rows: _rows,
       explicitZeroCostLevels: _explicitZeroCostLevels,
       originalDiscountPercentage: _originalDiscountPercentage,
+      resourceDefinitions: finalResDefs,
+      fieldDefinitions: _fieldDefinitions,
+      supportedCalculationMethods: _supportedCalculationMethods,
+      sortOrder: sortOrder,
+      schemaVersion: 2,
       createdAt: widget.initialTable?.createdAt ?? now,
       updatedAt: now,
       ownerUserId: widget.initialTable?.ownerUserId ?? currentUserId,
     );
 
+    // التحقق من اكتمال وصحة تعريف الجدول قبل الاعتماد والنشر
+    final validationErrors = table.validateDefinition();
+    if (validationErrors.isNotEmpty &&
+        targetStatus == EvolutionTableStatus.published) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'لا يمكن نشر الجدول:\n${validationErrors.join("\n")}',
+            ),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+      return;
+    }
+
     try {
       final knowledgeRepo = KnowledgeRepositoryFactory.create();
-      final hasValidUuid = SupabaseKnowledgeRepository.isValidUuid(currentUserId);
-      final isRealCloudAuthed = knowledgeRepo is SupabaseKnowledgeRepository &&
+      final hasValidUuid = SupabaseKnowledgeRepository.isValidUuid(
+        currentUserId,
+      );
+      final isRealCloudAuthed =
+          knowledgeRepo is SupabaseKnowledgeRepository &&
           knowledgeRepo.isCloudAvailable &&
           hasValidUuid;
 
@@ -2099,7 +2650,8 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
           ownerUserId: isRealCloudAuthed ? currentUserId : 'local_owner',
         );
 
-        if (targetStatus == EvolutionTableStatus.published && !isRealCloudAuthed) {
+        if (targetStatus == EvolutionTableStatus.published &&
+            !isRealCloudAuthed) {
           // حفظ محلي كمسودة آمنة عند غياب جلسة سحابية موثقة
           final draftPost = post.copyWith(status: EvolutionTableStatus.draft);
           await knowledgeRepo.savePost(draftPost, callerRole: AppRole.owner);
@@ -2130,7 +2682,10 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                 actions: [
                   ElevatedButton(
                     key: const Key('confirm_local_draft_saved_btn'),
-                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryGold, foregroundColor: Colors.black),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primaryGold,
+                      foregroundColor: Colors.black,
+                    ),
                     onPressed: () => Navigator.of(ctx).pop(),
                     child: const Text('موافق (إبقاء كمسودة محلياً)'),
                   ),
@@ -2158,8 +2713,8 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
               targetStatus == EvolutionTableStatus.published
                   ? 'تم اعتماد ونشر الجدول بنجاح في قاعدة بيانات Supabase وحاسبات اللاعبين!'
                   : (targetStatus == EvolutionTableStatus.approved
-                      ? 'تم اعتماد الجدول محلياً بنجاح (غير منشور للاعبين بعد).'
-                      : 'تم حفظ الجدول كمسودة محلية بنجاح.'),
+                        ? 'تم اعتماد الجدول محلياً بنجاح (غير منشور للاعبين بعد).'
+                        : 'تم حفظ الجدول كمسودة محلية بنجاح.'),
             ),
             backgroundColor: AppColors.statusSuccess,
           ),
@@ -2169,7 +2724,10 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('خطأ في حفظ الجدول أو رفع الصورة: $e'), backgroundColor: Colors.redAccent),
+          SnackBar(
+            content: Text('خطأ في حفظ الجدول أو رفع الصورة: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
         );
       }
     }
@@ -2187,35 +2745,68 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
       hasUnsavedChanges: _hasUnsavedChanges,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(widget.initialTable == null ? 'إنشاء جدول تطوير جديد' : 'مراجعة وتعديل الجدول (${_status.labelArabic})'),
+          title: Text(
+            widget.initialTable == null
+                ? 'إنشاء جدول تطوير جديد'
+                : 'مراجعة وتعديل الجدول (${_status.labelArabic})',
+          ),
           actions: [
             IconButton(
               key: const Key('editor_unified_import_appbar_btn'),
               tooltip: 'مركز استيراد البيانات الموحد (نص / JSON / صورة)',
-              icon: const Icon(Icons.input_rounded, color: AppColors.primaryGold),
+              icon: const Icon(
+                Icons.input_rounded,
+                color: AppColors.primaryGold,
+              ),
               onPressed: () => _showUnifiedImportDialog(initialTab: 0),
             ),
             const SizedBox(width: 8),
             TextButton.icon(
               key: const Key('save_draft_table_btn'),
               onPressed: () => _saveTable(EvolutionTableStatus.draft),
-              icon: const Icon(Icons.save_outlined, color: Colors.white70, size: 18),
-              label: const Text('حفظ كمسودة', style: TextStyle(color: Colors.white70)),
+              icon: const Icon(
+                Icons.save_outlined,
+                color: Colors.white70,
+                size: 18,
+              ),
+              label: const Text(
+                'حفظ كمسودة',
+                style: TextStyle(color: Colors.white70),
+              ),
             ),
             const SizedBox(width: 8),
             OutlinedButton.icon(
               key: const Key('approve_table_btn'),
               onPressed: () => _saveTable(EvolutionTableStatus.approved),
-              icon: const Icon(Icons.check_circle_outline, color: AppColors.primaryGold, size: 18),
-              label: const Text('اعتماد فقط', style: TextStyle(color: AppColors.primaryGold)),
+              icon: const Icon(
+                Icons.check_circle_outline,
+                color: AppColors.primaryGold,
+                size: 18,
+              ),
+              label: const Text(
+                'اعتماد فقط',
+                style: TextStyle(color: AppColors.primaryGold),
+              ),
             ),
             const SizedBox(width: 8),
             ElevatedButton.icon(
               key: const Key('publish_table_btn'),
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryGold),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryGold,
+              ),
               onPressed: () => _saveTable(EvolutionTableStatus.published),
-              icon: const Icon(Icons.rocket_launch, color: Colors.black, size: 18),
-              label: const Text('اعتماد ونشر', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+              icon: const Icon(
+                Icons.rocket_launch,
+                color: Colors.black,
+                size: 18,
+              ),
+              label: const Text(
+                'اعتماد ونشر',
+                style: TextStyle(
+                  color: Colors.black,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
             const SizedBox(width: 12),
           ],
@@ -2241,11 +2832,18 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
               _buildRatesManagerCard(),
               const SizedBox(height: 16),
 
-              // 5. شريط تنبيهات التحقق من صحة البيانات
-              if (hasDuplicates || unconfirmedCount > 0 || missingLevels.isNotEmpty || suspicious.isNotEmpty)
+              // 5. بطاقة إدارة الحقول والمدخلات الإضافية المخصصة
+              _buildCustomFieldsCard(),
+              const SizedBox(height: 16),
+
+              // 6. شريط تنبيهات التحقق من صحة البيانات
+              if (hasDuplicates ||
+                  unconfirmedCount > 0 ||
+                  missingLevels.isNotEmpty ||
+                  suspicious.isNotEmpty)
                 _buildValidationAlert(validation),
 
-              // 6. شبكة صفوف المستويات القابلة للتحرير المباشر ومقارنة الصورة
+              // 7. شبكة صفوف المستويات القابلة للتحرير المباشر ومقارنة الصورة
               _buildEditableDataGrid(),
             ],
           ),
@@ -2275,7 +2873,8 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
         bg = Colors.amber.withValues(alpha: 0.15);
         border = Colors.amber.withValues(alpha: 0.5);
         icon = Icons.image_search;
-        title = 'تم اختيار صورة: $_imageFileName (${_fileSizeKb.toStringAsFixed(1)} KB)';
+        title =
+            'تم اختيار صورة: $_imageFileName (${_fileSizeKb.toStringAsFixed(1)} KB)';
         subtitle = 'الصورة جاهزة للتحليل. انقر على "استخراج البيانات من الصورة الآن" لبدء التحليل البصري.';
         break;
 
@@ -2284,7 +2883,8 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
         border = Colors.purple.withValues(alpha: 0.5);
         icon = Icons.psychology;
         title = 'جارٍ فحص وتحليل الصورة واستخراج الجداول...';
-        subtitle = 'يتم الآن تفكيك الأعمدة والمستويات والنسب والتكاليف الرقمية.';
+        subtitle =
+            'يتم الآن تفكيك الأعمدة والمستويات والنسب والتكاليف الرقمية.';
         break;
 
       case ImageExtractionProcessState.completed:
@@ -2321,13 +2921,24 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: TextStyle(fontWeight: FontWeight.bold, color: border, fontSize: 13)),
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: border,
+                    fontSize: 13,
+                  ),
+                ),
                 const SizedBox(height: 2),
-                Text(subtitle, style: const TextStyle(fontSize: 12, color: Colors.white70)),
+                Text(
+                  subtitle,
+                  style: const TextStyle(fontSize: 12, color: Colors.white70),
+                ),
               ],
             ),
           ),
-          if (_processState == ImageExtractionProcessState.failed && _uploadedImageBytes != null)
+          if (_processState == ImageExtractionProcessState.failed &&
+              _uploadedImageBytes != null)
             TextButton.icon(
               onPressed: _extractFromImage,
               icon: const Icon(Icons.refresh, size: 16),
@@ -2363,9 +2974,17 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                 ),
                 if (_uploadedImageBytes != null)
                   IconButton(
-                    icon: Icon(_showImagePreview ? Icons.visibility_off : Icons.visibility, color: Colors.white70),
-                    tooltip: _showImagePreview ? 'إخفاء معاينة الصورة' : 'إظهار معاينة الصورة',
-                    onPressed: () => setState(() => _showImagePreview = !_showImagePreview),
+                    icon: Icon(
+                      _showImagePreview
+                          ? Icons.visibility_off
+                          : Icons.visibility,
+                      color: Colors.white70,
+                    ),
+                    tooltip: _showImagePreview
+                        ? 'إخفاء معاينة الصورة'
+                        : 'إظهار معاينة الصورة',
+                    onPressed: () =>
+                        setState(() => _showImagePreview = !_showImagePreview),
                   ),
                 TextButton.icon(
                   key: const Key('view_reference_image_btn'),
@@ -2378,8 +2997,15 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                       imageFileName: _imageFileName,
                     );
                   },
-                  icon: const Icon(Icons.zoom_in, color: AppColors.primaryGold, size: 18),
-                  label: const Text('تكبير ملء الشاشة', style: TextStyle(color: AppColors.primaryGold)),
+                  icon: const Icon(
+                    Icons.zoom_in,
+                    color: AppColors.primaryGold,
+                    size: 18,
+                  ),
+                  label: const Text(
+                    'تكبير ملء الشاشة',
+                    style: TextStyle(color: AppColors.primaryGold),
+                  ),
                 ),
               ],
             ),
@@ -2396,7 +3022,9 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: 0.3),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.primaryGold.withValues(alpha: 0.4)),
+                  border: Border.all(
+                    color: AppColors.primaryGold.withValues(alpha: 0.4),
+                  ),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: Center(
@@ -2432,7 +3060,10 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                   ),
                   onPressed: () => _showUnifiedImportDialog(initialTab: 0),
                   icon: const Icon(Icons.input_rounded, size: 18),
-                  label: const Text('مركز استيراد البيانات (نص/JSON/صورة)', style: TextStyle(fontWeight: FontWeight.bold)),
+                  label: const Text(
+                    'مركز استيراد البيانات (نص/JSON/صورة)',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ),
 
                 // زر استيراد جدول المارد 1-300 من JSON
@@ -2444,7 +3075,10 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                   ),
                   onPressed: _showJsonImportDialog,
                   icon: const Icon(Icons.data_object, size: 18),
-                  label: const Text('استيراد جدول المارد 300 من JSON', style: TextStyle(fontWeight: FontWeight.bold)),
+                  label: const Text(
+                    'استيراد جدول المارد 300 من JSON',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ),
 
                 // زر استخراج البيانات
@@ -2458,11 +3092,20 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                       ? const SizedBox(
                           width: 16,
                           height: 16,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
                         )
-                      : const Icon(Icons.auto_awesome, color: Colors.white, size: 18),
+                      : const Icon(
+                          Icons.auto_awesome,
+                          color: Colors.white,
+                          size: 18,
+                        ),
                   label: Text(
-                    _isExtracting ? 'جارٍ تحليل الصورة...' : 'استخراج البيانات من الصورة الآن',
+                    _isExtracting
+                        ? 'جارٍ تحليل الصورة...'
+                        : 'استخراج البيانات من الصورة الآن',
                     style: const TextStyle(color: Colors.white),
                   ),
                 ),
@@ -2485,7 +3128,8 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                   onPressed: _rows.isEmpty ? null : _restoreTo100Percent,
                   icon: const Icon(Icons.restore, size: 18),
                   label: Text(
-                    _originalDiscountPercentage != null && _originalDiscountPercentage! > 0
+                    _originalDiscountPercentage != null &&
+                            _originalDiscountPercentage! > 0
                         ? 'إرجاع إلى 100% الأصلية (-${_originalDiscountPercentage!.toInt()}%)'
                         : 'إرجاع إلى 100% الأصلية',
                   ),
@@ -2509,7 +3153,11 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
           children: [
             const Text(
               'المعلومات الأساسية للجدول',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.primaryGold),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+                color: AppColors.primaryGold,
+              ),
             ),
             const SizedBox(height: 12),
             Row(
@@ -2546,19 +3194,32 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                   flex: 1,
                   child: Builder(
                     builder: (context) {
-                      final effectiveCategories = List<EvolutionCategory>.from(_categories);
-                      if (_selectedCategoryId.isNotEmpty && !effectiveCategories.any((c) => c.id == _selectedCategoryId)) {
-                        effectiveCategories.add(EvolutionCategory(
-                          id: _selectedCategoryId,
-                          name: _selectedCategoryId,
-                          publisherName: 'النظام',
-                          createdAt: DateTime.now(),
-                          updatedAt: DateTime.now(),
-                        ));
+                      final effectiveCategories = List<EvolutionCategory>.from(
+                        _categories,
+                      );
+                      if (_selectedCategoryId.isNotEmpty &&
+                          !effectiveCategories.any(
+                            (c) => c.id == _selectedCategoryId,
+                          )) {
+                        effectiveCategories.add(
+                          EvolutionCategory(
+                            id: _selectedCategoryId,
+                            name: _selectedCategoryId,
+                            publisherName: 'النظام',
+                            createdAt: DateTime.now(),
+                            updatedAt: DateTime.now(),
+                          ),
+                        );
                       }
-                      final effectiveVal = _selectedCategoryId.isNotEmpty && effectiveCategories.any((c) => c.id == _selectedCategoryId)
+                      final effectiveVal =
+                          _selectedCategoryId.isNotEmpty &&
+                              effectiveCategories.any(
+                                (c) => c.id == _selectedCategoryId,
+                              )
                           ? _selectedCategoryId
-                          : (effectiveCategories.isNotEmpty ? effectiveCategories.first.id : null);
+                          : (effectiveCategories.isNotEmpty
+                                ? effectiveCategories.first.id
+                                : null);
                       return DropdownButtonFormField<String>(
                         key: const Key('table_category_dropdown'),
                         isExpanded: true,
@@ -2568,7 +3229,10 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                           border: OutlineInputBorder(),
                         ),
                         items: effectiveCategories.map((c) {
-                          return DropdownMenuItem(value: c.id, child: Text(c.name));
+                          return DropdownMenuItem(
+                            value: c.id,
+                            child: Text(c.name),
+                          );
                         }).toList(),
                         onChanged: (val) {
                           if (val != null) {
@@ -2673,7 +3337,11 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
           children: [
             const Text(
               'تحديد معنى رقم المستوى في هذا الجدول (قاعدة الحساب الإلزامية)',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.primaryGold),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+                color: AppColors.primaryGold,
+              ),
             ),
             const SizedBox(height: 8),
             const Text(
@@ -2684,8 +3352,12 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
             // ignore: deprecated_member_use
             RadioListTile<LevelCostMeaning>(
               key: const Key('meaning_transition_radio'),
-              title: const Text('تكلفة الوصول إلى هذا المستوى (من المستوى السابق)'),
-              subtitle: const Text('المستوى 20 يمثل الانتقال من 19 إلى 20 (يشمل المستوى المستهدف بالكامل).'),
+              title: const Text(
+                'تكلفة الوصول إلى هذا المستوى (من المستوى السابق)',
+              ),
+              subtitle: const Text(
+                'المستوى 20 يمثل الانتقال من 19 إلى 20 (يشمل المستوى المستهدف بالكامل).',
+              ),
               value: LevelCostMeaning.transitionToLevel,
               // ignore: deprecated_member_use
               groupValue: _selectedLevelMeaning,
@@ -2738,7 +3410,11 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
               children: [
                 const Text(
                   'معدلات التطوير المدعومة (تعدد المعدلات داخل القسم)',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.primaryGold),
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    color: AppColors.primaryGold,
+                  ),
                 ),
                 TextButton.icon(
                   onPressed: () {
@@ -2766,7 +3442,10 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
               children: _rates.map((rate) {
                 return Chip(
                   label: Text(
-                    rate.name + (rate.discountPercentage > 0 ? ' (-${rate.discountPercentage.toInt()}%)' : ''),
+                    rate.name +
+                        (rate.discountPercentage > 0
+                            ? ' (-${rate.discountPercentage.toInt()}%)'
+                            : ''),
                     style: const TextStyle(fontSize: 12),
                   ),
                   backgroundColor: AppColors.darkSurfaceSubtle,
@@ -2788,9 +3467,446 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
     );
   }
 
+  Widget _buildCustomFieldsCard() {
+    return Card(
+      color: AppColors.darkSurface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.input_rounded,
+                      color: AppColors.primaryGold,
+                      size: 20,
+                    ),
+                    SizedBox(width: 8),
+                    Text(
+                      'حقول ومدخلات إضافية مخصصة للجدول (Custom Fields)',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        color: AppColors.primaryGold,
+                      ),
+                    ),
+                  ],
+                ),
+                ElevatedButton.icon(
+                  key: const Key('add_custom_field_btn'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryGold,
+                    foregroundColor: Colors.black,
+                  ),
+                  onPressed: () => _promptAddOrEditField(),
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text(
+                    'إضافة حقل جديد',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'يمكن للمالك تعريف حقول ومدخلات إضافية يحتاجها اللاعب مع هذا الجدول (مثل: نسبة خصم إضافية، قيمة نصية، خيار من قائمة، أو شرط منطقي).',
+              style: TextStyle(fontSize: 12, color: Colors.white70),
+            ),
+            const SizedBox(height: 12),
+            if (_fieldDefinitions.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.04),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.white12),
+                ),
+                child: const Center(
+                  child: Text(
+                    'لا توجد حقول إضافية معرّفة حالياً (يستخدم الجدول الحقول الافتراضية: مستوى البداية والمستوى الهدف).',
+                    style: TextStyle(fontSize: 12, color: Colors.white60),
+                  ),
+                ),
+              )
+            else
+              Column(
+                children: _fieldDefinitions.asMap().entries.map((entry) {
+                  final idx = entry.key;
+                  final field = entry.value;
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.05),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.white24),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Text(
+                                    field.label,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primaryGold.withValues(
+                                        alpha: 0.2,
+                                      ),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      field.dataType.labelArabic,
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        color: AppColors.primaryGold,
+                                      ),
+                                    ),
+                                  ),
+                                  if (field.isRequired) ...[
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.red.withValues(
+                                          alpha: 0.2,
+                                        ),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: const Text(
+                                        'إلزامي',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          color: Colors.redAccent,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'المعرّف الثابت: ${field.id}'
+                                '${field.minValue != null ? " | أدنى: ${field.minValue}" : ""}'
+                                '${field.maxValue != null ? " | أقصى: ${field.maxValue}" : ""}'
+                                '${field.defaultValue != null ? " | الافتراضي: ${field.defaultValue}" : ""}'
+                                '${field.dropdownOptions != null && field.dropdownOptions!.isNotEmpty ? " | الخيارات: [${field.dropdownOptions!.join(", ")}]" : ""}',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.white60,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          key: Key('edit_custom_field_${field.id}'),
+                          icon: const Icon(
+                            Icons.edit,
+                            size: 18,
+                            color: Colors.white70,
+                          ),
+                          onPressed: () => _promptAddOrEditField(
+                            existingField: field,
+                            index: idx,
+                          ),
+                          tooltip: 'تعديل الحقل',
+                        ),
+                        IconButton(
+                          key: Key('delete_custom_field_${field.id}'),
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            size: 18,
+                            color: Colors.redAccent,
+                          ),
+                          onPressed: () {
+                            setState(() {
+                              _fieldDefinitions.removeAt(idx);
+                              _markDirty();
+                            });
+                          },
+                          tooltip: 'حذف الحقل',
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _promptAddOrEditField({
+    TableFieldDefinition? existingField,
+    int? index,
+  }) {
+    final isEditing = existingField != null;
+    final labelCtrl = TextEditingController(text: existingField?.label ?? '');
+    final idCtrl = TextEditingController(text: existingField?.id ?? '');
+    final defaultCtrl = TextEditingController(
+      text: existingField?.defaultValue?.toString() ?? '',
+    );
+    final minCtrl = TextEditingController(
+      text: existingField?.minValue?.toString() ?? '',
+    );
+    final maxCtrl = TextEditingController(
+      text: existingField?.maxValue?.toString() ?? '',
+    );
+    final optionsCtrl = TextEditingController(
+      text: existingField?.dropdownOptions?.join(', ') ?? '',
+    );
+    final helpCtrl = TextEditingController(text: existingField?.helpText ?? '');
+    var selectedType = existingField?.dataType ?? FieldDataType.integer;
+    var isRequired = existingField?.isRequired ?? true;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(Icons.input_rounded, color: AppColors.primaryGold),
+              const SizedBox(width: 8),
+              Text(isEditing ? 'تعديل حقل الإدخال' : 'إضافة حقل إدخال جديد'),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: SizedBox(
+              width: 450,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    key: const Key('custom_field_label_input'),
+                    controller: labelCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'اسم الحقل الظاهر للاعب (Label) *',
+                      border: OutlineInputBorder(),
+                    ),
+                    autofocus: true,
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('custom_field_id_input'),
+                    controller: idCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'معرّف ثابت للحقل (ID) *',
+                      hintText: 'مثال: custom_discount, player_condition',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<FieldDataType>(
+                    key: const Key('custom_field_type_dropdown'),
+                    // ignore: deprecated_member_use
+                    value: selectedType,
+                    decoration: const InputDecoration(
+                      labelText: 'نوع البيانات *',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: FieldDataType.values.map((type) {
+                      return DropdownMenuItem<FieldDataType>(
+                        value: type,
+                        child: Text(type.labelArabic),
+                      );
+                    }).toList(),
+                    onChanged: (val) {
+                      if (val != null) setDlgState(() => selectedType = val);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  CheckboxListTile(
+                    key: const Key('custom_field_is_required_chk'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'حقل إلزامي للاعب',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                    value: isRequired,
+                    activeColor: AppColors.primaryGold,
+                    onChanged: (val) =>
+                        setDlgState(() => isRequired = val ?? true),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    key: const Key('custom_field_default_value_input'),
+                    controller: defaultCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'القيمة الافتراضية (اختياري)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  if (selectedType == FieldDataType.integer ||
+                      selectedType == FieldDataType.decimal ||
+                      selectedType == FieldDataType.percentage ||
+                      selectedType == FieldDataType.durationMinutes) ...[
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            key: const Key('custom_field_min_input'),
+                            controller: minCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'الحد الأدنى',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            key: const Key('custom_field_max_input'),
+                            controller: maxCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'الحد الأقصى',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (selectedType == FieldDataType.dropdown) ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      key: const Key('custom_field_dropdown_options_input'),
+                      controller: optionsCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'خيارات القائمة (مفصولة بفواصل) *',
+                        hintText: 'مثال: خيار 1, خيار 2, خيار 3',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('custom_field_help_text_input'),
+                    controller: helpCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'نص إرشادي مساعد (Help text)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              key: const Key('confirm_custom_field_btn'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryGold,
+                foregroundColor: Colors.black,
+              ),
+              onPressed: () {
+                final label = labelCtrl.text.trim();
+                if (label.isEmpty) return;
+
+                final rawId = idCtrl.text.trim();
+                final id = rawId.isNotEmpty
+                    ? rawId
+                    : label.toLowerCase().replaceAll(' ', '_');
+
+                final minVal = num.tryParse(minCtrl.text.trim());
+                final maxVal = num.tryParse(maxCtrl.text.trim());
+                dynamic defaultVal = defaultCtrl.text.trim().isNotEmpty
+                    ? defaultCtrl.text.trim()
+                    : null;
+                if (defaultVal != null &&
+                    (selectedType == FieldDataType.integer ||
+                        selectedType == FieldDataType.decimal ||
+                        selectedType == FieldDataType.percentage ||
+                        selectedType == FieldDataType.durationMinutes)) {
+                  defaultVal = num.tryParse(defaultVal as String) ?? defaultVal;
+                }
+
+                List<String>? dropdownOpts;
+                if (selectedType == FieldDataType.dropdown &&
+                    optionsCtrl.text.trim().isNotEmpty) {
+                  dropdownOpts = optionsCtrl.text
+                      .split(RegExp(r'[,،\n]+'))
+                      .map((s) => s.trim())
+                      .where((s) => s.isNotEmpty)
+                      .toList();
+                }
+
+                final newField = TableFieldDefinition(
+                  id: id,
+                  label: label,
+                  dataType: selectedType,
+                  isRequired: isRequired,
+                  defaultValue: defaultVal,
+                  minValue: minVal,
+                  maxValue: maxVal,
+                  dropdownOptions: dropdownOpts,
+                  displayOrder: isEditing
+                      ? (existingField.displayOrder)
+                      : _fieldDefinitions.length,
+                  helpText: helpCtrl.text.trim().isNotEmpty
+                      ? helpCtrl.text.trim()
+                      : null,
+                );
+
+                setState(() {
+                  if (isEditing &&
+                      index != null &&
+                      index < _fieldDefinitions.length) {
+                    _fieldDefinitions[index] = newField;
+                  } else {
+                    _fieldDefinitions.add(newField);
+                  }
+                  _markDirty();
+                });
+
+                Navigator.of(ctx).pop();
+              },
+              child: Text(isEditing ? 'حفظ التعديل' : 'إضافة الحقل'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildValidationAlert(Map<String, dynamic> val) {
     final suspicious = (val['suspiciousDuplicates'] as List<int>?) ?? [];
-    final validAdditional = (val['validAdditionalDuplicates'] as List<int>?) ?? [];
+    final validAdditional =
+        (val['validAdditionalDuplicates'] as List<int>?) ?? [];
     final missing = (val['missingLevels'] as List<int>?) ?? [];
     final unconfirmed = (val['unconfirmedCount'] as int?) ?? 0;
 
@@ -2812,18 +3928,27 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
               const Expanded(
                 child: Text(
                   'تنبيهات التدقيق والتحقق من صحة البيانات:',
-                  style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold, fontSize: 13),
+                  style: TextStyle(
+                    color: Colors.orange,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
                 ),
               ),
               if (unconfirmed > 0)
                 TextButton(
                   onPressed: () {
                     setState(() {
-                      _rows = _rows.map((r) => r.copyWith(isConfirmed: true)).toList();
+                      _rows = _rows
+                          .map((r) => r.copyWith(isConfirmed: true))
+                          .toList();
                       _markDirty();
                     });
                   },
-                  child: const Text('تأكيد جميع الخلايا', style: TextStyle(color: Colors.orange)),
+                  child: const Text(
+                    'تأكيد جميع الخلايا',
+                    style: TextStyle(color: Colors.orange),
+                  ),
                 ),
             ],
           ),
@@ -2852,7 +3977,10 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                   Expanded(
                     child: Text(
                       '• مستويات ناقصة في التسلسل (${missing.join(', ')}): لا تُعتبر صفرية إلا بتأكيد صريح.',
-                      style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
+                      style: const TextStyle(
+                        color: Colors.amberAccent,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
                   OutlinedButton.icon(
@@ -2860,10 +3988,16 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.primaryGold,
                       side: const BorderSide(color: AppColors.primaryGold),
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                     ),
                     icon: const Icon(Icons.check, size: 14),
-                    label: const Text('اعتمادها كصفر صريح', style: TextStyle(fontSize: 11)),
+                    label: const Text(
+                      'اعتمادها كصفر صريح',
+                      style: TextStyle(fontSize: 11),
+                    ),
                     onPressed: () => _confirmMissingLevelsAsZero(missing),
                   ),
                 ],
@@ -2900,7 +4034,11 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
               children: [
                 Text(
                   'جدول مراجعة وتعديل النتائج (${_rows.length} مستوى)',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.primaryGold),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    color: AppColors.primaryGold,
+                  ),
                 ),
                 Wrap(
                   spacing: 4,
@@ -2908,43 +4046,106 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                     if (_undoStack.isNotEmpty)
                       TextButton.icon(
                         key: const Key('undo_table_edit_btn'),
-                        icon: const Icon(Icons.undo, size: 16, color: Colors.amberAccent),
-                        label: const Text('تراجع', style: TextStyle(color: Colors.amberAccent, fontSize: 12)),
+                        icon: const Icon(
+                          Icons.undo,
+                          size: 16,
+                          color: Colors.amberAccent,
+                        ),
+                        label: const Text(
+                          'تراجع',
+                          style: TextStyle(
+                            color: Colors.amberAccent,
+                            fontSize: 12,
+                          ),
+                        ),
                         onPressed: _undo,
                       ),
                     TextButton.icon(
                       key: const Key('open_find_replace_dialog_btn'),
-                      icon: const Icon(Icons.find_replace, size: 16, color: AppColors.primaryGold),
-                      label: const Text('بحث واستبدال', style: TextStyle(color: AppColors.primaryGold, fontSize: 12)),
+                      icon: const Icon(
+                        Icons.find_replace,
+                        size: 16,
+                        color: AppColors.primaryGold,
+                      ),
+                      label: const Text(
+                        'بحث واستبدال',
+                        style: TextStyle(
+                          color: AppColors.primaryGold,
+                          fontSize: 12,
+                        ),
+                      ),
                       onPressed: _rows.isEmpty ? null : _promptFindAndReplace,
                     ),
                     TextButton.icon(
                       key: const Key('add_resource_column_btn'),
-                      icon: const Icon(Icons.view_column_outlined, size: 16, color: Colors.cyanAccent),
-                      label: const Text('إضافة عمود', style: TextStyle(color: Colors.cyanAccent, fontSize: 12)),
+                      icon: const Icon(
+                        Icons.view_column_outlined,
+                        size: 16,
+                        color: Colors.cyanAccent,
+                      ),
+                      label: const Text(
+                        'إضافة عمود',
+                        style: TextStyle(
+                          color: Colors.cyanAccent,
+                          fontSize: 12,
+                        ),
+                      ),
                       onPressed: _promptAddColumn,
                     ),
                     TextButton.icon(
                       key: const Key('batch_add_cols_btn'),
-                      icon: const Icon(Icons.playlist_add, size: 16, color: Colors.tealAccent),
-                      label: const Text('إضافة عدة أعمدة', style: TextStyle(color: Colors.tealAccent, fontSize: 12)),
+                      icon: const Icon(
+                        Icons.playlist_add,
+                        size: 16,
+                        color: Colors.tealAccent,
+                      ),
+                      label: const Text(
+                        'إضافة عدة أعمدة',
+                        style: TextStyle(
+                          color: Colors.tealAccent,
+                          fontSize: 12,
+                        ),
+                      ),
                       onPressed: _promptBatchAddColumns,
                     ),
                     TextButton.icon(
                       key: const Key('batch_add_rows_btn'),
-                      icon: const Icon(Icons.format_list_numbered, size: 16, color: Colors.lightGreenAccent),
-                      label: const Text('إضافة عدة صفوف', style: TextStyle(color: Colors.lightGreenAccent, fontSize: 12)),
+                      icon: const Icon(
+                        Icons.format_list_numbered,
+                        size: 16,
+                        color: Colors.lightGreenAccent,
+                      ),
+                      label: const Text(
+                        'إضافة عدة صفوف',
+                        style: TextStyle(
+                          color: Colors.lightGreenAccent,
+                          fontSize: 12,
+                        ),
+                      ),
                       onPressed: _promptBatchAddRows,
                     ),
                     TextButton.icon(
-                      icon: const Icon(Icons.restore, size: 16, color: AppColors.primaryGold),
-                      label: const Text('استعادة 100% الأصلية', style: TextStyle(color: AppColors.primaryGold, fontSize: 12)),
+                      icon: const Icon(
+                        Icons.restore,
+                        size: 16,
+                        color: AppColors.primaryGold,
+                      ),
+                      label: const Text(
+                        'استعادة 100% الأصلية',
+                        style: TextStyle(
+                          color: AppColors.primaryGold,
+                          fontSize: 12,
+                        ),
+                      ),
                       onPressed: _rows.isEmpty ? null : _restoreTo100Percent,
                     ),
                     TextButton.icon(
                       key: const Key('add_single_row_btn'),
                       icon: const Icon(Icons.add, size: 16),
-                      label: const Text('إضافة صف', style: TextStyle(fontSize: 12)),
+                      label: const Text(
+                        'إضافة صف',
+                        style: TextStyle(fontSize: 12),
+                      ),
                       onPressed: _addNewRow,
                     ),
                   ],
@@ -2961,11 +4162,17 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      const Text('الأعمدة: ', style: TextStyle(fontSize: 11, color: Colors.white70)),
+                      const Text(
+                        'الأعمدة: ',
+                        style: TextStyle(fontSize: 11, color: Colors.white70),
+                      ),
                       for (final res in _resources) ...[
                         Container(
                           margin: const EdgeInsets.symmetric(horizontal: 4),
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
                           decoration: BoxDecoration(
                             color: Colors.white10,
                             borderRadius: BorderRadius.circular(6),
@@ -2974,11 +4181,21 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(res, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                              Text(
+                                res,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                               const SizedBox(width: 4),
                               IconButton(
                                 key: Key('rename_col_btn_$res'),
-                                icon: const Icon(Icons.edit, size: 14, color: Colors.cyanAccent),
+                                icon: const Icon(
+                                  Icons.edit,
+                                  size: 14,
+                                  color: Colors.cyanAccent,
+                                ),
                                 tooltip: 'إعادة تسمية عمود "$res"',
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(),
@@ -2987,7 +4204,11 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                               const SizedBox(width: 4),
                               IconButton(
                                 key: Key('bulk_adjust_btn_$res'),
-                                icon: const Icon(Icons.tune, size: 14, color: AppColors.primaryGold),
+                                icon: const Icon(
+                                  Icons.tune,
+                                  size: 14,
+                                  color: AppColors.primaryGold,
+                                ),
                                 tooltip: 'تعديل قيم عمود "$res" جماعياً',
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(),
@@ -2996,7 +4217,11 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                               const SizedBox(width: 4),
                               IconButton(
                                 key: Key('delete_col_btn_$res'),
-                                icon: const Icon(Icons.close, size: 14, color: Colors.redAccent),
+                                icon: const Icon(
+                                  Icons.close,
+                                  size: 14,
+                                  color: Colors.redAccent,
+                                ),
                                 tooltip: 'حذف عمود "$res"',
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(),
@@ -3033,16 +4258,23 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
 
                         return Container(
                           margin: const EdgeInsets.symmetric(vertical: 3),
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 6,
+                          ),
                           decoration: BoxDecoration(
                             color: row.isMilestone
                                 ? Colors.pink.withValues(alpha: 0.15)
                                 : (isUnconfirmed
-                                    ? Colors.orange.withValues(alpha: 0.1)
-                                    : AppColors.darkSurfaceSubtle),
+                                      ? Colors.orange.withValues(alpha: 0.1)
+                                      : AppColors.darkSurfaceSubtle),
                             borderRadius: BorderRadius.circular(6),
                             border: Border.all(
-                              color: isUnconfirmed ? Colors.orange : (row.isMilestone ? Colors.pinkAccent : Colors.white12),
+                              color: isUnconfirmed
+                                  ? Colors.orange
+                                  : (row.isMilestone
+                                        ? Colors.pinkAccent
+                                        : Colors.white12),
                             ),
                           ),
                           child: SingleChildScrollView(
@@ -3057,19 +4289,31 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                                     children: [
                                       IconButton(
                                         key: Key('move_up_row_$idx'),
-                                        icon: const Icon(Icons.arrow_drop_up, size: 18, color: Colors.white70),
+                                        icon: const Icon(
+                                          Icons.arrow_drop_up,
+                                          size: 18,
+                                          color: Colors.white70,
+                                        ),
                                         tooltip: 'تحريك الصف لأعلى',
                                         padding: EdgeInsets.zero,
                                         constraints: const BoxConstraints(),
-                                        onPressed: idx > 0 ? () => _moveRow(idx, -1) : null,
+                                        onPressed: idx > 0
+                                            ? () => _moveRow(idx, -1)
+                                            : null,
                                       ),
                                       IconButton(
                                         key: Key('move_down_row_$idx'),
-                                        icon: const Icon(Icons.arrow_drop_down, size: 18, color: Colors.white70),
+                                        icon: const Icon(
+                                          Icons.arrow_drop_down,
+                                          size: 18,
+                                          color: Colors.white70,
+                                        ),
                                         tooltip: 'تحريك الصف لأسفل',
                                         padding: EdgeInsets.zero,
                                         constraints: const BoxConstraints(),
-                                        onPressed: idx < _rows.length - 1 ? () => _moveRow(idx, 1) : null,
+                                        onPressed: idx < _rows.length - 1
+                                            ? () => _moveRow(idx, 1)
+                                            : null,
                                       ),
                                     ],
                                   ),
@@ -3085,12 +4329,17 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                                       style: TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 12,
-                                        color: row.isMilestone ? Colors.pinkAccent : Colors.white,
+                                        color: row.isMilestone
+                                            ? Colors.pinkAccent
+                                            : Colors.white,
                                       ),
                                       decoration: const InputDecoration(
                                         labelText: 'المستوى',
                                         isDense: true,
-                                        contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                                        contentPadding: EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 6,
+                                        ),
                                         border: OutlineInputBorder(),
                                       ),
                                       onChanged: (val) {
@@ -3115,12 +4364,19 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                                         labelText: 'مسمى الصف',
                                         hintText: 'فرعي/إضافي',
                                         isDense: true,
-                                        contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                                        contentPadding: EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 6,
+                                        ),
                                         border: OutlineInputBorder(),
                                       ),
                                       onChanged: (val) {
                                         final trimmed = val.trim();
-                                        _rows[idx] = row.copyWith(rowLabel: trimmed.isEmpty ? null : trimmed);
+                                        _rows[idx] = row.copyWith(
+                                          rowLabel: trimmed.isEmpty
+                                              ? null
+                                              : trimmed,
+                                        );
                                         _markDirty();
                                       },
                                     ),
@@ -3132,21 +4388,35 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                                     Expanded(
                                       child: TextFormField(
                                         key: Key('row_${idx}_$res'),
-                                        initialValue: row.formatResourceDisplay(res),
+                                        initialValue: row.formatResourceDisplay(
+                                          res,
+                                        ),
                                         style: const TextStyle(fontSize: 12),
                                         decoration: InputDecoration(
                                           isDense: true,
                                           labelText: res,
-                                          helperText: row.originalCosts.containsKey(res) && row.originalCosts[res]! > 0
+                                          helperText:
+                                              row.originalCosts.containsKey(
+                                                    res,
+                                                  ) &&
+                                                  row.originalCosts[res]! > 0
                                               ? 'الأصل: ${row.originalCosts[res]}'
                                               : null,
-                                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                                          contentPadding:
+                                              const EdgeInsets.symmetric(
+                                                horizontal: 8,
+                                                vertical: 8,
+                                              ),
                                           border: const OutlineInputBorder(),
                                         ),
                                         onChanged: (val) {
                                           final numVal = num.tryParse(val);
-                                          final updatedCosts = Map<String, num>.from(row.costs);
-                                          final updatedText = Map<String, String>.from(row.textValues);
+                                          final updatedCosts =
+                                              Map<String, num>.from(row.costs);
+                                          final updatedText =
+                                              Map<String, String>.from(
+                                                row.textValues,
+                                              );
 
                                           if (numVal != null) {
                                             updatedCosts[res] = numVal;
@@ -3168,10 +4438,16 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                                     // زر نسخ قيمة هذا المورد للصف التالي مباشرة
                                     IconButton(
                                       key: Key('copy_next_${idx}_$res'),
-                                      icon: const Icon(Icons.arrow_downward, size: 16, color: AppColors.primaryGold),
-                                      tooltip: 'نسخ هذه القيمة إلى الصف التالي (مستوى ${_rows.length > idx + 1 ? _rows[idx + 1].level : idx + 2})',
+                                      icon: const Icon(
+                                        Icons.arrow_downward,
+                                        size: 16,
+                                        color: AppColors.primaryGold,
+                                      ),
+                                      tooltip:
+                                          'نسخ هذه القيمة إلى الصف التالي (مستوى ${_rows.length > idx + 1 ? _rows[idx + 1].level : idx + 2})',
                                       onPressed: idx + 1 < _rows.length
-                                          ? () => _copyResourceToNextRow(idx, res)
+                                          ? () =>
+                                                _copyResourceToNextRow(idx, res)
                                           : null,
                                     ),
                                     const SizedBox(width: 4),
@@ -3188,12 +4464,20 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                                           activeColor: Colors.pinkAccent,
                                           onChanged: (val) {
                                             setState(() {
-                                              _rows[idx] = row.copyWith(isMilestone: val ?? false);
+                                              _rows[idx] = row.copyWith(
+                                                isMilestone: val ?? false,
+                                              );
                                               _markDirty();
                                             });
                                           },
                                         ),
-                                        const Text('إجمالي/محطة', style: TextStyle(fontSize: 10, color: Colors.white60)),
+                                        const Text(
+                                          'إجمالي/محطة',
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            color: Colors.white60,
+                                          ),
+                                        ),
                                       ],
                                     ),
                                   ),
@@ -3201,7 +4485,11 @@ class _EvolutionTableEditorScreenState extends State<EvolutionTableEditorScreen>
                                   // زر حذف الصف الفردي
                                   IconButton(
                                     key: Key('delete_row_$idx'),
-                                    icon: const Icon(Icons.delete_outline, size: 16, color: Colors.redAccent),
+                                    icon: const Icon(
+                                      Icons.delete_outline,
+                                      size: 16,
+                                      color: Colors.redAccent,
+                                    ),
                                     tooltip: 'حذف هذا الصف',
                                     onPressed: () {
                                       setState(() {

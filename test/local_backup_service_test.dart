@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,9 +17,14 @@ void main() {
 
     setUp(() {
       SharedPreferences.setMockInitialValues({
-        'intiqam_usr_player1_player_castle_v1': jsonEncode({'castleName': 'قلعة الصقر', 'power': 5000000}),
+        'intiqam_usr_player1_player_castle_v1': jsonEncode({
+          'castleName': 'قلعة الصقر',
+          'power': 5000000,
+        }),
         'intiqam_usr_player1_speedups_v1': jsonEncode({'totalHours': 120}),
-        'intiqam_usr_player2_player_castle_v1': jsonEncode({'castleName': 'قلعة الذئب'}),
+        'intiqam_usr_player2_player_castle_v1': jsonEncode({
+          'castleName': 'قلعة الذئب',
+        }),
         'other_unscoped_key': 'unscoped_data',
       });
       resolver = StorageScopeResolver(fixedUserId: 'player1');
@@ -26,7 +32,9 @@ void main() {
     });
 
     test('1. Exports encrypted backup with AES-256 and PBKDF2, excluding other users data', () async {
-      final backupJson = await backupService.exportEncryptedBackup(password: 'SecretPass123');
+      final backupJson = await backupService.exportEncryptedBackup(
+        password: 'SecretPass123',
+      );
       expect(backupJson, isNotEmpty);
 
       final envelope = jsonDecode(backupJson) as Map<String, dynamic>;
@@ -42,27 +50,47 @@ void main() {
       expect(envelope['ciphertext'].contains('قلعة الصقر'), isFalse);
     });
 
-    test('2. Inspects backup correctly and extracts total keys count', () async {
-      final backupJson = await backupService.exportEncryptedBackup(password: 'MyPassword99');
-      final inspection = await backupService.inspectBackup(backupJson, password: 'MyPassword99');
+    test(
+      '2. Inspects backup correctly and extracts total keys count',
+      () async {
+        final backupJson = await backupService.exportEncryptedBackup(
+          password: 'MyPassword99',
+        );
+        final inspection = await backupService.inspectBackup(
+          backupJson,
+          password: 'MyPassword99',
+        );
 
-      expect(inspection.format, equals('intiqam_backup_v1'));
-      expect(inspection.scope, equals('usr_player1'));
-      expect(inspection.totalKeys, equals(2)); // castle and speedups
-      expect(inspection.sampleData.containsKey('intiqam_usr_player1_player_castle_v1'), isTrue);
-    });
+        expect(inspection.format, equals('intiqam_backup_v1'));
+        expect(inspection.scope, equals('usr_player1'));
+        expect(inspection.totalKeys, equals(2)); // castle and speedups
+        expect(
+          inspection.sampleData.containsKey(
+            'intiqam_usr_player1_player_castle_v1',
+          ),
+          isTrue,
+        );
+      },
+    );
 
-    test('3. Throws InvalidBackupPasswordException when password is wrong', () async {
-      final backupJson = await backupService.exportEncryptedBackup(password: 'CorrectPass1');
+    test(
+      '3. Throws InvalidBackupPasswordException when password is wrong',
+      () async {
+        final backupJson = await backupService.exportEncryptedBackup(
+          password: 'CorrectPass1',
+        );
 
-      expect(
-        () => backupService.inspectBackup(backupJson, password: 'WrongPass2'),
-        throwsA(isA<InvalidBackupPasswordException>()),
-      );
-    });
+        expect(
+          () => backupService.inspectBackup(backupJson, password: 'WrongPass2'),
+          throwsA(isA<InvalidBackupPasswordException>()),
+        );
+      },
+    );
 
     test('4. Throws CorruptedBackupException when ciphertext or structure is tampered', () async {
-      final backupJson = await backupService.exportEncryptedBackup(password: 'Pass123456');
+      final backupJson = await backupService.exportEncryptedBackup(
+        password: 'Pass123456',
+      );
       final envelope = jsonDecode(backupJson) as Map<String, dynamic>;
       envelope['ciphertext'] = 'tampered_invalid_base64_data';
       final tamperedJson = jsonEncode(envelope);
@@ -73,54 +101,75 @@ void main() {
       );
 
       expect(
-        () => backupService.inspectBackup('not_a_json_string', password: 'Pass123456'),
+        () => backupService.inspectBackup(
+          'not_a_json_string',
+          password: 'Pass123456',
+        ),
         throwsA(isA<CorruptedBackupException>()),
       );
     });
 
-    test('5. Throws IncompatibleBackupVersionException on format mismatch', () async {
-      final backupJson = await backupService.exportEncryptedBackup(password: 'Pass123456');
-      final envelope = jsonDecode(backupJson) as Map<String, dynamic>;
-      envelope['format'] = 'unsupported_future_v99';
-      final invalidFormatJson = jsonEncode(envelope);
+    test(
+      '5. Throws IncompatibleBackupVersionException on format mismatch',
+      () async {
+        final backupJson = await backupService.exportEncryptedBackup(
+          password: 'Pass123456',
+        );
+        final envelope = jsonDecode(backupJson) as Map<String, dynamic>;
+        envelope['format'] = 'unsupported_future_v99';
+        final invalidFormatJson = jsonEncode(envelope);
 
-      expect(
-        () => backupService.inspectBackup(invalidFormatJson, password: 'Pass123456'),
-        throwsA(isA<IncompatibleBackupVersionException>()),
-      );
-    });
+        expect(
+          () => backupService.inspectBackup(
+            invalidFormatJson,
+            password: 'Pass123456',
+          ),
+          throwsA(isA<IncompatibleBackupVersionException>()),
+        );
+      },
+    );
 
-    test('6. Restores data atomically and requires confirmOverwrite flag', () async {
-      final backupJson = await backupService.exportEncryptedBackup(password: 'PassRestore1');
+    test(
+      '6. Restores data atomically and requires confirmOverwrite flag',
+      () async {
+        final backupJson = await backupService.exportEncryptedBackup(
+          password: 'PassRestore1',
+        );
 
-      // محاولة استعادة بدون تأكيد
-      expect(
-        () => backupService.restoreEncryptedBackup(
+        // محاولة استعادة بدون تأكيد
+        expect(
+          () => backupService.restoreEncryptedBackup(
+            backupJson,
+            password: 'PassRestore1',
+            confirmOverwrite: false,
+          ),
+          throwsA(isA<UnconfirmedOverwriteException>()),
+        );
+
+        // مسح البيانات وتعديلها
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          'intiqam_usr_player1_player_castle_v1',
+          'modified_value',
+        );
+
+        // الاستعادة مع تأكيد
+        final report = await backupService.restoreEncryptedBackup(
           backupJson,
           password: 'PassRestore1',
-          confirmOverwrite: false,
-        ),
-        throwsA(isA<UnconfirmedOverwriteException>()),
-      );
+          confirmOverwrite: true,
+        );
 
-      // مسح البيانات وتعديلها
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('intiqam_usr_player1_player_castle_v1', 'modified_value');
+        expect(report.success, isTrue);
+        expect(report.restoredKeysCount, equals(2));
 
-      // الاستعادة مع تأكيد
-      final report = await backupService.restoreEncryptedBackup(
-        backupJson,
-        password: 'PassRestore1',
-        confirmOverwrite: true,
-      );
-
-      expect(report.success, isTrue);
-      expect(report.restoredKeysCount, equals(2));
-
-      // التأكد من استعادة القيمة الأصلية
-      final restoredVal = prefs.getString('intiqam_usr_player1_player_castle_v1');
-      expect(restoredVal, contains('قلعة الصقر'));
-    });
+        // التأكد من استعادة القيمة الأصلية
+        final restoredVal = prefs.getString(
+          'intiqam_usr_player1_player_castle_v1',
+        );
+        expect(restoredVal, contains('قلعة الصقر'));
+      },
+    );
   });
 
   group('REQ-60: BackupRestoreScreen Widget Tests', () {
@@ -132,9 +181,7 @@ void main() {
       final backupService = LocalBackupService(scopeResolver: resolver);
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: BackupRestoreScreen(backupService: backupService),
-        ),
+        MaterialApp(home: BackupRestoreScreen(backupService: backupService)),
       );
 
       expect(find.text('النسخ الاحتياطي المشفر والاستعادة'), findsOneWidget);
@@ -153,7 +200,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('ملف النسخة المشفرة جاهز:'), findsOneWidget);
-      expect(find.text('تم تشفير واستخراج النسخة الاحتياطية بنجاح!'), findsOneWidget);
+      expect(
+        find.text('تم تشفير واستخراج النسخة الاحتياطية بنجاح!'),
+        findsOneWidget,
+      );
     });
   });
 }

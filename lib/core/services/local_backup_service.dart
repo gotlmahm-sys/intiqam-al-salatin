@@ -11,7 +11,9 @@ import 'storage_scope_resolver.dart';
 /// استثناء عند إدخال كلمة مرور غير صحيحة أو فشل التحقق من نزاهة التشفير
 class InvalidBackupPasswordException implements Exception {
   final String message;
-  InvalidBackupPasswordException([this.message = 'كلمة المرور غير صحيحة أو النسخة الاحتياطية تالفة']);
+  InvalidBackupPasswordException([
+    this.message = 'كلمة المرور غير صحيحة أو النسخة الاحتياطية تالفة',
+  ]);
   @override
   String toString() => message;
 }
@@ -19,7 +21,9 @@ class InvalidBackupPasswordException implements Exception {
 /// استثناء عند تلف بنية ملف النسخة الاحتياطية
 class CorruptedBackupException implements Exception {
   final String message;
-  CorruptedBackupException([this.message = 'ملف النسخة الاحتياطية غير صالح أو تالف']);
+  CorruptedBackupException([
+    this.message = 'ملف النسخة الاحتياطية غير صالح أو تالف',
+  ]);
   @override
   String toString() => message;
 }
@@ -27,7 +31,10 @@ class CorruptedBackupException implements Exception {
 /// استثناء عدم توافق إصدار النسخة الاحتياطية
 class IncompatibleBackupVersionException implements Exception {
   final String message;
-  IncompatibleBackupVersionException([this.message = 'إصدار النسخة الاحتياطية غير مدعوم في هذا الإصدار من التطبيق']);
+  IncompatibleBackupVersionException([
+    this.message =
+        'إصدار النسخة الاحتياطية غير مدعوم في هذا الإصدار من التطبيق',
+  ]);
   @override
   String toString() => message;
 }
@@ -35,7 +42,9 @@ class IncompatibleBackupVersionException implements Exception {
 /// استثناء عند محاولة الاستعادة دون تأكيد صريح للاستبدال
 class UnconfirmedOverwriteException implements Exception {
   final String message;
-  UnconfirmedOverwriteException([this.message = 'يجب تأكيد استبدال البيانات المحلية صراحة قبل الاستعادة']);
+  UnconfirmedOverwriteException([
+    this.message = 'يجب تأكيد استبدال البيانات المحلية صراحة قبل الاستعادة',
+  ]);
   @override
   String toString() => message;
 }
@@ -89,10 +98,8 @@ class LocalBackupService {
   final StorageScopeResolver _scopeResolver;
   final SharedPreferences Function()? prefsProvider;
 
-  LocalBackupService({
-    StorageScopeResolver? scopeResolver,
-    this.prefsProvider,
-  })  : _scopeResolver = scopeResolver ?? StorageScopeResolver();
+  LocalBackupService({StorageScopeResolver? scopeResolver, this.prefsProvider})
+    : _scopeResolver = scopeResolver ?? StorageScopeResolver();
 
   Future<SharedPreferences> _getPrefs() async {
     final provider = prefsProvider;
@@ -115,7 +122,7 @@ class LocalBackupService {
   /// اشتقاق زوج مفاتيح (تشفير + تحقق HMAC) باستخدام PBKDF2-HMAC-SHA256
   List<Uint8List> _deriveKeys(String password, Uint8List salt) {
     final passBytes = utf8.encode(password);
-    
+
     // مشتق مفتاح التشفير (32 بايت)
     final encKey = _pbkdf2(passBytes, salt, pbkdf2Iterations, 32, 1);
     // مشتق مفتاح التحقق MAC (32 بايت) مع salt مشتق إضافي
@@ -125,7 +132,13 @@ class LocalBackupService {
   }
 
   /// تنفيذ PBKDF2 نقي باستخدام HMAC-SHA256
-  Uint8List _pbkdf2(List<int> password, Uint8List salt, int iterations, int keyLength, int blockIndex) {
+  Uint8List _pbkdf2(
+    List<int> password,
+    Uint8List salt,
+    int iterations,
+    int keyLength,
+    int blockIndex,
+  ) {
     final hmac = Hmac(sha256, password);
     final saltWithBlock = Uint8List(salt.length + 4);
     saltWithBlock.setRange(0, salt.length, salt);
@@ -172,7 +185,9 @@ class LocalBackupService {
       final val = prefs.get(key);
       if (val is String) {
         // فحص وقائي: عدم تصدير أي مفاتيح أسرار أو رموز جلسات
-        if (key.contains('secret') || key.contains('token') || key.contains('password')) {
+        if (key.contains('secret') ||
+            key.contains('token') ||
+            key.contains('password')) {
           continue;
         }
         payloadMap[key] = {'type': 'string', 'value': val};
@@ -211,7 +226,10 @@ class LocalBackupService {
     final ciphertextBase64 = encrypted.base64;
 
     // حساب رمز المصادقة HMAC-SHA256 على النص المشفر (Encrypt-then-MAC)
-    final mac = Hmac(sha256, macKeyBytes).convert(utf8.encode(ciphertextBase64)).toString();
+    final mac = Hmac(
+      sha256,
+      macKeyBytes,
+    ).convert(utf8.encode(ciphertextBase64)).toString();
 
     final envelope = {
       'format': currentFormat,
@@ -241,7 +259,9 @@ class LocalBackupService {
 
     final format = envelope['format'] as String?;
     if (format != currentFormat) {
-      throw IncompatibleBackupVersionException('تنسيق النسخة ($format) غير مدعوم');
+      throw IncompatibleBackupVersionException(
+        'تنسيق النسخة ($format) غير مدعوم',
+      );
     }
 
     final saltBase64 = envelope['salt'] as String?;
@@ -249,7 +269,10 @@ class LocalBackupService {
     final authTag = envelope['auth_tag'] as String?;
     final ciphertextBase64 = envelope['ciphertext'] as String?;
 
-    if (saltBase64 == null || ivBase64 == null || authTag == null || ciphertextBase64 == null) {
+    if (saltBase64 == null ||
+        ivBase64 == null ||
+        authTag == null ||
+        ciphertextBase64 == null) {
       throw CorruptedBackupException('الملف يفتقر إلى بيانات التشفير الأساسية');
     }
 
@@ -261,7 +284,10 @@ class LocalBackupService {
     final macKeyBytes = keys[1];
 
     // التحقق الصارم من صحة كلمة المرور وسلامة النص المشفر
-    final expectedMac = Hmac(sha256, macKeyBytes).convert(utf8.encode(ciphertextBase64)).toString();
+    final expectedMac = Hmac(
+      sha256,
+      macKeyBytes,
+    ).convert(utf8.encode(ciphertextBase64)).toString();
     if (expectedMac != authTag) {
       throw InvalidBackupPasswordException();
     }
@@ -271,18 +297,25 @@ class LocalBackupService {
     final iv = enc.IV(ivBytes);
     final encrypter = enc.Encrypter(enc.AES(encKey, mode: enc.AESMode.cbc));
 
-    final decryptedBytes = encrypter.decryptBytes(enc.Encrypted.fromBase64(ciphertextBase64), iv: iv);
+    final decryptedBytes = encrypter.decryptBytes(
+      enc.Encrypted.fromBase64(ciphertextBase64),
+      iv: iv,
+    );
     final decryptedString = utf8.decode(decryptedBytes);
 
     final Map<String, dynamic> payload;
     try {
       payload = jsonDecode(decryptedString) as Map<String, dynamic>;
     } catch (_) {
-      throw CorruptedBackupException('فشل تحليل البيانات المستعادة بعد فك التشفير');
+      throw CorruptedBackupException(
+        'فشل تحليل البيانات المستعادة بعد فك التشفير',
+      );
     }
 
     final entries = (payload['entries'] as Map<String, dynamic>?) ?? {};
-    final createdAtStr = envelope['created_at'] as String? ?? DateTime.now().toUtc().toIso8601String();
+    final createdAtStr =
+        envelope['created_at'] as String? ??
+        DateTime.now().toUtc().toIso8601String();
     final createdAt = DateTime.tryParse(createdAtStr) ?? DateTime.now().toUtc();
 
     return BackupInspectionResult(
@@ -326,14 +359,20 @@ class LocalBackupService {
 
       String resolvedKey = key;
       if (sourceScope != targetScope) {
-        resolvedKey = key.replaceFirst('intiqam_${sourceScope}_', 'intiqam_${targetScope}_');
+        resolvedKey = key.replaceFirst(
+          'intiqam_${sourceScope}_',
+          'intiqam_${targetScope}_',
+        );
       }
 
       if (type == 'string' && value is String) {
         await prefs.setString(resolvedKey, value);
         restoredCount++;
       } else if (type == 'stringList' && value is List) {
-        await prefs.setStringList(resolvedKey, value.map((e) => e.toString()).toList());
+        await prefs.setStringList(
+          resolvedKey,
+          value.map((e) => e.toString()).toList(),
+        );
         restoredCount++;
       } else if (type == 'int' && value is int) {
         await prefs.setInt(resolvedKey, value);

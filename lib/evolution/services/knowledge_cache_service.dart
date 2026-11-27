@@ -1,4 +1,5 @@
 import 'dart:collection';
+
 import 'package:flutter/foundation.dart';
 
 /// حالة التحقق من تقييد معدل طلبات اللاعب (Rate Limiting)
@@ -29,7 +30,8 @@ class RateLimitStatus {
 
 /// خدمة تقييد معدل طلبات اللاعبين (بحد أقصى 50 طلباً في الدقيقة)
 class KnowledgeRateLimiter {
-  static final KnowledgeRateLimiter _instance = KnowledgeRateLimiter._internal();
+  static final KnowledgeRateLimiter _instance =
+      KnowledgeRateLimiter._internal();
   factory KnowledgeRateLimiter() => _instance;
   KnowledgeRateLimiter._internal();
 
@@ -50,7 +52,8 @@ class KnowledgeRateLimiter {
 
     if (timestamps.length >= maxRequestsPerMinute) {
       final oldestInWindow = timestamps.first;
-      final retryAfter = windowDuration.inSeconds - now.difference(oldestInWindow).inSeconds;
+      final retryAfter =
+          windowDuration.inSeconds - now.difference(oldestInWindow).inSeconds;
       final effectiveRetry = retryAfter > 0 ? retryAfter : 1;
 
       return RateLimitStatus(
@@ -103,7 +106,8 @@ class _CacheEntry<T> {
 /// خدمة التخزين المؤقت للبيانات والصور والطلبات (Knowledge Cache Service)
 /// تحفظ نتائج الاستعلامات والصور طالما لم يتغير إصدار البيانات
 class KnowledgeCacheService {
-  static final KnowledgeCacheService _instance = KnowledgeCacheService._internal();
+  static final KnowledgeCacheService _instance =
+      KnowledgeCacheService._internal();
   static KnowledgeCacheService get instance => _instance;
   factory KnowledgeCacheService() => _instance;
   KnowledgeCacheService._internal();

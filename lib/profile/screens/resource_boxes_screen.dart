@@ -78,7 +78,9 @@ class _ResourceBoxesScreenState extends State<ResourceBoxesScreen>
         final tierMap = boxes.boxesByType[res] ?? {};
         for (final tier in kResourceBoxTiers) {
           final count = tierMap[tier.size] ?? 0;
-          _controllers[res]![tier.size]!.text = count > 0 ? count.toString() : '';
+          _controllers[res]![tier.size]!.text = count > 0
+              ? count.toString()
+              : '';
         }
       }
       _isLoading = false;
@@ -170,7 +172,9 @@ class _ResourceBoxesScreenState extends State<ResourceBoxesScreen>
     final isDark = theme.brightness == Brightness.dark;
     final cardBg = isDark ? AppColors.darkSurface : AppColors.lightSurface;
     final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
-    final textMuted = isDark ? const Color(0xFF909BB0) : const Color(0xFF64748B);
+    final textMuted = isDark
+        ? const Color(0xFF909BB0)
+        : const Color(0xFF64748B);
 
     final currentBoxes = _getCurrentBoxes();
     final totalWheatEq = currentBoxes.totalWheatEquivalent;
@@ -183,155 +187,157 @@ class _ResourceBoxesScreenState extends State<ResourceBoxesScreen>
           appBar: AppBar(
             leading: WorkflowBackButton(hasUnsavedChanges: _isDirty),
             title: const Text('جدول صناديق الموارد المستقل'),
-          actions: [
-            IconButton(
-              tooltip: 'تفريغ إدخالات التبويب الحالي',
-              icon: const Icon(Icons.refresh_outlined),
-              onPressed: _confirmClearCurrentTab,
-            ),
-            IconButton(
-              key: const Key('save_resource_boxes_btn'),
-              tooltip: 'حفظ التعديلات',
-              icon: const Icon(Icons.check),
-              onPressed: _saveBoxes,
-            ),
-          ],
-          bottom: TabBar(
-            controller: _tabController,
-            isScrollable: false,
-            indicatorColor: AppColors.primaryBronze,
-            labelColor: AppColors.primaryBronze,
-            unselectedLabelColor: textMuted,
-            tabs: _resourceKeys.map((k) {
-              return Tab(text: _resourceLabels[k]);
-            }).toList(),
-          ),
-        ),
-        body: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : SafeArea(
-                child: Column(
-                  children: [
-                    // شريط الملخص الإجمالي ومكافئ القمح
-                    Container(
-                      margin: const EdgeInsets.all(12),
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: cardBg,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: AppColors.primaryBronze.withValues(alpha: 0.5),
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text(
-                                'إجمالي مكافئ القمح المرجعي للصناديق:',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              Text(
-                                '${_formatNumber(totalWheatEq)} قمح',
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w900,
-                                  color: AppColors.primaryBronze,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'معاملات التحويل القديمة المعتمدة: قمح 1×، خشب 1×، حديد 6×، فضة 24×. الصناديق لا تُضاف تلقائياً للإجمالي الفعلي.',
-                            style: TextStyle(fontSize: 11, color: textMuted),
-                          ),
-                          const Divider(height: 16),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceAround,
-                            children: _resourceKeys.map((rk) {
-                              final val = currentBoxes.totalValueFor(rk);
-                              return Column(
-                                children: [
-                                  Text(
-                                    _resourceLabels[rk]!,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: textMuted,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    _formatNumber(val),
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              );
-                            }).toList(),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // جدول الفئات لكل مورد
-                    Expanded(
-                      child: TabBarView(
-                        controller: _tabController,
-                        children: _resourceKeys.map((resKey) {
-                          return _buildBoxesTableForResource(
-                            resKey,
-                            cardBg,
-                            borderColor,
-                            textMuted,
-                          );
-                        }).toList(),
-                      ),
-                    ),
-
-                    // زر حفظ ثابت في الأسفل
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: cardBg,
-                        border: Border(top: BorderSide(color: borderColor)),
-                      ),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton.icon(
-                          onPressed: _saveBoxes,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primaryBronze,
-                            foregroundColor: const Color(0xFF1A1408),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                          icon: const Icon(Icons.save_outlined),
-                          label: const Text(
-                            'حفظ أعداد الصناديق في ملف اللاعب',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+            actions: [
+              IconButton(
+                tooltip: 'تفريغ إدخالات التبويب الحالي',
+                icon: const Icon(Icons.refresh_outlined),
+                onPressed: _confirmClearCurrentTab,
               ),
+              IconButton(
+                key: const Key('save_resource_boxes_btn'),
+                tooltip: 'حفظ التعديلات',
+                icon: const Icon(Icons.check),
+                onPressed: _saveBoxes,
+              ),
+            ],
+            bottom: TabBar(
+              controller: _tabController,
+              isScrollable: false,
+              indicatorColor: AppColors.primaryBronze,
+              labelColor: AppColors.primaryBronze,
+              unselectedLabelColor: textMuted,
+              tabs: _resourceKeys.map((k) {
+                return Tab(text: _resourceLabels[k]);
+              }).toList(),
+            ),
+          ),
+          body: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : SafeArea(
+                  child: Column(
+                    children: [
+                      // شريط الملخص الإجمالي ومكافئ القمح
+                      Container(
+                        margin: const EdgeInsets.all(12),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: cardBg,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AppColors.primaryBronze.withValues(
+                              alpha: 0.5,
+                            ),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'إجمالي مكافئ القمح المرجعي للصناديق:',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  '${_formatNumber(totalWheatEq)} قمح',
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w900,
+                                    color: AppColors.primaryBronze,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'معاملات التحويل القديمة المعتمدة: قمح 1×، خشب 1×، حديد 6×، فضة 24×. الصناديق لا تُضاف تلقائياً للإجمالي الفعلي.',
+                              style: TextStyle(fontSize: 11, color: textMuted),
+                            ),
+                            const Divider(height: 16),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceAround,
+                              children: _resourceKeys.map((rk) {
+                                final val = currentBoxes.totalValueFor(rk);
+                                return Column(
+                                  children: [
+                                    Text(
+                                      _resourceLabels[rk]!,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: textMuted,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      _formatNumber(val),
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              }).toList(),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // جدول الفئات لكل مورد
+                      Expanded(
+                        child: TabBarView(
+                          controller: _tabController,
+                          children: _resourceKeys.map((resKey) {
+                            return _buildBoxesTableForResource(
+                              resKey,
+                              cardBg,
+                              borderColor,
+                              textMuted,
+                            );
+                          }).toList(),
+                        ),
+                      ),
+
+                      // زر حفظ ثابت في الأسفل
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: cardBg,
+                          border: Border(top: BorderSide(color: borderColor)),
+                        ),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            onPressed: _saveBoxes,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primaryBronze,
+                              foregroundColor: const Color(0xFF1A1408),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            icon: const Icon(Icons.save_outlined),
+                            label: const Text(
+                              'حفظ أعداد الصناديق في ملف اللاعب',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
         ),
       ),
     );
@@ -467,9 +473,7 @@ class _ResourceBoxesScreenState extends State<ResourceBoxesScreen>
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: rowTotal > 0
-                          ? AppColors.primaryBronze
-                          : textMuted,
+                      color: rowTotal > 0 ? AppColors.primaryBronze : textMuted,
                     ),
                     textAlign: TextAlign.left,
                   ),

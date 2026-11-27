@@ -25,7 +25,8 @@ class NotificationCenterScreen extends StatefulWidget {
   });
 
   @override
-  State<NotificationCenterScreen> createState() => _NotificationCenterScreenState();
+  State<NotificationCenterScreen> createState() =>
+      _NotificationCenterScreenState();
 }
 
 class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
@@ -97,9 +98,13 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
       case 'unread':
         return _notifications.where((n) => !n.isRead).toList();
       case 'war':
-        return _notifications.where((n) => n.category == NotificationCategory.war).toList();
+        return _notifications
+            .where((n) => n.category == NotificationCategory.war)
+            .toList();
       case 'shield':
-        return _notifications.where((n) => n.category == NotificationCategory.shield).toList();
+        return _notifications
+            .where((n) => n.category == NotificationCategory.shield)
+            .toList();
       default:
         return _notifications;
     }
@@ -152,22 +157,26 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Flexible(
-                child: Text(
-                  'مركز الإشعارات',
-                  overflow: TextOverflow.ellipsis,
-                ),
+                child: Text('مركز الإشعارات', overflow: TextOverflow.ellipsis),
               ),
               if (unreadCount > 0) ...[
                 const SizedBox(width: 6),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.red.shade700,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
                     '$unreadCount',
-                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ],
@@ -191,7 +200,9 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
             IconButton(
               tooltip: widget.isDarkMode ? 'الوضع الفاتح' : 'الوضع الداكن',
               icon: Icon(
-                widget.isDarkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+                widget.isDarkMode
+                    ? Icons.light_mode_outlined
+                    : Icons.dark_mode_outlined,
                 size: 20,
               ),
               onPressed: widget.onToggleTheme,
@@ -206,8 +217,8 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator())
                   : _filteredNotifications.isEmpty
-                      ? _buildEmptyState()
-                      : _buildNotificationsList(),
+                  ? _buildEmptyState()
+                  : _buildNotificationsList(),
             ),
           ],
         ),
@@ -257,11 +268,19 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: const [
-          Icon(Icons.notifications_off_outlined, size: 64, color: Colors.white24),
+          Icon(
+            Icons.notifications_off_outlined,
+            size: 64,
+            color: Colors.white24,
+          ),
           SizedBox(height: 16),
           Text(
             'لا توجد تنبيهات حالياً',
-            style: TextStyle(color: Colors.white70, fontSize: 16, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           SizedBox(height: 8),
           Text(
@@ -286,11 +305,15 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
         final catIcon = _getCategoryIcon(item.category);
 
         return Card(
-          color: item.isRead ? AppColors.darkSurface : AppColors.darkSurfaceSubtle,
+          color: item.isRead
+              ? AppColors.darkSurface
+              : AppColors.darkSurfaceSubtle,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
             side: BorderSide(
-              color: item.isRead ? AppColors.darkBorder : catColor.withValues(alpha: 0.5),
+              color: item.isRead
+                  ? AppColors.darkBorder
+                  : catColor.withValues(alpha: 0.5),
               width: item.isRead ? 1 : 1.5,
             ),
           ),
@@ -326,7 +349,9 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
                                 item.title,
                                 style: TextStyle(
                                   color: Colors.white,
-                                  fontWeight: item.isRead ? FontWeight.normal : FontWeight.bold,
+                                  fontWeight: item.isRead
+                                      ? FontWeight.normal
+                                      : FontWeight.bold,
                                   fontSize: 14,
                                 ),
                               ),
@@ -345,7 +370,11 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
                         const SizedBox(height: 4),
                         Text(
                           item.message,
-                          style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.3),
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 13,
+                            height: 1.3,
+                          ),
                         ),
                         const SizedBox(height: 8),
                         Row(
@@ -353,10 +382,17 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
                           children: [
                             Text(
                               _formatRelativeTime(item.createdAt),
-                              style: const TextStyle(color: Colors.white38, fontSize: 11),
+                              style: const TextStyle(
+                                color: Colors.white38,
+                                fontSize: 11,
+                              ),
                             ),
                             IconButton(
-                              icon: const Icon(Icons.close, size: 16, color: Colors.white38),
+                              icon: const Icon(
+                                Icons.close,
+                                size: 16,
+                                color: Colors.white38,
+                              ),
                               tooltip: 'مسح التنبيه',
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(),

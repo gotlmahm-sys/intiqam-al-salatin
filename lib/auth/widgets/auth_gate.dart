@@ -1,10 +1,12 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../coordinator/screens/coordinator_army_screen.dart';
 import '../../core/services/account_manager_service.dart';
 import '../../core/services/session_lifecycle_service.dart';
 import '../../core/services/supabase_auth_service.dart';
+import '../../kingdom/screens/kingdom_owner_dashboard_screen.dart';
 import '../../kingdom/services/active_kingdom_service.dart';
 import '../../main_navigation_shell.dart';
 import '../../owner/screens/owner_dashboard_screen.dart';
@@ -79,11 +81,14 @@ class _AuthGateState extends State<AuthGate> {
       // 3. محاولة استعادة الجلسة الحالية الآمنة
       final session = await SupabaseAuthService.instance.restoreSession();
 
-      if (session.isAuthenticated && session.accountStatus == AccountStatus.active) {
+      if (session.isAuthenticated &&
+          session.accountStatus == AccountStatus.active) {
         // فحص التجديد الصامت إن حان موعده
         await SessionLifecycleService.instance.checkAndRefreshIfNeeded();
         // تحميل سياق المملكة النشطة للمستخدم
-        await ActiveKingdomService.instance.loadMemberships(userId: session.userId);
+        await ActiveKingdomService.instance.loadMemberships(
+          userId: session.userId,
+        );
         // مزامنة الحساب الحالي مع قائمة حسابات الجهاز
         await AccountManagerService.instance.saveAccount(session);
       }
@@ -124,7 +129,8 @@ class _AuthGateState extends State<AuthGate> {
         }
 
         // الحالة الثانية: توجد جلسة صالحة ومفعلة -> توجيه كل دور لواجهته الحاكمة دون خلط
-        if (session.isAuthenticated && session.accountStatus == AccountStatus.active) {
+        if (session.isAuthenticated &&
+            session.accountStatus == AccountStatus.active) {
           switch (session.primaryRole) {
             case AppRole.owner:
               // عزل المالك: توجيه مباشر إلى لوحة مالك النظام دون عرض أي واجهات لاعب
@@ -133,8 +139,13 @@ class _AuthGateState extends State<AuthGate> {
                 isDarkMode: widget.isDarkMode,
               );
             case AppRole.kingdomOwner:
+              // واجهة صاحب المملكة المخصصة لإدارة مملكته وتعيين المنسقين
+              return KingdomOwnerDashboardScreen(
+                onToggleTheme: widget.onToggleTheme,
+                isDarkMode: widget.isDarkMode,
+              );
             case AppRole.coordinator:
-              // واجهة المنسق وصاحب المملكة الحاكمة لإدارة جيوش المملكة
+              // واجهة المنسق الميدانية لإدارة جيوش المملكة وطلبات البيانات
               return CoordinatorArmyScreen(
                 onToggleTheme: widget.onToggleTheme,
                 isDarkMode: widget.isDarkMode,
@@ -146,14 +157,16 @@ class _AuthGateState extends State<AuthGate> {
                 isDarkMode: widget.isDarkMode,
               );
             case AppRole.player:
-            case AppRole.temporaryPlayer:
-            case AppRole.externalPlayer:
-            case AppRole.temporaryExternal:
               // واجهة اللاعب الرئيسية الحاوية لملف القلعة والحاسبات والحروب
               return MainNavigationShell(
                 onToggleTheme: widget.onToggleTheme,
                 isDarkMode: widget.isDarkMode,
               );
+            case AppRole.temporaryPlayer:
+            case AppRole.externalPlayer:
+            case AppRole.temporaryExternal:
+              // منع دخول الأدوار المؤقتة والخارجية غير المعتمدة للـ MVP
+              return _buildDeferredRoleScreen(context, session);
           }
         }
 
@@ -169,7 +182,9 @@ class _AuthGateState extends State<AuthGate> {
   Widget _buildStartupSplash(BuildContext context) {
     final isDark = widget.isDarkMode;
     final bg = isDark ? AppColors.darkBackground : AppColors.lightBackground;
-    final textMuted = isDark ? const Color(0xFF909BB0) : const Color(0xFF64748B);
+    final textMuted = isDark
+        ? const Color(0xFF909BB0)
+        : const Color(0xFF64748B);
 
     return Scaffold(
       backgroundColor: bg,
@@ -223,7 +238,9 @@ class _AuthGateState extends State<AuthGate> {
                   decoration: BoxDecoration(
                     color: Colors.amber.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.amber.withValues(alpha: 0.4)),
+                    border: Border.all(
+                      color: Colors.amber.withValues(alpha: 0.4),
+                    ),
                   ),
                   child: Column(
                     children: [
@@ -245,7 +262,9 @@ class _AuthGateState extends State<AuthGate> {
                             label: const Text('إعادة المحاولة'),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: AppColors.primaryBronze,
-                              side: const BorderSide(color: AppColors.primaryBronze),
+                              side: const BorderSide(
+                                color: AppColors.primaryBronze,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -287,7 +306,9 @@ class _AuthGateState extends State<AuthGate> {
               color: cardBg,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
-                side: BorderSide(color: AppColors.statusDanger.withValues(alpha: 0.4)),
+                side: BorderSide(
+                  color: AppColors.statusDanger.withValues(alpha: 0.4),
+                ),
               ),
               child: Padding(
                 padding: const EdgeInsets.all(20.0),
@@ -338,6 +359,97 @@ class _AuthGateState extends State<AuthGate> {
                     ),
                   ],
                 ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDeferredRoleScreen(
+    BuildContext context,
+    UserSessionState session,
+  ) {
+    final isDark = widget.isDarkMode;
+    final bg = isDark ? AppColors.darkBackground : AppColors.lightBackground;
+    final cardBg = isDark ? AppColors.darkSurface : AppColors.lightSurface;
+
+    return Scaffold(
+      backgroundColor: bg,
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Card(
+            color: cardBg,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            elevation: 4,
+            child: Padding(
+              padding: const EdgeInsets.all(28.0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryBronze.withValues(alpha: 0.15),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.lock_clock_outlined,
+                      size: 34,
+                      color: AppColors.primaryBronze,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  const Text(
+                    'مسار صلاحية مؤجل',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'حسابك الحالي مسجل بدور (${session.primaryRole.titleArabic}). '
+                    'هذا الدور مخصص لميزات متقدمة ومؤجلة لما بعد المرحلة الأولى (MVP Phase 1) '
+                    'تخضع لضوابط مشاركة وصلاحيات مركزية.\n'
+                    'يرجى استخدام حساب لاعب أساسي أو تسجيل الخروج للتبديل.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.5,
+                      color: isDark
+                          ? const Color(0xFFB0BAC9)
+                          : const Color(0xFF64748B),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          await SupabaseAuthService.instance.signOut();
+                        },
+                        icon: const Icon(Icons.logout, size: 18),
+                        label: const Text('تسجيل الخروج'),
+                      ),
+                      const SizedBox(width: 12),
+                      ElevatedButton.icon(
+                        onPressed: () async {
+                          await SupabaseAuthService.instance.signOut();
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primaryBronze,
+                          foregroundColor: Colors.white,
+                        ),
+                        icon: const Icon(Icons.switch_account, size: 18),
+                        label: const Text('تبديل الحساب'),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),

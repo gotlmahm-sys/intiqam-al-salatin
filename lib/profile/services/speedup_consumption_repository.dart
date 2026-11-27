@@ -49,14 +49,12 @@ abstract class SpeedupConsumptionRepository {
   });
 
   /// مسح سجلات الاختبار الخاصة بالنطاق الحالي
-  Future<void> clearRecordsForTesting({
-    String? userId,
-    int? kingdomNumber,
-  });
+  Future<void> clearRecordsForTesting({String? userId, int? kingdomNumber});
 }
 
 /// التنفيذ المحلي لمستودع سجل استهلاك التسريعات عبر SharedPreferences المقسم بنطاق الحساب والمملكة
-class LocalSpeedupConsumptionRepository implements SpeedupConsumptionRepository {
+class LocalSpeedupConsumptionRepository
+    implements SpeedupConsumptionRepository {
   static const String _baseKey = 'speedup_consumption_v1';
   static const Duration defaultRetention = Duration(days: 90);
 
@@ -68,12 +66,13 @@ class LocalSpeedupConsumptionRepository implements SpeedupConsumptionRepository 
     String? scopedUserId,
     SupabaseAuthService? authService,
     ActiveKingdomService? kingdomService,
-  })  : _kingdomService = kingdomService ?? ActiveKingdomService.instance,
-        _scopeResolver = scopeResolver ??
-            StorageScopeResolver(
-              fixedUserId: scopedUserId,
-              authService: authService,
-            );
+  }) : _kingdomService = kingdomService ?? ActiveKingdomService.instance,
+       _scopeResolver =
+           scopeResolver ??
+           StorageScopeResolver(
+             fixedUserId: scopedUserId,
+             authService: authService,
+           );
 
   int? _resolveKingdom(int? kingdomNumber) {
     return kingdomNumber ?? _kingdomService.activeKingdomNumber;
@@ -104,8 +103,15 @@ class LocalSpeedupConsumptionRepository implements SpeedupConsumptionRepository 
       final cutoff = DateTime.now().toUtc().subtract(retention);
 
       final records = rawList
-          .map((item) => SpeedupConsumptionRecord.fromMap(item as Map<String, dynamic>))
-          .where((record) => record.timestamp.isAfter(cutoff) || record.timestamp.isAtSameMomentAs(cutoff))
+          .map(
+            (item) =>
+                SpeedupConsumptionRecord.fromMap(item as Map<String, dynamic>),
+          )
+          .where(
+            (record) =>
+                record.timestamp.isAfter(cutoff) ||
+                record.timestamp.isAtSameMomentAs(cutoff),
+          )
           .toList();
 
       // ترتيب تنازلي: الأحدث أولاً
@@ -124,7 +130,9 @@ class LocalSpeedupConsumptionRepository implements SpeedupConsumptionRepository 
     Duration? retentionPeriod,
   }) async {
     if (record.quantity <= 0) {
-      throw ArgumentError('الكمية يجب أن تكون أكبر من صفر (القيمة: ${record.quantity})');
+      throw ArgumentError(
+        'الكمية يجب أن تكون أكبر من صفر (القيمة: ${record.quantity})',
+      );
     }
 
     final effectiveKingdom = _resolveKingdom(kingdomNumber);
@@ -142,7 +150,11 @@ class LocalSpeedupConsumptionRepository implements SpeedupConsumptionRepository 
     final cutoff = DateTime.now().toUtc().subtract(retention);
 
     final prunedRecords = existingRecords
-        .where((r) => r.timestamp.isAfter(cutoff) || r.timestamp.isAtSameMomentAs(cutoff))
+        .where(
+          (r) =>
+              r.timestamp.isAfter(cutoff) ||
+              r.timestamp.isAtSameMomentAs(cutoff),
+        )
         .toList();
 
     // إدراج السجل الجديد في البداية
@@ -151,7 +163,9 @@ class LocalSpeedupConsumptionRepository implements SpeedupConsumptionRepository 
     // ترتيب تنازلي
     prunedRecords.sort((a, b) => b.timestamp.compareTo(a.timestamp));
 
-    final serialized = json.encode(prunedRecords.map((r) => r.toMap()).toList());
+    final serialized = json.encode(
+      prunedRecords.map((r) => r.toMap()).toList(),
+    );
     await _scopeResolver.writeScopedKingdomString(
       prefs,
       _baseKey,
@@ -218,13 +232,17 @@ class LocalSpeedupConsumptionRepository implements SpeedupConsumptionRepository 
     try {
       final List<dynamic> rawList = json.decode(jsonStr) as List<dynamic>;
       final updatedList = rawList.map((item) {
-        final record = SpeedupConsumptionRecord.fromMap(item as Map<String, dynamic>);
+        final record = SpeedupConsumptionRecord.fromMap(
+          item as Map<String, dynamic>,
+        );
         if (record.warId == warId && !record.isSettled) {
-          return record.copyWith(
-            isSettled: true,
-            settlementId: settlementId,
-            settledAt: settledAt,
-          ).toMap();
+          return record
+              .copyWith(
+                isSettled: true,
+                settlementId: settlementId,
+                settledAt: settledAt,
+              )
+              .toMap();
         }
         return record.toMap();
       }).toList();

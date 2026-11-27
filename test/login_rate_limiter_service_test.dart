@@ -56,10 +56,14 @@ void main() {
       // 9 محاولات قبل 3 ساعات، و 6 محاولات الآن (المجموع 15 في اليوم ولكن 6 في الساعة)
       final timestamps = <int>[];
       for (int i = 0; i < 9; i++) {
-        timestamps.add(now - const Duration(hours: 3).inMilliseconds + i * 1000);
+        timestamps.add(
+          now - const Duration(hours: 3).inMilliseconds + i * 1000,
+        );
       }
       for (int i = 0; i < 6; i++) {
-        timestamps.add(now - const Duration(minutes: 5).inMilliseconds + i * 1000);
+        timestamps.add(
+          now - const Duration(minutes: 5).inMilliseconds + i * 1000,
+        );
       }
 
       // نحفظ السجل مباشرة لمحاكاة التوزيع الزمني
@@ -74,19 +78,31 @@ void main() {
       expect(status.message, contains('15 محاولة في اليوم'));
     });
 
-    test('5. Successful login resets failed attempts for the account', () async {
-      final prefs = await SharedPreferences.getInstance();
-      final limiter = LoginRateLimiterService(prefs);
+    test(
+      '5. Successful login resets failed attempts for the account',
+      () async {
+        final prefs = await SharedPreferences.getInstance();
+        final limiter = LoginRateLimiterService(prefs);
 
-      await limiter.recordAttempt('user@example.com', isSuccess: false);
-      await limiter.recordAttempt('user@example.com', isSuccess: false);
-      expect(limiter.checkRateLimit('user@example.com').remainingAttemptsThisHour, 8);
+        await limiter.recordAttempt('user@example.com', isSuccess: false);
+        await limiter.recordAttempt('user@example.com', isSuccess: false);
+        expect(
+          limiter.checkRateLimit('user@example.com').remainingAttemptsThisHour,
+          8,
+        );
 
-      // نجاح تسجيل الدخول
-      await limiter.recordAttempt('user@example.com', isSuccess: true);
-      expect(limiter.checkRateLimit('user@example.com').remainingAttemptsThisHour, 10);
-      expect(limiter.checkRateLimit('user@example.com').remainingAttemptsToday, 15);
-    });
+        // نجاح تسجيل الدخول
+        await limiter.recordAttempt('user@example.com', isSuccess: true);
+        expect(
+          limiter.checkRateLimit('user@example.com').remainingAttemptsThisHour,
+          10,
+        );
+        expect(
+          limiter.checkRateLimit('user@example.com').remainingAttemptsToday,
+          15,
+        );
+      },
+    );
 
     test('6. Email normalization prevents evasion by case tampering', () async {
       final prefs = await SharedPreferences.getInstance();

@@ -20,15 +20,24 @@ void main() {
   group('March Speedup Calculator Engine & Screen Tests', () {
     test('1. 25% Boost reduces remaining seconds by 25% with whole-second rounding', () {
       expect(MarchSpeedupCalculatorEngine.apply25PercentBoost(100), 75);
-      expect(MarchSpeedupCalculatorEngine.apply25PercentBoost(75), 56); // 75 * 0.75 = 56.25 -> 56
+      expect(
+        MarchSpeedupCalculatorEngine.apply25PercentBoost(75),
+        56,
+      ); // 75 * 0.75 = 56.25 -> 56
       expect(MarchSpeedupCalculatorEngine.apply25PercentBoost(0), 0);
     });
 
-    test('2. 50% Boost cuts remaining seconds by half with whole-second rounding', () {
-      expect(MarchSpeedupCalculatorEngine.apply50PercentBoost(100), 50);
-      expect(MarchSpeedupCalculatorEngine.apply50PercentBoost(50), 25);
-      expect(MarchSpeedupCalculatorEngine.apply50PercentBoost(25), 13); // 25 * 0.5 = 12.5 -> 13
-    });
+    test(
+      '2. 50% Boost cuts remaining seconds by half with whole-second rounding',
+      () {
+        expect(MarchSpeedupCalculatorEngine.apply50PercentBoost(100), 50);
+        expect(MarchSpeedupCalculatorEngine.apply50PercentBoost(50), 25);
+        expect(
+          MarchSpeedupCalculatorEngine.apply50PercentBoost(25),
+          13,
+        ); // 25 * 0.5 = 12.5 -> 13
+      },
+    );
 
     test('3. Coordinate distance calculation calculates euclidean distance and march time with bonus', () {
       // Point (100, 100) to (103, 104) -> dx = 3, dy = 4 -> distance = 5
@@ -60,40 +69,41 @@ void main() {
       expect(MarchSpeedupCalculatorEngine.formatDuration(0), '00:00:00');
     });
 
-    testWidgets('5. MarchSpeedupScreen interactive 25% and 50% boosts update remaining time', (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: MarchSpeedupScreen(isDarkMode: true),
-        ),
-      );
-      await tester.pumpAndSettle();
+    testWidgets(
+      '5. MarchSpeedupScreen interactive 25% and 50% boosts update remaining time',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(home: MarchSpeedupScreen(isDarkMode: true)),
+        );
+        await tester.pumpAndSettle();
 
-      // Enter 1 hour (3600 seconds)
-      final hourField = find.widgetWithText(TextField, 'ساعات');
-      expect(hourField, findsOneWidget);
-      await tester.enterText(hourField, '1');
-      await tester.pumpAndSettle();
+        // Enter 1 hour (3600 seconds)
+        final hourField = find.widgetWithText(TextField, 'ساعات');
+        expect(hourField, findsOneWidget);
+        await tester.enterText(hourField, '1');
+        await tester.pumpAndSettle();
 
-      expect(find.text('01:00:00'), findsOneWidget);
+        expect(find.text('01:00:00'), findsOneWidget);
 
-      // Press 25% boost
-      final boost25Btn = find.byKey(const Key('boost_25_btn'));
-      expect(boost25Btn, findsOneWidget);
-      await tester.tap(boost25Btn);
-      await tester.pumpAndSettle();
+        // Press 25% boost
+        final boost25Btn = find.byKey(const Key('boost_25_btn'));
+        expect(boost25Btn, findsOneWidget);
+        await tester.tap(boost25Btn);
+        await tester.pumpAndSettle();
 
-      // 3600 * 0.75 = 2700s = 00:45:00
-      expect(find.text('00:45:00'), findsOneWidget);
+        // 3600 * 0.75 = 2700s = 00:45:00
+        expect(find.text('00:45:00'), findsOneWidget);
 
-      // Press 50% boost
-      final boost50Btn = find.byKey(const Key('boost_50_btn'));
-      expect(boost50Btn, findsOneWidget);
-      await tester.tap(boost50Btn);
-      await tester.pumpAndSettle();
+        // Press 50% boost
+        final boost50Btn = find.byKey(const Key('boost_50_btn'));
+        expect(boost50Btn, findsOneWidget);
+        await tester.tap(boost50Btn);
+        await tester.pumpAndSettle();
 
-      // 2700 * 0.5 = 1350s = 00:22:30
-      expect(find.text('00:22:30'), findsOneWidget);
-    });
+        // 2700 * 0.5 = 1350s = 00:22:30
+        expect(find.text('00:22:30'), findsOneWidget);
+      },
+    );
   });
 
   group('Monster Energy Calculator Engine & Screen Tests', () {
@@ -118,25 +128,29 @@ void main() {
 
       // Possible attacks = 170 ~/ 14 = 12 attacks
       expect(res.possibleAttacks, 12);
-      expect(res.remainingStaminaAfterAttacks, 170 - (12 * 14)); // 170 - 168 = 2
+      expect(
+        res.remainingStaminaAfterAttacks,
+        170 - (12 * 14),
+      ); // 170 - 168 = 2
 
       // Target XP > 0
       expect(res.attacksNeededForTargetXp > 0, isTrue);
       expect(res.staminaNeededForTargetXp > 0, isTrue);
     });
 
-    testWidgets('7. MonsterEnergyScreen renders sliders and input fields correctly', (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: MonsterEnergyScreen(isDarkMode: true),
-        ),
-      );
-      await tester.pumpAndSettle();
+    testWidgets(
+      '7. MonsterEnergyScreen renders sliders and input fields correctly',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(home: MonsterEnergyScreen(isDarkMode: true)),
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('حاسبة طاقة الوحوش والخبرة'), findsOneWidget);
-      expect(find.text('المستوى 20'), findsOneWidget);
-      expect(find.byType(Slider), findsOneWidget);
-    });
+        expect(find.text('حاسبة طاقة الوحوش والخبرة'), findsOneWidget);
+        expect(find.text('المستوى 20'), findsOneWidget);
+        expect(find.byType(Slider), findsOneWidget);
+      },
+    );
   });
 
   group('Kingdom Join Requests & Approval Service Tests', () {
@@ -168,26 +182,29 @@ void main() {
       );
     });
 
-    test('9. Approving join request assigns role and marks request approved', () async {
-      final service = KingdomApprovalService.instance;
+    test(
+      '9. Approving join request assigns role and marks request approved',
+      () async {
+        final service = KingdomApprovalService.instance;
 
-      final req = await service.submitJoinRequest(
-        userId: 'usr-player-2',
-        userEmail: 'player2@game.com',
-        kingdomNumber: 1001,
-      );
+        final req = await service.submitJoinRequest(
+          userId: 'usr-player-2',
+          userEmail: 'player2@game.com',
+          kingdomNumber: 1001,
+        );
 
-      final approved = await service.approveJoinRequest(
-        requestId: req.id,
-        reviewerId: 'reviewer-coordinator-1',
-        assignedRole: AppRole.externalPlayer,
-      );
+        final approved = await service.approveJoinRequest(
+          requestId: req.id,
+          reviewerId: 'reviewer-coordinator-1',
+          assignedRole: AppRole.externalPlayer,
+        );
 
-      expect(approved.status, ApprovalStatus.approved);
-      expect(approved.assignedRole, AppRole.externalPlayer);
-      expect(approved.reviewedBy, 'reviewer-coordinator-1');
-      expect(approved.reviewedAt, isNotNull);
-    });
+        expect(approved.status, ApprovalStatus.approved);
+        expect(approved.assignedRole, AppRole.externalPlayer);
+        expect(approved.reviewedBy, 'reviewer-coordinator-1');
+        expect(approved.reviewedAt, isNotNull);
+      },
+    );
 
     test('10. Rejecting join request records reason and reviewer', () async {
       final service = KingdomApprovalService.instance;

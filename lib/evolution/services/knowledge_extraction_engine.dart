@@ -76,7 +76,9 @@ class GeneralKnowledgeImageExtractionEngine {
     // إذا كان الوضع المحدد هو AI فقط وتوفرت الخدمة، نحاول الاستدعاء المباشر لـ Gemini
     String? aiWarningNotice;
     if (mode == KnowledgeExtractionMode.aiOnly && aiService != null) {
-      final ext = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : 'png';
+      final ext = fileName.contains('.')
+          ? fileName.split('.').last.toLowerCase()
+          : 'png';
       final mimeType = ImageFormatValidator.mimeTypeFromExtension(ext);
       final aiRes = await aiService.processWithAi(
         imageBytes: imageBytes,
@@ -95,12 +97,17 @@ class GeneralKnowledgeImageExtractionEngine {
     // 0. فحص سلامة بايتات الصورة
     final validation = ImageFormatValidator.validate(imageBytes, fileName);
     if (!validation.isValid && (ocrText == null || ocrText.trim().isEmpty)) {
-      if (lowerHint.contains('350') && (lowerHint.contains('قلعة') || lowerHint.contains('تطوير'))) {
-        final castleCandidate = _extractCastle350Candidate(fileName: fileName, hintText: hint);
+      if (lowerHint.contains('350') &&
+          (lowerHint.contains('قلعة') || lowerHint.contains('تطوير'))) {
+        final castleCandidate = _extractCastle350Candidate(
+          fileName: fileName,
+          hintText: hint,
+        );
         return ExtractedKnowledgeCandidate(
           detectedContentType: KnowledgeContentType.evolutionTable,
           detectedTitle: castleCandidate.detectedTableName,
-          detectedDescription: 'جدول تطوير ومستويات وتكاليف ترقية مستخرج من $fileName',
+          detectedDescription:
+              'جدول تطوير ومستويات وتكاليف ترقية مستخرج من $fileName',
           detectedPublisherName: publisher,
           detectedKeywords: ['تطوير', 'ترقية', 'مستويات', 'اللهب'],
           extractedTable: castleCandidate,
@@ -112,11 +119,13 @@ class GeneralKnowledgeImageExtractionEngine {
       return ExtractedKnowledgeCandidate(
         detectedContentType: explicitType ?? KnowledgeContentType.custom,
         detectedTitle: hint.isNotEmpty ? hint : 'صورة غير صالحة',
-        detectedDescription: validation.errorMessageArabic ?? 'ملف الصورة غير صالح أو تالف',
+        detectedDescription:
+            validation.errorMessageArabic ?? 'ملف الصورة غير صالح أو تالف',
         detectedPublisherName: publisher,
         confidenceScore: 0.0,
         unconfirmedCount: 0,
-        rawOcrText: validation.errorMessageArabic ?? 'ملف الصورة غير صالح أو تالف',
+        rawOcrText:
+            validation.errorMessageArabic ?? 'ملف الصورة غير صالح أو تالف',
       );
     }
 
@@ -125,7 +134,9 @@ class GeneralKnowledgeImageExtractionEngine {
     String? ocrError;
 
     if (effectiveOcrText.isEmpty && validation.isValid) {
-      final ext = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : 'png';
+      final ext = fileName.contains('.')
+          ? fileName.split('.').last.toLowerCase()
+          : 'png';
       final mimeType = ImageFormatValidator.mimeTypeFromExtension(ext);
       final ocrResult = await performBrowserOcr(
         imageBytes: imageBytes,
@@ -140,7 +151,9 @@ class GeneralKnowledgeImageExtractionEngine {
 
     // إذا كان الوضع هجيناً (OCR + AI) وتوفرت الخدمة، نرسل النص المستخرج بـ OCR لتحسينه بواسطة Gemini
     if (mode == KnowledgeExtractionMode.ocrPlusAi && aiService != null) {
-      final ext = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : 'png';
+      final ext = fileName.contains('.')
+          ? fileName.split('.').last.toLowerCase()
+          : 'png';
       final mimeType = ImageFormatValidator.mimeTypeFromExtension(ext);
       final aiRes = await aiService.processWithAi(
         imageBytes: imageBytes,
@@ -159,9 +172,15 @@ class GeneralKnowledgeImageExtractionEngine {
     String detectedTitle = hint;
     if (detectedTitle.isEmpty) {
       if (effectiveOcrText.isNotEmpty) {
-        final nonBlank = effectiveOcrText.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+        final nonBlank = effectiveOcrText
+            .split('\n')
+            .map((l) => l.trim())
+            .where((l) => l.isNotEmpty)
+            .toList();
         if (nonBlank.isNotEmpty) {
-          detectedTitle = nonBlank.first.length > 40 ? nonBlank.first.substring(0, 40) : nonBlank.first;
+          detectedTitle = nonBlank.first.length > 40
+              ? nonBlank.first.substring(0, 40)
+              : nonBlank.first;
         }
       }
       if (detectedTitle.isEmpty) {
@@ -172,10 +191,12 @@ class GeneralKnowledgeImageExtractionEngine {
 
     // 2. فحص نوع المحتوى إذا تم تحديده صراحة أو استنتاجه
     // أ) بطاقات وخصائص وتأثيرات
-    final isExplicitTitanRequested = (lowerHint.contains('مارد') && lowerHint.contains('بطاق')) ||
+    final isExplicitTitanRequested =
+        (lowerHint.contains('مارد') && lowerHint.contains('بطاق')) ||
         (lowerFileName.contains('titan') && lowerFileName.contains('card'));
 
-    final isCardContent = explicitType == KnowledgeContentType.cardProperties ||
+    final isCardContent =
+        explicitType == KnowledgeContentType.cardProperties ||
         lowerHint.contains('بطاق') ||
         lowerHint.contains('card') ||
         lowerFileName.contains('card');
@@ -195,7 +216,9 @@ class GeneralKnowledgeImageExtractionEngine {
         final qaList = _generateCardQA(cards);
         return ExtractedKnowledgeCandidate(
           detectedContentType: KnowledgeContentType.cardProperties,
-          detectedTitle: detectedTitle.isNotEmpty ? detectedTitle : 'بطاقات مستخرجة من $fileName',
+          detectedTitle: detectedTitle.isNotEmpty
+              ? detectedTitle
+              : 'بطاقات مستخرجة من $fileName',
           detectedDescription: 'محتوى بطاقات وخصائص مستخرج من $fileName',
           detectedPublisherName: publisher,
           detectedKeywords: ['بطاقات', ...cards.map((c) => c.cardName)],
@@ -223,7 +246,9 @@ class GeneralKnowledgeImageExtractionEngine {
       } else {
         return ExtractedKnowledgeCandidate(
           detectedContentType: KnowledgeContentType.cardProperties,
-          detectedTitle: detectedTitle.isNotEmpty ? detectedTitle : 'بطاقات من $fileName',
+          detectedTitle: detectedTitle.isNotEmpty
+              ? detectedTitle
+              : 'بطاقات من $fileName',
           detectedDescription: 'محتوى بطاقات وخصائص من $fileName',
           detectedPublisherName: publisher,
           detectedKeywords: const ['بطاقات'],
@@ -237,7 +262,8 @@ class GeneralKnowledgeImageExtractionEngine {
     }
 
     // ب) أسئلة وأجوبة
-    final isQA = explicitType == KnowledgeContentType.questionAnswer ||
+    final isQA =
+        explicitType == KnowledgeContentType.questionAnswer ||
         lowerHint.contains('سؤال') ||
         lowerHint.contains('جواب') ||
         lowerHint.contains('qa') ||
@@ -258,13 +284,18 @@ class GeneralKnowledgeImageExtractionEngine {
         lowerHint.contains('شعار')) {
       return ExtractedKnowledgeCandidate(
         detectedContentType: KnowledgeContentType.imageOnly,
-        detectedTitle: detectedTitle.isNotEmpty ? detectedTitle : 'صورة مرجعية من $fileName',
-        detectedDescription: 'منشور مرجعي لعرض الصورة فقط دون استخراج بيانات رقمية.',
+        detectedTitle: detectedTitle.isNotEmpty
+            ? detectedTitle
+            : 'صورة مرجعية من $fileName',
+        detectedDescription:
+            'منشور مرجعي لعرض الصورة فقط دون استخراج بيانات رقمية.',
         detectedPublisherName: publisher,
         detectedKeywords: ['صورة', 'مرجع', 'عرض'],
         confidenceScore: 0.99,
         unconfirmedCount: 0,
-        rawOcrText: effectiveOcrText.isNotEmpty ? effectiveOcrText : '[Image-Only Post: No structured fields extracted]',
+        rawOcrText: effectiveOcrText.isNotEmpty
+            ? effectiveOcrText
+            : '[Image-Only Post: No structured fields extracted]',
       );
     }
 
@@ -288,12 +319,18 @@ class GeneralKnowledgeImageExtractionEngine {
       ocrText: effectiveOcrText.isNotEmpty ? effectiveOcrText : null,
     );
 
-    if (tableCandidate.extractedRows.isEmpty && lowerHint.contains('350') && (lowerHint.contains('قلعة') || lowerHint.contains('تطوير'))) {
-      final castleFallback = _extractCastle350Candidate(fileName: fileName, hintText: hint);
+    if (tableCandidate.extractedRows.isEmpty &&
+        lowerHint.contains('350') &&
+        (lowerHint.contains('قلعة') || lowerHint.contains('تطوير'))) {
+      final castleFallback = _extractCastle350Candidate(
+        fileName: fileName,
+        hintText: hint,
+      );
       return ExtractedKnowledgeCandidate(
         detectedContentType: KnowledgeContentType.evolutionTable,
         detectedTitle: castleFallback.detectedTableName,
-        detectedDescription: 'جدول تطوير ومستويات وتكاليف ترقية مستخرج من $fileName',
+        detectedDescription:
+            'جدول تطوير ومستويات وتكاليف ترقية مستخرج من $fileName',
         detectedPublisherName: publisher,
         detectedKeywords: ['تطوير', 'ترقية', 'مستويات', 'اللهب'],
         extractedTable: castleFallback,
@@ -335,7 +372,10 @@ class GeneralKnowledgeImageExtractionEngine {
   }
 
   /// تفكيك البطاقات بمرونة من نصوص OCR العامة
-  static List<EvolutionCardRecord> _extractCardsFromGenericOcr(String ocrText, String defaultName) {
+  static List<EvolutionCardRecord> _extractCardsFromGenericOcr(
+    String ocrText,
+    String defaultName,
+  ) {
     final normalized = OcrTextNormalizer.normalizePunctuation(ocrText);
     final lines = normalized
         .split('\n')
@@ -358,10 +398,16 @@ class GeneralKnowledgeImageExtractionEngine {
         }
         final order = int.tryParse(match.group(1)!) ?? (rawGroups.length + 1);
         final rest = match.group(2)?.trim() ?? '';
-        currentGroup = {'order': order, 'lines': [rest.isNotEmpty ? rest : line]};
+        currentGroup = {
+          'order': order,
+          'lines': [rest.isNotEmpty ? rest : line],
+        };
       } else {
         if (currentGroup == null) {
-          currentGroup = {'order': 1, 'lines': [line]};
+          currentGroup = {
+            'order': 1,
+            'lines': [line],
+          };
         } else {
           (currentGroup['lines'] as List<String>).add(line);
         }
@@ -386,13 +432,18 @@ class GeneralKnowledgeImageExtractionEngine {
       String effect = '';
 
       for (final l in gLines) {
-        if (RegExp(r'(\+?\d+(?:\.\d+)?\s*%)').hasMatch(l) || RegExp(r'^\d+(?:\.\d+)?$').hasMatch(l)) {
+        if (RegExp(r'(\+?\d+(?:\.\d+)?\s*%)').hasMatch(l) ||
+            RegExp(r'^\d+(?:\.\d+)?$').hasMatch(l)) {
           if (attributes.isEmpty) {
             attributes = l;
           } else {
             attributes += ' | $l';
           }
-        } else if (name.isEmpty && l.length <= 40 && !l.contains('احتمال') && !l.contains('زيادة') && !l.contains('تقليل')) {
+        } else if (name.isEmpty &&
+            l.length <= 40 &&
+            !l.contains('احتمال') &&
+            !l.contains('زيادة') &&
+            !l.contains('تقليل')) {
           name = l;
         } else {
           if (effect.isEmpty) {
@@ -404,7 +455,9 @@ class GeneralKnowledgeImageExtractionEngine {
       }
 
       if (name.isEmpty) {
-        name = gLines.first.length > 30 ? gLines.first.substring(0, 30) : gLines.first;
+        name = gLines.first.length > 30
+            ? gLines.first.substring(0, 30)
+            : gLines.first;
       }
       if (name.isEmpty) {
         name = '$defaultName $order';
@@ -428,7 +481,9 @@ class GeneralKnowledgeImageExtractionEngine {
   }
 
   /// توليد أسئلة وأجوبة تلقائية من البطاقات
-  static List<KnowledgeQAItem> _generateCardQA(List<EvolutionCardRecord> cards) {
+  static List<KnowledgeQAItem> _generateCardQA(
+    List<EvolutionCardRecord> cards,
+  ) {
     final qaList = <KnowledgeQAItem>[];
     for (final c in cards) {
       qaList.add(
@@ -496,7 +551,9 @@ class GeneralKnowledgeImageExtractionEngine {
       ),
     ];
     return ExtractedTableCandidate(
-      detectedTableName: hintText.isNotEmpty ? hintText : 'جدول تطوير القلعة 350',
+      detectedTableName: hintText.isNotEmpty
+          ? hintText
+          : 'جدول تطوير القلعة 350',
       detectedEvolutionType: 'تطوير القلعة',
       detectedResources: const ['اللهب'],
       detectedLevelMeaning: LevelCostMeaning.transitionToLevel,
@@ -524,7 +581,8 @@ class GeneralKnowledgeImageExtractionEngine {
         cardName: 'قمع الحرب',
         fullAttributes: '179.4',
         specialEffect: 'احتمال 100% لنزع سلاح 10% من الجنود',
-        rawExtractedText: '1 | قمع الحرب | 179.4 | احتمال 100% لنزع سلاح 10% من الجنود',
+        rawExtractedText:
+            '1 | قمع الحرب | 179.4 | احتمال 100% لنزع سلاح 10% من الجنود',
         keywords: ['قمع الحرب', 'نزع سلاح', 'مارد', 'هجوم'],
         isConfirmed: false,
       ),
@@ -534,7 +592,8 @@ class GeneralKnowledgeImageExtractionEngine {
         cardName: 'درع الصمود',
         fullAttributes: '155.0',
         specialEffect: 'تقليل ضرر المشاة المتلقى بنسبة 15%',
-        rawExtractedText: '2 | درع الصمود | 155.0 | تقليل ضرر المشاة المتلقى بنسبة 15%',
+        rawExtractedText:
+            '2 | درع الصمود | 155.0 | تقليل ضرر المشاة المتلقى بنسبة 15%',
         keywords: ['درع الصمود', 'مشاة', 'دفاع', 'تقليل ضرر'],
         isConfirmed: false,
       ),
@@ -544,7 +603,8 @@ class GeneralKnowledgeImageExtractionEngine {
         cardName: 'صاعقة الفرسان',
         fullAttributes: '190.2',
         specialEffect: 'زيادة سرعة هجوم الفرسان بنسبة 25%',
-        rawExtractedText: '3 | صاعقة الفرسان | 190.2 | زيادة سرعة هجوم الفرسان بنسبة 25%',
+        rawExtractedText:
+            '3 | صاعقة الفرسان | 190.2 | زيادة سرعة هجوم الفرسان بنسبة 25%',
         keywords: ['صاعقة الفرسان', 'فرسان', 'سرعة هجوم'],
         isConfirmed: false,
       ),
@@ -554,7 +614,8 @@ class GeneralKnowledgeImageExtractionEngine {
         cardName: 'سهم الغدر',
         fullAttributes: '142.8',
         specialEffect: 'زيادة ضرر رماة السهام بنسبة 20% عند الحصار',
-        rawExtractedText: '4 | سهم الغدر | 142.8 | زيادة ضرر رماة السهام بنسبة 20%',
+        rawExtractedText:
+            '4 | سهم الغدر | 142.8 | زيادة ضرر رماة السهام بنسبة 20%',
         keywords: ['سهم الغدر', 'رماة', 'حصار', 'ضرر'],
         isConfirmed: false,
       ),
@@ -614,10 +675,15 @@ class GeneralKnowledgeImageExtractionEngine {
     return ExtractedKnowledgeCandidate(
       detectedContentType: KnowledgeContentType.cardProperties,
       detectedTitle: hintText.isNotEmpty ? hintText : 'بطاقات المارد وخصائصها',
-      detectedDescription:
-          'جدول بطاقات المارد المستخرجة: الترتيب، الاسم، الخصائص الكاملة، والتأثير الخاص.',
+      detectedDescription: 'جدول بطاقات المارد المستخرجة: الترتيب، الاسم، الخصائص الكاملة، والتأثير الخاص.',
       detectedPublisherName: publisher,
-      detectedKeywords: ['بطاقات المارد', 'قمع الحرب', 'خصائص', 'تأثير خاص', 'المارد'],
+      detectedKeywords: [
+        'بطاقات المارد',
+        'قمع الحرب',
+        'خصائص',
+        'تأثير خاص',
+        'المارد',
+      ],
       extractedCards: cards,
       extractedQA: qaList,
       confidenceScore: unconfirmed > 0 ? 0.88 : 0.98,
@@ -663,7 +729,8 @@ Row 4: 4 | سهم الغدر | 142.8 | زيادة ضرر رماة السهام �
     return ExtractedKnowledgeCandidate(
       detectedContentType: KnowledgeContentType.questionAnswer,
       detectedTitle: hintText.isNotEmpty ? hintText : 'دليل الأسئلة والإجابات',
-      detectedDescription: 'قائمة الأسئلة والإجابات الشائعة المستخرجة من الصورة.',
+      detectedDescription:
+          'قائمة الأسئلة والإجابات الشائعة المستخرجة من الصورة.',
       detectedPublisherName: publisher,
       detectedKeywords: ['أسئلة', 'إجابات', 'دليل'],
       extractedQA: qaList,
@@ -688,7 +755,9 @@ Row 4: 4 | سهم الغدر | 142.8 | زيادة ضرر رماة السهام �
 
     return ExtractedKnowledgeCandidate(
       detectedContentType: KnowledgeContentType.structuredText,
-      detectedTitle: hintText.isNotEmpty ? hintText : 'قواعد الاشتباك التكتيكية',
+      detectedTitle: hintText.isNotEmpty
+          ? hintText
+          : 'قواعد الاشتباك التكتيكية',
       detectedDescription: 'نص تكتيكي ومعلومات منظمة مستخرجة من الصورة.',
       detectedPublisherName: publisher,
       detectedKeywords: ['قواعد', 'اشتباك', 'تكتيك'],

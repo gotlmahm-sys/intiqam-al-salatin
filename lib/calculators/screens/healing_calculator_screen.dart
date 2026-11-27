@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../profile/services/player_profile_repository.dart';
 import '../../theme.dart';
 import '../healing_calculator_engine.dart';
 import '../models/calculation_record.dart';
@@ -18,7 +19,9 @@ import 'calculation_records_screen.dart';
 /// 6. التحقق من المدخلات والحالات الحدية (منع القيم السالبة وتجاهل المدخلات غير الصالحة).
 /// 7. حفظ النتائج واسترجاعها من سجل الحسابات المحلي (CalculationRecordsScreen).
 class HealingCalculatorScreen extends StatefulWidget {
-  const HealingCalculatorScreen({super.key});
+  final PlayerProfileRepository? profileRepository;
+
+  const HealingCalculatorScreen({super.key, this.profileRepository});
 
   @override
   State<HealingCalculatorScreen> createState() =>
@@ -27,6 +30,7 @@ class HealingCalculatorScreen extends StatefulWidget {
 
 class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
   final _recordRepo = LocalCalculationRecordRepository();
+  late final PlayerProfileRepository _profileRepo;
 
   // Wounded count
   final _woundedController = TextEditingController(text: '5000');
@@ -56,7 +60,86 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
   @override
   void initState() {
     super.initState();
+    _profileRepo = widget.profileRepository ?? LocalPlayerProfileRepository();
     _recalculate();
+  }
+
+  Future<void> _pullStockFromPlayerProfile() async {
+    final profile = await _profileRepo.getProfile();
+    if (!profile.isInitialized) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('لا توجد أرصدة محفوظة في ملف القلعة بعد.'),
+            backgroundColor: AppColors.statusWarning,
+          ),
+        );
+      }
+      return;
+    }
+
+    final stock = await _profileRepo.getDetailedSpeedupStock();
+    int totalSpeedupSeconds = 0;
+    for (final e in stock.healing.entries) {
+      totalSpeedupSeconds += e.value * _speedupTierToSeconds(e.key);
+    }
+    for (final e in stock.universal.entries) {
+      totalSpeedupSeconds += e.value * _speedupTierToSeconds(e.key);
+    }
+    totalSpeedupSeconds += stock.boxes2h * 7200;
+
+    setState(() {
+      _stockWheatController.text = profile.resources.wheat.total > 0
+          ? profile.resources.wheat.total.toStringAsFixed(0)
+          : '';
+      _stockWoodController.text = profile.resources.wood.total > 0
+          ? profile.resources.wood.total.toStringAsFixed(0)
+          : '';
+      _stockIronController.text = profile.resources.iron.total > 0
+          ? profile.resources.iron.total.toStringAsFixed(0)
+          : '';
+      _stockSilverController.text = profile.resources.silver.total > 0
+          ? profile.resources.silver.total.toStringAsFixed(0)
+          : '';
+      if (totalSpeedupSeconds > 0) {
+        _stockSpeedupSecondsController.text = totalSpeedupSeconds.toString();
+      }
+      _recalculate();
+    });
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تم سحب أرصدة الموارد والتسريعات من القلعة بنجاح.'),
+          backgroundColor: AppColors.statusSuccess,
+        ),
+      );
+    }
+  }
+
+  int _speedupTierToSeconds(String tier) {
+    switch (tier) {
+      case '1m':
+        return 60;
+      case '5m':
+        return 300;
+      case '15m':
+        return 900;
+      case '30m':
+        return 1800;
+      case '1h':
+        return 3600;
+      case '2h':
+        return 7200;
+      case '8h':
+        return 28800;
+      case '12h':
+        return 43200;
+      case '24h':
+        return 86400;
+      default:
+        return 0;
+    }
   }
 
   @override
@@ -415,9 +498,7 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: Navigator.canPop(context)
-            ? const BackButton()
-            : null,
+        leading: Navigator.canPop(context) ? const BackButton() : null,
         title: const Text('حاسبة العلاج والمورد الحاكم'),
         actions: [
           IconButton(
@@ -566,7 +647,24 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
                 const SizedBox(height: 20),
 
                 // 3. رصيد المخزون المتاح
-                _buildSectionHeader('3. الرصيد المتاح في المخزون والحقيبة'),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    _buildSectionHeader('3. الرصيد المتاح في المخزون والحقيبة'),
+                    TextButton.icon(
+                      key: const Key('healing_pull_from_castle_btn'),
+                      onPressed: _pullStockFromPlayerProfile,
+                      icon: const Icon(Icons.download_rounded, size: 16),
+                      label: const Text(
+                        'سحب الأرصدة من القلعة',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 8),
                 Row(
                   children: [

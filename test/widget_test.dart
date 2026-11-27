@@ -41,14 +41,18 @@ void main() {
     await tester.pumpWidget(const IntiqamApp());
     await tester.pumpAndSettle();
 
-    // التحقق من ظهور شريط التنقل والأقسام الخمسة
-    expect(find.text('بياناتي'), findsWidgets);
-    expect(find.text('حسابات'), findsWidgets);
-    expect(find.text('حروب'), findsWidgets);
-    expect(find.text('إشعارات'), findsWidgets);
-    expect(find.text('إعدادات'), findsWidgets);
+    // التحقق من ظهور شريط التنقل والأقسام الخمسة المعتمدة
+    expect(find.text('الرئيسية'), findsWidgets);
+    expect(find.text('الحروب'), findsWidgets);
+    expect(find.text('بيانات اللاعب'), findsWidgets);
+    expect(find.text('تطوير القلعة'), findsWidgets);
+    expect(find.text('الإعدادات'), findsWidgets);
 
-    // التحقق من وجود بطاقة حاسبة ساعات التدريب في قسم الحسابات والضغط عليها
+    // الانتقال لقسم حاسبات التطوير والتحقق من وجود بطاقة حاسبة ساعات التدريب
+    final calcTab = find.text('تطوير القلعة');
+    await tester.tap(calcTab.first);
+    await tester.pumpAndSettle();
+
     final calcCard = find.byKey(const Key('training_calculator_card'));
     expect(calcCard, findsOneWidget);
 
@@ -103,16 +107,19 @@ void main() {
       await tester.pumpAndSettle();
 
       // التحقق من وجود بطاقة قسم الحسابات في IndexedStack
-      expect(find.byKey(const Key('training_calculator_card')), findsOneWidget);
+      expect(
+        find.byKey(const Key('training_calculator_card'), skipOffstage: false),
+        findsOneWidget,
+      );
 
-      // التبديل إلى تبويب "إعدادات" (Index 4)
-      final settingsNav = find.text('إعدادات');
+      // التبديل إلى تبويب "الإعدادات" (Index 4)
+      final settingsNav = find.text('الإعدادات');
       expect(settingsNav, findsWidgets);
       await tester.tap(settingsNav.first);
       await tester.pumpAndSettle();
 
-      // التحقق من ظهور محتوى الإعدادات (HomeScreen)
-      expect(find.text('انتقام السلاطين'), findsWidgets);
+      // التحقق من ظهور محتوى الإعدادات والمنظومة
+      expect(find.text('الإعدادات والمنظومة'), findsWidgets);
 
       // بطاقة الحسابات ما تزال محفوظة في شجرة الويدجتس تحت IndexedStack دون تدمير حالتها (skipOffstage: false)
       expect(
@@ -120,8 +127,8 @@ void main() {
         findsOneWidget,
       );
 
-      // العودة إلى تبويب "حسابات" (Index 1)
-      final calcNav = find.text('حسابات');
+      // العودة إلى تبويب "حاسبات التطوير" (Index 3)
+      final calcNav = find.text('تطوير القلعة');
       await tester.tap(calcNav.first);
       await tester.pumpAndSettle();
 

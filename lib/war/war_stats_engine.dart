@@ -191,15 +191,18 @@ class WarStatsEngine {
     // التسريعات
     if (warType.usesSpeedups) {
       final units = speedupHoursPer10k > 0
-          ? ((max(0.0, speedupHoursAvailable) / speedupHoursPer10k) * 10000).floor()
+          ? ((max(0.0, speedupHoursAvailable) / speedupHoursPer10k) * 10000)
+                .floor()
           : 0;
-      factors.add(HealFactor(
-        key: 'speedups',
-        label: 'التسريعات',
-        units: units,
-        available: speedupHoursAvailable,
-        unit: 'ساعة',
-      ));
+      factors.add(
+        HealFactor(
+          key: 'speedups',
+          label: 'التسريعات',
+          units: units,
+          available: speedupHoursAvailable,
+          unit: 'ساعة',
+        ),
+      );
     }
 
     // العملات
@@ -207,23 +210,22 @@ class WarStatsEngine {
       final units = coinsPer10k > 0
           ? ((max(0.0, coinsAvailable) / coinsPer10k) * 10000).floor()
           : 0;
-      factors.add(HealFactor(
-        key: 'coins',
-        label: 'العملات',
-        units: units,
-        available: coinsAvailable,
-        unit: 'عملة',
-      ));
+      factors.add(
+        HealFactor(
+          key: 'coins',
+          label: 'العملات',
+          units: units,
+          available: coinsAvailable,
+          unit: 'عملة',
+        ),
+      );
     }
 
     // الموارد
     if (warType.usesResources) {
-      final defaultRates = resourceMillionsPer10k ?? {
-        'wheat': 1.0,
-        'wood': 1.0,
-        'iron': 0.5,
-        'silver': 0.1,
-      };
+      final defaultRates =
+          resourceMillionsPer10k ??
+          {'wheat': 1.0, 'wood': 1.0, 'iron': 0.5, 'silver': 0.1};
 
       int minResourceUnits = 1 << 30; // Max int
       String? bottleneckRes;
@@ -242,16 +244,21 @@ class WarStatsEngine {
       }
 
       final finalUnits = minResourceUnits == (1 << 30) ? 0 : minResourceUnits;
-      final totalResMillions = resourcesMillionsAvailable.values.fold(0.0, (a, b) => a + b);
+      final totalResMillions = resourcesMillionsAvailable.values.fold(
+        0.0,
+        (a, b) => a + b,
+      );
 
-      factors.add(HealFactor(
-        key: 'resources',
-        label: 'الموارد',
-        units: finalUnits,
-        available: totalResMillions,
-        unit: 'مليون',
-        bottleneckResource: bottleneckRes,
-      ));
+      factors.add(
+        HealFactor(
+          key: 'resources',
+          label: 'الموارد',
+          units: finalUnits,
+          available: totalResMillions,
+          unit: 'مليون',
+          bottleneckResource: bottleneckRes,
+        ),
+      );
     }
 
     if (factors.isEmpty) {
@@ -326,7 +333,9 @@ class WarStatsEngine {
 
     final intervalDelta = max(0.0, validCumulative - validPrev);
     final remainingBudget = max(0.0, validBudget - validCumulative);
-    final excess = validCumulative > validBudget ? validCumulative - validBudget : 0.0;
+    final excess = validCumulative > validBudget
+        ? validCumulative - validBudget
+        : 0.0;
 
     final consumedPct = validBudget > 0
         ? (validCumulative / validBudget) * 100.0
@@ -461,7 +470,9 @@ class WarStatsEngine {
     final validConsumption = max(0.0, inWarConsumption);
     final remainingAllocated = max(0.0, baselineAllocated - validConsumption);
     final isExceeded = validConsumption > baselineAllocated;
-    final excessAmount = isExceeded ? (validConsumption - baselineAllocated) : 0.0;
+    final excessAmount = isExceeded
+        ? (validConsumption - baselineAllocated)
+        : 0.0;
 
     return WarInventoryAllocation(
       totalStock: validTotal,
@@ -508,7 +519,9 @@ class WarStatsEngine {
     }
 
     final validDuration = max(0.1, totalDurationHours);
-    final expectedPacePerHour = budgetLimit > 0 ? (budgetLimit / validDuration) : 0.0;
+    final expectedPacePerHour = budgetLimit > 0
+        ? (budgetLimit / validDuration)
+        : 0.0;
     final actualPacePerHour = actualConsumed / elapsedHours;
     final estimatedTotalAtEnd = actualPacePerHour * validDuration;
 
@@ -520,8 +533,8 @@ class WarStatsEngine {
       statusMessage: actualPacePerHour > expectedPacePerHour * 1.05
           ? 'وتيرة الاستهلاك أعلى من المعدل المستهدف'
           : actualPacePerHour < expectedPacePerHour * 0.95
-              ? 'وتيرة الاستهلاك أقل من المعدل المخطط'
-              : 'وتيرة الاستهلاك متوافقة مع الخطة',
+          ? 'وتيرة الاستهلاك أقل من المعدل المخطط'
+          : 'وتيرة الاستهلاك متوافقة مع الخطة',
     );
   }
 

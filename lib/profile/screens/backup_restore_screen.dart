@@ -8,10 +8,7 @@ import '../../theme.dart';
 class BackupRestoreScreen extends StatefulWidget {
   final LocalBackupService? backupService;
 
-  const BackupRestoreScreen({
-    super.key,
-    this.backupService,
-  });
+  const BackupRestoreScreen({super.key, this.backupService});
 
   @override
   State<BackupRestoreScreen> createState() => _BackupRestoreScreenState();
@@ -23,15 +20,18 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
   late final LocalBackupService _backupService;
 
   // عناصر التصدير
-  final TextEditingController _exportPasswordController = TextEditingController();
-  final TextEditingController _exportConfirmPasswordController = TextEditingController();
+  final TextEditingController _exportPasswordController =
+      TextEditingController();
+  final TextEditingController _exportConfirmPasswordController =
+      TextEditingController();
   bool _hideExportPassword = true;
   String? _exportedBackupString;
   bool _isExporting = false;
 
   // عناصر الاستعادة
   final TextEditingController _importJsonController = TextEditingController();
-  final TextEditingController _importPasswordController = TextEditingController();
+  final TextEditingController _importPasswordController =
+      TextEditingController();
   bool _hideImportPassword = true;
   bool _confirmOverwrite = false;
   BackupInspectionResult? _inspectionResult;
@@ -70,7 +70,10 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
     final confirm = _exportConfirmPasswordController.text;
 
     if (password.length < 6) {
-      _showMessage('كلمة المرور يجب أن تتكون من 6 خانات على الأقل', isError: true);
+      _showMessage(
+        'كلمة المرور يجب أن تتكون من 6 خانات على الأقل',
+        isError: true,
+      );
       return;
     }
     if (password != confirm) {
@@ -80,7 +83,9 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
 
     setState(() => _isExporting = true);
     try {
-      final backup = await _backupService.exportEncryptedBackup(password: password);
+      final backup = await _backupService.exportEncryptedBackup(
+        password: password,
+      );
       setState(() {
         _exportedBackupString = backup;
       });
@@ -107,11 +112,16 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
 
     setState(() => _isInspecting = true);
     try {
-      final result = await _backupService.inspectBackup(json, password: password);
+      final result = await _backupService.inspectBackup(
+        json,
+        password: password,
+      );
       setState(() {
         _inspectionResult = result;
       });
-      _showMessage('تم فك التشفير والتحقق من صحة النسخة (${result.totalKeys} سجلاً)');
+      _showMessage(
+        'تم فك التشفير والتحقق من صحة النسخة (${result.totalKeys} سجلاً)',
+      );
     } catch (e) {
       setState(() => _inspectionResult = null);
       _showMessage('فشل فحص النسخة: $e', isError: true);
@@ -127,7 +137,10 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
     }
 
     if (!_confirmOverwrite) {
-      _showMessage('يجب الموافقة وتحديد مربع تأكيد استبدال البيانات المحلية', isError: true);
+      _showMessage(
+        'يجب الموافقة وتحديد مربع تأكيد استبدال البيانات المحلية',
+        isError: true,
+      );
       return;
     }
 
@@ -137,7 +150,10 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.darkSurface,
-        title: const Text('⚠️ تأكيد استعادة البيانات المحلية', style: TextStyle(color: Colors.white)),
+        title: const Text(
+          '⚠️ تأكيد استعادة البيانات المحلية',
+          style: TextStyle(color: Colors.white),
+        ),
         content: Text(
           'سيتم استبدال البيانات التكتيكية الحالية على هذا الجهاز بعدد ${_inspectionResult!.totalKeys} سجلاً من النسخة الاحتياطية المؤرخة في ${_inspectionResult!.createdAt.toLocal().toString().split('.').first}.\n\nهل ترغب بالاستمرار؟',
           style: const TextStyle(color: Colors.white70),
@@ -148,9 +164,14 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
             child: const Text('إلغاء'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade700),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red.shade700,
+            ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('نعم، استبدل الآن', style: TextStyle(color: Colors.white)),
+            child: const Text(
+              'نعم، استبدل الآن',
+              style: TextStyle(color: Colors.white),
+            ),
           ),
         ],
       ),
@@ -165,7 +186,9 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
         password: _importPasswordController.text,
         confirmOverwrite: true,
       );
-      _showMessage('تمت استعادة ${report.restoredKeysCount} سجلاً بنجاح إلى التخزين المحلي!');
+      _showMessage(
+        'تمت استعادة ${report.restoredKeysCount} سجلاً بنجاح إلى التخزين المحلي!',
+      );
       setState(() {
         _inspectionResult = null;
         _confirmOverwrite = false;
@@ -194,17 +217,20 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
             labelColor: AppColors.primaryGold,
             unselectedLabelColor: Colors.white70,
             tabs: const [
-              Tab(icon: Icon(Icons.cloud_upload_outlined), text: 'تصدير نسخة مشفرة'),
-              Tab(icon: Icon(Icons.cloud_download_outlined), text: 'استعادة نسخة احتياطية'),
+              Tab(
+                icon: Icon(Icons.cloud_upload_outlined),
+                text: 'تصدير نسخة مشفرة',
+              ),
+              Tab(
+                icon: Icon(Icons.cloud_download_outlined),
+                text: 'استعادة نسخة احتياطية',
+              ),
             ],
           ),
         ),
         body: TabBarView(
           controller: _tabController,
-          children: [
-            _buildExportTab(),
-            _buildImportTab(),
-          ],
+          children: [_buildExportTab(), _buildImportTab()],
         ),
       ),
     );
@@ -218,7 +244,9 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
         children: [
           Card(
             color: AppColors.darkSurface,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
             child: Padding(
               padding: const EdgeInsets.all(16.0),
               child: Column(
@@ -230,14 +258,22 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
                       SizedBox(width: 8),
                       Text(
                         'حماية وتشفير AES-256',
-                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
                       ),
                     ],
                   ),
                   SizedBox(height: 8),
                   Text(
                     'يتم تشفير كافة بيانات القلعة، الموارد، التسريعات، معدلات التدريب، والمعارك محلياً بكلمة مرورك الخاصة. لا يتم تضمين كلمات المرور أو رموز الجلسات إطلاقاً.',
-                    style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 13,
+                      height: 1.4,
+                    ),
                   ),
                 ],
               ),
@@ -253,10 +289,16 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
               labelStyle: const TextStyle(color: Colors.white70),
               filled: true,
               fillColor: AppColors.darkSurface,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
               suffixIcon: IconButton(
-                icon: Icon(_hideExportPassword ? Icons.visibility_off : Icons.visibility, color: Colors.white60),
-                onPressed: () => setState(() => _hideExportPassword = !_hideExportPassword),
+                icon: Icon(
+                  _hideExportPassword ? Icons.visibility_off : Icons.visibility,
+                  color: Colors.white60,
+                ),
+                onPressed: () =>
+                    setState(() => _hideExportPassword = !_hideExportPassword),
               ),
             ),
           ),
@@ -270,7 +312,9 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
               labelStyle: const TextStyle(color: Colors.white70),
               filled: true,
               fillColor: AppColors.darkSurface,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
           ),
           const SizedBox(height: 16),
@@ -280,19 +324,31 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
               backgroundColor: AppColors.primaryGold,
               foregroundColor: Colors.black,
               padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
             onPressed: _isExporting ? null : _handleExport,
             icon: _isExporting
-                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
                 : const Icon(Icons.lock_outline),
-            label: Text(_isExporting ? 'جاري التشفير والتصدير...' : 'تصدير النسخة الاحتياطية المشفرة'),
+            label: Text(
+              _isExporting
+                  ? 'جاري التشفير والتصدير...'
+                  : 'تصدير النسخة الاحتياطية المشفرة',
+            ),
           ),
           if (_exportedBackupString != null) ...[
             const SizedBox(height: 20),
             Card(
               color: AppColors.darkSurface,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: Column(
@@ -303,13 +359,21 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
                       children: [
                         const Text(
                           'ملف النسخة المشفرة جاهز:',
-                          style: TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            color: Colors.greenAccent,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.copy, color: AppColors.primaryGold),
+                          icon: const Icon(
+                            Icons.copy,
+                            color: AppColors.primaryGold,
+                          ),
                           tooltip: 'نسخ المحتوى المشفر',
                           onPressed: () {
-                            Clipboard.setData(ClipboardData(text: _exportedBackupString!));
+                            Clipboard.setData(
+                              ClipboardData(text: _exportedBackupString!),
+                            );
                             _showMessage('تم نسخ النص المشفر إلى الحافظة');
                           },
                         ),
@@ -326,7 +390,11 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
                       child: SingleChildScrollView(
                         child: Text(
                           _exportedBackupString!,
-                          style: const TextStyle(color: Colors.white60, fontSize: 11, fontFamily: 'monospace'),
+                          style: const TextStyle(
+                            color: Colors.white60,
+                            fontSize: 11,
+                            fontFamily: 'monospace',
+                          ),
                         ),
                       ),
                     ),
@@ -349,13 +417,19 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
           TextField(
             controller: _importJsonController,
             maxLines: 4,
-            style: const TextStyle(color: Colors.white, fontSize: 12, fontFamily: 'monospace'),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontFamily: 'monospace',
+            ),
             decoration: InputDecoration(
               labelText: 'الصق نص النسخة الاحتياطية المشفرة هنا',
               labelStyle: const TextStyle(color: Colors.white70),
               filled: true,
               fillColor: AppColors.darkSurface,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -368,10 +442,16 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
               labelStyle: const TextStyle(color: Colors.white70),
               filled: true,
               fillColor: AppColors.darkSurface,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
               suffixIcon: IconButton(
-                icon: Icon(_hideImportPassword ? Icons.visibility_off : Icons.visibility, color: Colors.white60),
-                onPressed: () => setState(() => _hideImportPassword = !_hideImportPassword),
+                icon: Icon(
+                  _hideImportPassword ? Icons.visibility_off : Icons.visibility,
+                  color: Colors.white60,
+                ),
+                onPressed: () =>
+                    setState(() => _hideImportPassword = !_hideImportPassword),
               ),
             ),
           ),
@@ -385,15 +465,23 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
             ),
             onPressed: _isInspecting ? null : _handleInspect,
             icon: _isInspecting
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
                 : const Icon(Icons.verified_outlined),
-            label: Text(_isInspecting ? 'جاري الفحص...' : 'فحص محتويات النسخة أولاً'),
+            label: Text(
+              _isInspecting ? 'جاري الفحص...' : 'فحص محتويات النسخة أولاً',
+            ),
           ),
           if (_inspectionResult != null) ...[
             const SizedBox(height: 16),
             Card(
               color: AppColors.darkSurface,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: Column(
@@ -401,21 +489,39 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
                   children: [
                     const Text(
                       'بيانات النسخة الاحتياطية المفحوصة:',
-                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
                     ),
                     const Divider(color: Colors.white24),
                     _buildInfoRow('إصدار التنسيق:', _inspectionResult!.format),
-                    _buildInfoRow('تاريخ التصدير:', _inspectionResult!.createdAt.toLocal().toString().split('.').first),
+                    _buildInfoRow(
+                      'تاريخ التصدير:',
+                      _inspectionResult!.createdAt
+                          .toLocal()
+                          .toString()
+                          .split('.')
+                          .first,
+                    ),
                     _buildInfoRow('النطاق المصدر:', _inspectionResult!.scope),
-                    _buildInfoRow('عدد السجلات التكتيكية:', '${_inspectionResult!.totalKeys} سجلاً'),
+                    _buildInfoRow(
+                      'عدد السجلات التكتيكية:',
+                      '${_inspectionResult!.totalKeys} سجلاً',
+                    ),
                     const SizedBox(height: 12),
                     CheckboxListTile(
                       key: const Key('confirm_overwrite_checkbox'),
                       value: _confirmOverwrite,
-                      onChanged: (val) => setState(() => _confirmOverwrite = val ?? false),
+                      onChanged: (val) =>
+                          setState(() => _confirmOverwrite = val ?? false),
                       title: const Text(
                         'أؤكد رغبتي في استبدال البيانات التكتيكية المحلية الحالية بهذه النسخة',
-                        style: TextStyle(color: Colors.amberAccent, fontSize: 13),
+                        style: TextStyle(
+                          color: Colors.amberAccent,
+                          fontSize: 13,
+                        ),
                       ),
                       controlAffinity: ListTileControlAffinity.leading,
                       contentPadding: EdgeInsets.zero,
@@ -429,11 +535,24 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         minimumSize: const Size.fromHeight(48),
                       ),
-                      onPressed: (_isRestoring || !_confirmOverwrite) ? null : _handleRestore,
+                      onPressed: (_isRestoring || !_confirmOverwrite)
+                          ? null
+                          : _handleRestore,
                       icon: _isRestoring
-                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
                           : const Icon(Icons.settings_backup_restore),
-                      label: Text(_isRestoring ? 'جاري الاستعادة...' : 'استعادة البيانات الآن'),
+                      label: Text(
+                        _isRestoring
+                            ? 'جاري الاستعادة...'
+                            : 'استعادة البيانات الآن',
+                      ),
                     ),
                   ],
                 ),
@@ -451,8 +570,18 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(title, style: const TextStyle(color: Colors.white70, fontSize: 13)),
-          Text(val, style: const TextStyle(color: AppColors.primaryGold, fontWeight: FontWeight.bold, fontSize: 13)),
+          Text(
+            title,
+            style: const TextStyle(color: Colors.white70, fontSize: 13),
+          ),
+          Text(
+            val,
+            style: const TextStyle(
+              color: AppColors.primaryGold,
+              fontWeight: FontWeight.bold,
+              fontSize: 13,
+            ),
+          ),
         ],
       ),
     );

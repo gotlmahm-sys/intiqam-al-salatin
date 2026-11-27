@@ -5,12 +5,15 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// يجمع التفاصيل الفنية الآمنة دون تسريب مفاتيح أو رموز مصادقة
 @immutable
 class DatabaseDiagnosticError {
-  final String operation; // العملية (مثال: رفع صورة، حفظ سجل، تحديث حالة، قراءة بيانات)
+  final String
+  operation; // العملية (مثال: رفع صورة، حفظ سجل، تحديث حالة، قراءة بيانات)
   final String targetEntity; // الجدول أو السلة المتأثرة (مثال: knowledge_posts, knowledge-images)
   final String? originalCode; // كود الخطأ الأصلي من PostgreSQL أو Supabase (مثال: 23503, 42501)
-  final String sanitizedTechnicalMessage; // الرسالة الفنية المنقاة من أي مفاتيح أو أسرار
+  final String
+  sanitizedTechnicalMessage; // الرسالة الفنية المنقاة من أي مفاتيح أو أسرار
   final String userFriendlyArabicMessage; // رسالة عربية مفهومة للمستخدم
-  final String? failedColumnOrConstraint; // اسم العمود أو القيد المسبب للمشكلة إن توفر
+  final String?
+  failedColumnOrConstraint; // اسم العمود أو القيد المسبب للمشكلة إن توفر
   final DateTime timestamp;
 
   const DatabaseDiagnosticError({
@@ -37,11 +40,13 @@ class DatabaseDiagnosticError {
     if (exception is PostgrestException) {
       code = exception.code;
       rawMsg = exception.message;
-      final details = '${exception.details ?? ''} ${exception.hint ?? ''}'.trim();
+      final details = '${exception.details ?? ''} ${exception.hint ?? ''}'
+          .trim();
 
       // استخراج اسم القيد أو العمود
       if (details.contains('constraint') || rawMsg.contains('constraint')) {
-        final match = RegExp(r'constraint\s+"([^"]+)"').firstMatch('$rawMsg $details');
+        final match = RegExp(r'constraint\s+"([^"]+)"')
+            .firstMatch('$rawMsg $details');
         if (match != null) {
           constraint = match.group(1);
         }
@@ -51,7 +56,8 @@ class DatabaseDiagnosticError {
       rawMsg = exception.message;
     } else {
       // فحص وجود كود خطأ في الرسالة العامة
-      final codeMatch = RegExp(r'\b(23503|23505|42501|22P02|42P01|28P01)\b').firstMatch(rawMsg);
+      final codeMatch = RegExp(r'\b(23503|23505|42501|22P02|42P01|28P01)\b')
+          .firstMatch(rawMsg);
       if (codeMatch != null) {
         code = codeMatch.group(1);
       }
@@ -60,7 +66,8 @@ class DatabaseDiagnosticError {
     if (code != null) {
       switch (code) {
         case '23503': // foreign key violation
-          if (constraint?.contains('owner') == true || rawMsg.contains('owner_user_id')) {
+          if (constraint?.contains('owner') == true ||
+              rawMsg.contains('owner_user_id')) {
             arabicMsg = 'فشل التحقق من حساب المالك: معرف المالك غير مسجل في قاعدة بيانات المستخدمين.';
           } else if (constraint?.contains('category') == true) {
             arabicMsg = 'القسم المحدد غير موجود أو تم حذفه من قاعدة البيانات.';
@@ -75,7 +82,8 @@ class DatabaseDiagnosticError {
           arabicMsg = 'صلاحية مرفوضة: سياسات الأمان (RLS) تمنع تنفيذ هذه العملية بهذا الحساب.';
           break;
         case '22P02': // invalid input syntax
-          arabicMsg = 'صيغة بيانات غير صحيحة مرسلة إلى الخادم (Invalid Input Syntax).';
+          arabicMsg =
+              'صيغة بيانات غير صحيحة مرسلة إلى الخادم (Invalid Input Syntax).';
           break;
         case '403':
           arabicMsg = 'فشل رفع الصورة: لا تملك صلاحية التخزين السحابي أو لم يتم التحقق من دور المالك.';
@@ -85,9 +93,11 @@ class DatabaseDiagnosticError {
           break;
         default:
           if (rawMsg.contains('JWT') || rawMsg.contains('expired')) {
-            arabicMsg = 'انتهت جلسة تسجيل الدخول، يرجى إعادة تسجيل الدخول والمحاولة.';
+            arabicMsg =
+                'انتهت جلسة تسجيل الدخول، يرجى إعادة تسجيل الدخول والمحاولة.';
           } else {
-            arabicMsg = 'تعذر إتمام العملية في قاعدة البيانات: ${_sanitize(rawMsg)}';
+            arabicMsg =
+                'تعذر إتمام العملية في قاعدة البيانات: ${_sanitize(rawMsg)}';
           }
       }
     } else {
@@ -110,9 +120,24 @@ class DatabaseDiagnosticError {
     var s = text;
     s = s.replaceAll(RegExp(r'eyJ[a-zA-Z0-9_\-\.]{15,}'), '[REDACTED_JWT]');
     s = s.replaceAll(RegExp(r'sbp_[a-zA-Z0-9_\-]{10,}'), '[REDACTED_KEY]');
-    s = s.replaceAll(RegExp(r'Bearer\s+[^\s,]+', caseSensitive: false), 'Bearer [REDACTED_TOKEN]');
-    s = s.replaceAll(RegExp(r'password\s*[:=]\s*["\x27]?[^"\x27\s,]+["\x27]?', caseSensitive: false), 'password: [REDACTED_PASSWORD]');
-    s = s.replaceAll(RegExp(r'anon[_-]?key\s*[:=]\s*["\x27]?[^"\x27\s,]+["\x27]?', caseSensitive: false), 'anon_key: [REDACTED]');
+    s = s.replaceAll(
+      RegExp(r'Bearer\s+[^\s,]+', caseSensitive: false),
+      'Bearer [REDACTED_TOKEN]',
+    );
+    s = s.replaceAll(
+      RegExp(
+        r'password\s*[:=]\s*["\x27]?[^"\x27\s,]+["\x27]?',
+        caseSensitive: false,
+      ),
+      'password: [REDACTED_PASSWORD]',
+    );
+    s = s.replaceAll(
+      RegExp(
+        r'anon[_-]?key\s*[:=]\s*["\x27]?[^"\x27\s,]+["\x27]?',
+        caseSensitive: false,
+      ),
+      'anon_key: [REDACTED]',
+    );
     return s;
   }
 
@@ -122,7 +147,8 @@ class DatabaseDiagnosticError {
       'عملية: $operation',
       'الهدف: $targetEntity',
       if (originalCode != null) 'رمز الخطأ: $originalCode',
-      if (failedColumnOrConstraint != null) 'القيد المتأثر: $failedColumnOrConstraint',
+      if (failedColumnOrConstraint != null)
+        'القيد المتأثر: $failedColumnOrConstraint',
       'الرسالة الفنية: $sanitizedTechnicalMessage',
     ];
     return parts.join(' | ');

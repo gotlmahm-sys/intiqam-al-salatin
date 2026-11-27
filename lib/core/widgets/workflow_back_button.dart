@@ -18,8 +18,7 @@ class WorkflowBackButton extends StatelessWidget {
     super.key,
     this.onPressed,
     this.hasUnsavedChanges = false,
-    this.unsavedChangesMessage =
-        'لديك تعديلات أو مدخلات غير محفوظة في هذه الصفحة. هل تريد بالتأكيد الرجوع وإلغاء التعديلات؟',
+    this.unsavedChangesMessage = 'لديك تعديلات أو مدخلات غير محفوظة في هذه الصفحة. هل تريد بالتأكيد الرجوع وإلغاء التعديلات؟',
     this.fallbackDestination,
     this.buttonKey,
   });
@@ -101,8 +100,7 @@ class WorkflowPopScope extends StatelessWidget {
     super.key,
     required this.child,
     this.hasUnsavedChanges = false,
-    this.unsavedChangesMessage =
-        'لديك تعديلات أو مدخلات غير محفوظة في هذه الصفحة. هل تريد بالتأكيد الرجوع وإلغاء التعديلات؟',
+    this.unsavedChangesMessage = 'لديك تعديلات أو مدخلات غير محفوظة في هذه الصفحة. هل تريد بالتأكيد الرجوع وإلغاء التعديلات؟',
     this.onPopConfirmed,
   });
 

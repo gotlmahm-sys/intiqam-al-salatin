@@ -11,6 +11,10 @@ void main() {
   testWidgets(
     'Stage 1 Healing Calculator UI renders and calculates correctly',
     (tester) async {
+      tester.view.physicalSize = const Size(1280, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
       await tester.pumpWidget(
         const MaterialApp(
           home: Directionality(

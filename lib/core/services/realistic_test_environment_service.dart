@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../calculators/models/troop_training_rate.dart';
@@ -48,19 +49,19 @@ class CleanupDryRunSummary {
   });
 
   Map<String, dynamic> toMap() => {
-        'batch_id': batchId,
-        'is_seeded': isSeeded,
-        'accounts_count': accountsCount,
-        'accounts_list': accountsList,
-        'kingdom_number': kingdomNumber,
-        'kingdom_name': kingdomName,
-        'wars_count': warsCount,
-        'wars_list': warsList,
-        'storage_keys_count': storageKeysCount,
-        'storage_keys': storageKeys,
-        'can_safely_delete': canSafelyDelete,
-        'message': message,
-      };
+    'batch_id': batchId,
+    'is_seeded': isSeeded,
+    'accounts_count': accountsCount,
+    'accounts_list': accountsList,
+    'kingdom_number': kingdomNumber,
+    'kingdom_name': kingdomName,
+    'wars_count': warsCount,
+    'wars_list': warsList,
+    'storage_keys_count': storageKeysCount,
+    'storage_keys': storageKeys,
+    'can_safely_delete': canSafelyDelete,
+    'message': message,
+  };
 }
 
 /// نتيجة عملية تنظيف بيئة الاختبار
@@ -100,7 +101,8 @@ class RealisticTestEnvironmentService {
   static const String defaultTestPassword = 'Test@123456';
 
   static const String _registryKey = 'intiqam_test_environment_registry_v1';
-  static final RealisticTestEnvironmentService instance = RealisticTestEnvironmentService();
+  static final RealisticTestEnvironmentService instance =
+      RealisticTestEnvironmentService();
 
   final AccountManagerService _accountManager;
   final SupabaseAuthService _authService;
@@ -112,10 +114,10 @@ class RealisticTestEnvironmentService {
     SupabaseAuthService? authService,
     ActiveKingdomService? kingdomService,
     StorageScopeResolver? scopeResolver,
-  })  : _accountManager = accountManager ?? AccountManagerService.instance,
-        _authService = authService ?? SupabaseAuthService.instance,
-        _kingdomService = kingdomService ?? ActiveKingdomService.instance,
-        _scopeResolver = scopeResolver ?? StorageScopeResolver();
+  }) : _accountManager = accountManager ?? AccountManagerService.instance,
+       _authService = authService ?? SupabaseAuthService.instance,
+       _kingdomService = kingdomService ?? ActiveKingdomService.instance,
+       _scopeResolver = scopeResolver ?? StorageScopeResolver();
 
   // --------------------------------------------------------------------------
   // تعريف الحسابات السبعة
@@ -129,7 +131,8 @@ class RealisticTestEnvironmentService {
       'role': AppRole.owner,
       'is_owner': true,
       'raw_roles': ['owner'],
-      'desc': 'اختبار الإدارة العامة وصلاحيات المالك وتراخيص الممالك وسجل التدقيق',
+      'desc':
+          'اختبار الإدارة العامة وصلاحيات المالك وتراخيص الممالك وسجل التدقيق',
     },
     {
       'id': 'usr_test_ko_999',
@@ -183,7 +186,8 @@ class RealisticTestEnvironmentService {
       'role': AppRole.player,
       'is_owner': false,
       'raw_roles': ['player'],
-      'desc': 'اختبار لاعب بجيش أصغر (200K) واختبار مقارنة اللاعبين وتعدد الحسابات',
+      'desc':
+          'اختبار لاعب بجيش أصغر (200K) واختبار مقارنة اللاعبين وتعدد الحسابات',
     },
   ];
 
@@ -212,7 +216,9 @@ class RealisticTestEnvironmentService {
   }
 
   /// إنشاء UserSessionState لحساب اختبار معين
-  static UserSessionState createSessionForTestAccount(Map<String, dynamic> def) {
+  static UserSessionState createSessionForTestAccount(
+    Map<String, dynamic> def,
+  ) {
     return UserSessionState(
       userId: def['id'] as String,
       email: def['email'] as String,
@@ -278,16 +284,24 @@ class RealisticTestEnvironmentService {
         kingdomNumber: testKingdomNumber,
         kingdomName: testKingdomName,
         roleInKingdom: role,
-        grantedPermissions: role == AppRole.assistantCoordinator ? allAssistantPerms : const {},
+        grantedPermissions: role == AppRole.assistantCoordinator
+            ? allAssistantPerms
+            : const {},
         joinedAt: DateTime.now().toUtc(),
       );
 
       final memRaw = jsonEncode(membership.toMap());
-      final memKey = _scopeResolver.buildKey('user_kingdom_memberships_v1', uid);
+      final memKey = _scopeResolver.buildKey(
+        'user_kingdom_memberships_v1',
+        uid,
+      );
       await prefs.setStringList(memKey, [memRaw]);
       trackedKeys.add(memKey);
 
-      final activeKdKey = _scopeResolver.buildKey('active_kingdom_number_v1', uid);
+      final activeKdKey = _scopeResolver.buildKey(
+        'active_kingdom_number_v1',
+        uid,
+      );
       await prefs.setString(activeKdKey, testKingdomNumber.toString());
       trackedKeys.add(activeKdKey);
     }
@@ -302,10 +316,34 @@ class RealisticTestEnvironmentService {
       gloryLevel: 5,
       princeLevel: 60,
       combatPower: 45000000.0,
-      infantryByTier: {'gilded': 40000, 'armored': 50000, 'super12': 75000, 'super11': 60000, 'tier10': 125000},
-      archersByTier: {'gilded': 40000, 'armored': 50000, 'super12': 75000, 'super11': 65000, 'tier10': 120000},
-      cavalryByTier: {'gilded': 40000, 'armored': 50000, 'super12': 75000, 'super11': 65000, 'tier10': 120000},
-      chariotsByTier: {'gilded': 30000, 'armored': 50000, 'super12': 75000, 'super11': 60000, 'tier10': 135000},
+      infantryByTier: {
+        'gilded': 40000,
+        'armored': 50000,
+        'super12': 75000,
+        'super11': 60000,
+        'tier10': 125000,
+      },
+      archersByTier: {
+        'gilded': 40000,
+        'armored': 50000,
+        'super12': 75000,
+        'super11': 65000,
+        'tier10': 120000,
+      },
+      cavalryByTier: {
+        'gilded': 40000,
+        'armored': 50000,
+        'super12': 75000,
+        'super11': 65000,
+        'tier10': 120000,
+      },
+      chariotsByTier: {
+        'gilded': 30000,
+        'armored': 50000,
+        'super12': 75000,
+        'super11': 60000,
+        'tier10': 135000,
+      },
       wheatDirect: 200000000.0,
       wheatBag: 300000000.0,
       woodDirect: 200000000.0,
@@ -338,7 +376,12 @@ class RealisticTestEnvironmentService {
           troopType: 'infantry',
           armyTier: 'gilded',
           referenceSoldiers: 5000,
-          cycleTime: TrainingCycleTime(days: 0, hours: 8, minutes: 30, seconds: 0),
+          cycleTime: TrainingCycleTime(
+            days: 0,
+            hours: 8,
+            minutes: 30,
+            seconds: 0,
+          ),
           powerPerSoldier: 45.0,
           resourceCosts: TrainingResourceCosts(
             wheat: 2500000,
@@ -358,7 +401,12 @@ class RealisticTestEnvironmentService {
           troopType: 'infantry',
           armyTier: 'super12',
           referenceSoldiers: 4000,
-          cycleTime: TrainingCycleTime(days: 0, hours: 4, minutes: 15, seconds: 0),
+          cycleTime: TrainingCycleTime(
+            days: 0,
+            hours: 4,
+            minutes: 15,
+            seconds: 0,
+          ),
           powerPerSoldier: 35.0,
           resourceCosts: TrainingResourceCosts(
             wheat: 1600000,
@@ -383,10 +431,30 @@ class RealisticTestEnvironmentService {
       gloryLevel: 3,
       princeLevel: 50,
       combatPower: 20000000.0,
-      infantryByTier: {'armored': 25000, 'super12': 35000, 'super11': 35000, 'tier10': 55000},
-      archersByTier: {'armored': 25000, 'super12': 35000, 'super11': 35000, 'tier10': 55000},
-      cavalryByTier: {'armored': 25000, 'super12': 35000, 'super11': 35000, 'tier10': 55000},
-      chariotsByTier: {'armored': 25000, 'super12': 35000, 'super11': 35000, 'tier10': 55000},
+      infantryByTier: {
+        'armored': 25000,
+        'super12': 35000,
+        'super11': 35000,
+        'tier10': 55000,
+      },
+      archersByTier: {
+        'armored': 25000,
+        'super12': 35000,
+        'super11': 35000,
+        'tier10': 55000,
+      },
+      cavalryByTier: {
+        'armored': 25000,
+        'super12': 35000,
+        'super11': 35000,
+        'tier10': 55000,
+      },
+      chariotsByTier: {
+        'armored': 25000,
+        'super12': 35000,
+        'super11': 35000,
+        'tier10': 55000,
+      },
       wheatDirect: 80000000.0,
       wheatBag: 120000000.0,
       woodDirect: 70000000.0,
@@ -419,7 +487,12 @@ class RealisticTestEnvironmentService {
           troopType: 'cavalry',
           armyTier: 'super12',
           referenceSoldiers: 3500,
-          cycleTime: TrainingCycleTime(days: 0, hours: 3, minutes: 45, seconds: 0),
+          cycleTime: TrainingCycleTime(
+            days: 0,
+            hours: 3,
+            minutes: 45,
+            seconds: 0,
+          ),
           powerPerSoldier: 35.0,
           resourceCosts: TrainingResourceCosts(
             wheat: 1400000,
@@ -481,7 +554,12 @@ class RealisticTestEnvironmentService {
           troopType: 'archers',
           armyTier: 'super11',
           referenceSoldiers: 2000,
-          cycleTime: TrainingCycleTime(days: 0, hours: 2, minutes: 10, seconds: 0),
+          cycleTime: TrainingCycleTime(
+            days: 0,
+            hours: 2,
+            minutes: 10,
+            seconds: 0,
+          ),
           powerPerSoldier: 28.0,
           resourceCosts: TrainingResourceCosts(
             wheat: 700000,
@@ -505,10 +583,34 @@ class RealisticTestEnvironmentService {
         playerUid: 'PL-999-01',
         castleName: 'قلعة قائد الحشود (اللاعب 1)',
         troops: const CastleTroopInventory(
-          infantryByTier: {'gilded': 40000, 'armored': 50000, 'super12': 75000, 'super11': 60000, 'tier10': 125000},
-          archersByTier: {'gilded': 40000, 'armored': 50000, 'super12': 75000, 'super11': 65000, 'tier10': 120000},
-          cavalryByTier: {'gilded': 40000, 'armored': 50000, 'super12': 75000, 'super11': 65000, 'tier10': 120000},
-          chariotsByTier: {'gilded': 30000, 'armored': 50000, 'super12': 75000, 'super11': 60000, 'tier10': 135000},
+          infantryByTier: {
+            'gilded': 40000,
+            'armored': 50000,
+            'super12': 75000,
+            'super11': 60000,
+            'tier10': 125000,
+          },
+          archersByTier: {
+            'gilded': 40000,
+            'armored': 50000,
+            'super12': 75000,
+            'super11': 65000,
+            'tier10': 120000,
+          },
+          cavalryByTier: {
+            'gilded': 40000,
+            'armored': 50000,
+            'super12': 75000,
+            'super11': 65000,
+            'tier10': 120000,
+          },
+          chariotsByTier: {
+            'gilded': 30000,
+            'armored': 50000,
+            'super12': 75000,
+            'super11': 60000,
+            'tier10': 135000,
+          },
         ),
         combatPower: 45000000.0,
         recordedAt: DateTime.now().toUtc(),
@@ -519,10 +621,30 @@ class RealisticTestEnvironmentService {
         playerUid: 'PL-999-02',
         castleName: 'قلعة فارس الدعم (اللاعب 2)',
         troops: const CastleTroopInventory(
-          infantryByTier: {'armored': 25000, 'super12': 35000, 'super11': 35000, 'tier10': 55000},
-          archersByTier: {'armored': 25000, 'super12': 35000, 'super11': 35000, 'tier10': 55000},
-          cavalryByTier: {'armored': 25000, 'super12': 35000, 'super11': 35000, 'tier10': 55000},
-          chariotsByTier: {'armored': 25000, 'super12': 35000, 'super11': 35000, 'tier10': 55000},
+          infantryByTier: {
+            'armored': 25000,
+            'super12': 35000,
+            'super11': 35000,
+            'tier10': 55000,
+          },
+          archersByTier: {
+            'armored': 25000,
+            'super12': 35000,
+            'super11': 35000,
+            'tier10': 55000,
+          },
+          cavalryByTier: {
+            'armored': 25000,
+            'super12': 35000,
+            'super11': 35000,
+            'tier10': 55000,
+          },
+          chariotsByTier: {
+            'armored': 25000,
+            'super12': 35000,
+            'super11': 35000,
+            'tier10': 55000,
+          },
         ),
         combatPower: 20000000.0,
         recordedAt: DateTime.now().toUtc(),
@@ -543,7 +665,9 @@ class RealisticTestEnvironmentService {
       ),
     ];
 
-    final armyRecordsRaw = armyRecords.map((r) => jsonEncode(r.toMap())).toList();
+    final armyRecordsRaw = armyRecords
+        .map((r) => jsonEncode(r.toMap()))
+        .toList();
     for (final uid in [
       'usr_test_ko_999',
       'usr_test_coord_999',
@@ -552,7 +676,11 @@ class RealisticTestEnvironmentService {
       'usr_test_player2_999',
       'usr_test_player3_999',
     ]) {
-      final key = _scopeResolver.buildKingdomKey('coordinator_army_records_v1', kingdomNumber: testKingdomNumber, overrideUserId: uid);
+      final key = _scopeResolver.buildKingdomKey(
+        'coordinator_army_records_v1',
+        kingdomNumber: testKingdomNumber,
+        overrideUserId: uid,
+      );
       await prefs.setStringList(key, armyRecordsRaw);
       trackedKeys.add(key);
     }
@@ -566,7 +694,9 @@ class RealisticTestEnvironmentService {
       'created_at': DateTime.now().toUtc().toIso8601String(),
       'kingdom_number': testKingdomNumber,
       'kingdom_name': testKingdomName,
-      'user_ids': testAccountsDefinitions.map((a) => a['id'] as String).toList(),
+      'user_ids': testAccountsDefinitions
+          .map((a) => a['id'] as String)
+          .toList(),
       'war_ids': [
         'war_test_999_ongoing',
         'war_test_999_completed',
@@ -674,7 +804,11 @@ class RealisticTestEnvironmentService {
       speedups: speedups,
     );
 
-    final profKey = _scopeResolver.buildKingdomKey('player_profile_v1', kingdomNumber: testKingdomNumber, overrideUserId: userId);
+    final profKey = _scopeResolver.buildKingdomKey(
+      'player_profile_v1',
+      kingdomNumber: testKingdomNumber,
+      overrideUserId: userId,
+    );
     await prefs.setString(profKey, jsonEncode(profile.toMap()));
     trackedKeys.add(profKey);
 
@@ -714,7 +848,8 @@ class RealisticTestEnvironmentService {
       durationHours: 4,
       updateCount: 4,
       graceMinutes: 10,
-      coordinatorInstructions: 'معركة نشطة لتجربة دورة الاستهلاك والاعتماد الميداني.',
+      coordinatorInstructions:
+          'معركة نشطة لتجربة دورة الاستهلاك والاعتماد الميداني.',
       isSettled: false,
     );
 
@@ -1002,47 +1137,79 @@ class RealisticTestEnvironmentService {
     ];
 
     for (final uid in allMemberUids) {
-      final warsKey = _scopeResolver.buildKingdomKey('wars_list_v1', kingdomNumber: testKingdomNumber, overrideUserId: uid);
+      final warsKey = _scopeResolver.buildKingdomKey(
+        'wars_list_v1',
+        kingdomNumber: testKingdomNumber,
+        overrideUserId: uid,
+      );
       await prefs.setStringList(warsKey, allWarsRaw);
       trackedKeys.add(warsKey);
 
       // الحرب 1
       final p1Key = _scopeResolver.buildKey('war_participants_$war1Id', uid);
-      await prefs.setStringList(p1Key, participants1.map((p) => jsonEncode(p.toMap())).toList());
+      await prefs.setStringList(
+        p1Key,
+        participants1.map((p) => jsonEncode(p.toMap())).toList(),
+      );
       trackedKeys.add(p1Key);
 
       final int1Key = _scopeResolver.buildKey('war_intervals_$war1Id', uid);
-      await prefs.setStringList(int1Key, intervals1.map((i) => jsonEncode(i.toMap())).toList());
+      await prefs.setStringList(
+        int1Key,
+        intervals1.map((i) => jsonEncode(i.toMap())).toList(),
+      );
       trackedKeys.add(int1Key);
 
       final ent1Key = _scopeResolver.buildKey('war_entries_$war1Id', uid);
-      await prefs.setStringList(ent1Key, entries1.map((e) => jsonEncode(e.toMap())).toList());
+      await prefs.setStringList(
+        ent1Key,
+        entries1.map((e) => jsonEncode(e.toMap())).toList(),
+      );
       trackedKeys.add(ent1Key);
 
       final snap1Key = _scopeResolver.buildKey('war_snapshots_$war1Id', uid);
-      await prefs.setStringList(snap1Key, snapshots1.map((s) => jsonEncode(s.toMap())).toList());
+      await prefs.setStringList(
+        snap1Key,
+        snapshots1.map((s) => jsonEncode(s.toMap())).toList(),
+      );
       trackedKeys.add(snap1Key);
 
       // الحرب 2
       final p2Key = _scopeResolver.buildKey('war_participants_$war2Id', uid);
-      await prefs.setStringList(p2Key, participants2.map((p) => jsonEncode(p.toMap())).toList());
+      await prefs.setStringList(
+        p2Key,
+        participants2.map((p) => jsonEncode(p.toMap())).toList(),
+      );
       trackedKeys.add(p2Key);
 
       final snap2Key = _scopeResolver.buildKey('war_snapshots_$war2Id', uid);
-      await prefs.setStringList(snap2Key, snapshots2.map((s) => jsonEncode(s.toMap())).toList());
+      await prefs.setStringList(
+        snap2Key,
+        snapshots2.map((s) => jsonEncode(s.toMap())).toList(),
+      );
       trackedKeys.add(snap2Key);
 
-      final settle2Key = _scopeResolver.buildKingdomKey('war_settlement_$war2Id', kingdomNumber: testKingdomNumber, overrideUserId: uid);
+      final settle2Key = _scopeResolver.buildKingdomKey(
+        'war_settlement_$war2Id',
+        kingdomNumber: testKingdomNumber,
+        overrideUserId: uid,
+      );
       await prefs.setString(settle2Key, jsonEncode(settlementRecord2.toMap()));
       trackedKeys.add(settle2Key);
 
       // الحرب 3
       final p3Key = _scopeResolver.buildKey('war_participants_$war3Id', uid);
-      await prefs.setStringList(p3Key, participants3.map((p) => jsonEncode(p.toMap())).toList());
+      await prefs.setStringList(
+        p3Key,
+        participants3.map((p) => jsonEncode(p.toMap())).toList(),
+      );
       trackedKeys.add(p3Key);
 
       final snap3Key = _scopeResolver.buildKey('war_snapshots_$war3Id', uid);
-      await prefs.setStringList(snap3Key, snapshots3.map((s) => jsonEncode(s.toMap())).toList());
+      await prefs.setStringList(
+        snap3Key,
+        snapshots3.map((s) => jsonEncode(s.toMap())).toList(),
+      );
       trackedKeys.add(snap3Key);
     }
   }
@@ -1076,7 +1243,9 @@ class RealisticTestEnvironmentService {
       final map = jsonDecode(rawRegistry) as Map<String, dynamic>;
       final userIds = List<String>.from(map['user_ids'] as List? ?? []);
       final warIds = List<String>.from(map['war_ids'] as List? ?? []);
-      final registeredKeys = List<String>.from(map['storage_keys'] as List? ?? []);
+      final registeredKeys = List<String>.from(
+        map['storage_keys'] as List? ?? [],
+      );
 
       // مطابقة المفاتيح الموجودة فعلياً في SharedPreferences
       final existingKeys = <String>[];
@@ -1088,7 +1257,10 @@ class RealisticTestEnvironmentService {
 
       final accountsList = testAccountsDefinitions
           .where((a) => userIds.contains(a['id']))
-          .map((a) => '${a['name']} (${a['email']}) - [${(a['role'] as AppRole).titleArabic}]')
+          .map(
+            (a) =>
+                '${a['name']} (${a['email']}) - [${(a['role'] as AppRole).titleArabic}]',
+          )
           .toList();
 
       final warsList = [
@@ -1109,7 +1281,8 @@ class RealisticTestEnvironmentService {
         storageKeysCount: existingKeys.length,
         storageKeys: existingKeys,
         canSafelyDelete: true,
-        message: 'تم تحديد ${existingKeys.length} مفتاح تخزين دائم و ${userIds.length} حسابات تجريبية تابعة لمجموعة $batchId حصراً. لا توجد أي بيانات حقيقية معرضة للحذف.',
+        message:
+            'تم تحديد ${existingKeys.length} مفتاح تخزين دائم و ${userIds.length} حسابات تجريبية تابعة لمجموعة $batchId حصراً. لا توجد أي بيانات حقيقية معرضة للحذف.',
       );
     } catch (e) {
       return CleanupDryRunSummary(
@@ -1137,7 +1310,9 @@ class RealisticTestEnvironmentService {
     required bool confirm,
   }) async {
     if (!confirm) {
-      throw Exception('تم رفض العملية: يجب تقديم تأكيد صريح (confirm: true) لتنفيذ الحذف.');
+      throw Exception(
+        'تم رفض العملية: يجب تقديم تأكيد صريح (confirm: true) لتنفيذ الحذف.',
+      );
     }
 
     final prefs = await SharedPreferences.getInstance();
@@ -1153,12 +1328,16 @@ class RealisticTestEnvironmentService {
 
     final map = jsonDecode(rawRegistry) as Map<String, dynamic>;
     final userIds = List<String>.from(map['user_ids'] as List? ?? []);
-    final registeredKeys = List<String>.from(map['storage_keys'] as List? ?? []);
+    final registeredKeys = List<String>.from(
+      map['storage_keys'] as List? ?? [],
+    );
 
     int deletedKeys = 0;
     for (final key in registeredKeys) {
       // حراسة أمان إضافية: التأكد أن المفتاح يخص إما نطاق معرفات الاختبار أو المملكة 999
-      final isSafelyScoped = userIds.any((uid) => key.contains(uid)) || key.contains('k$testKingdomNumber');
+      final isSafelyScoped =
+          userIds.any((uid) => key.contains(uid)) ||
+          key.contains('k$testKingdomNumber');
       if (isSafelyScoped && prefs.containsKey(key)) {
         await prefs.remove(key);
         deletedKeys++;
@@ -1187,7 +1366,8 @@ class RealisticTestEnvironmentService {
       success: true,
       deletedKeysCount: deletedKeys,
       deletedAccountsCount: deletedAccounts,
-      message: 'تم تنظيف بيئة الاختبار بنجاح: تم حذف $deletedKeys مفتاح تخزين و $deletedAccounts حسابات اختبار دون المساس بأي بيانات حقيقية.',
+      message:
+          'تم تنظيف بيئة الاختبار بنجاح: تم حذف $deletedKeys مفتاح تخزين و $deletedAccounts حسابات اختبار دون المساس بأي بيانات حقيقية.',
     );
   }
 }

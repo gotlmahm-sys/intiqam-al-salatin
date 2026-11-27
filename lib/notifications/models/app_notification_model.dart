@@ -1,9 +1,4 @@
-enum NotificationCategory {
-  war,
-  shield,
-  coordinator,
-  system,
-}
+enum NotificationCategory { war, shield, coordinator, system }
 
 /// نموذج الإشعار التكتيكي داخل التطبيق [REQ-51]
 class AppNotification {
@@ -76,7 +71,9 @@ class AppNotification {
         (c) => c.name == json['category'],
         orElse: () => NotificationCategory.system,
       ),
-      createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '')?.toUtc() ?? DateTime.now().toUtc(),
+      createdAt:
+          DateTime.tryParse(json['createdAt'] as String? ?? '')?.toUtc() ??
+          DateTime.now().toUtc(),
       isRead: json['isRead'] as bool? ?? false,
       isDismissed: json['isDismissed'] as bool? ?? false,
       relatedWarId: json['relatedWarId'] as String?,

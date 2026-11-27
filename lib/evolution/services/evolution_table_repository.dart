@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -12,14 +13,29 @@ import 'seed_titan_table_data.dart';
 abstract class EvolutionTableRepository {
   Future<List<EvolutionCategory>> getCategories({bool includeInactive = false});
   Future<void> saveCategory(EvolutionCategory category, {AppRole? callerRole});
-  Future<void> deleteCategory(String categoryId, {AppRole? callerRole, bool permanent = false});
+  Future<void> deleteCategory(
+    String categoryId, {
+    AppRole? callerRole,
+    bool permanent = false,
+  });
 
   Future<List<EvolutionTable>> getAllTables({AppRole? callerRole});
-  Future<List<EvolutionTable>> getPublishedTables({String? categoryId, String? query});
+  Future<List<EvolutionTable>> getPublishedTables({
+    String? categoryId,
+    String? query,
+  });
   Future<EvolutionTable?> getTableById(String tableId);
   Future<void> saveTable(EvolutionTable table, {AppRole? callerRole});
-  Future<void> updateTableStatus(String tableId, EvolutionTableStatus status, {AppRole? callerRole});
-  Future<void> deleteTable(String tableId, {AppRole? callerRole, bool permanent = false});
+  Future<void> updateTableStatus(
+    String tableId,
+    EvolutionTableStatus status, {
+    AppRole? callerRole,
+  });
+  Future<void> deleteTable(
+    String tableId, {
+    AppRole? callerRole,
+    bool permanent = false,
+  });
 }
 
 /// التنفيذ المحلي لمستودع جداول التطوير مع حراسة صلاحيات المالك والتخزين الدائم
@@ -29,9 +45,8 @@ class LocalEvolutionTableRepository implements EvolutionTableRepository {
 
   final SupabaseAuthService _authService;
 
-  LocalEvolutionTableRepository({
-    SupabaseAuthService? authService,
-  }) : _authService = authService ?? SupabaseAuthService.instance;
+  LocalEvolutionTableRepository({SupabaseAuthService? authService})
+    : _authService = authService ?? SupabaseAuthService.instance;
 
   /// حراسة صلاحيات المالك في طبقة البيانات [AI_RULES: §3 & REQ-48]
   Future<void> _assertOwnerRole(AppRole? overrideRole) async {
@@ -107,7 +122,9 @@ class LocalEvolutionTableRepository implements EvolutionTableRepository {
   }
 
   @override
-  Future<List<EvolutionCategory>> getCategories({bool includeInactive = false}) async {
+  Future<List<EvolutionCategory>> getCategories({
+    bool includeInactive = false,
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await _ensureInitialSeed(prefs);
@@ -129,7 +146,10 @@ class LocalEvolutionTableRepository implements EvolutionTableRepository {
   }
 
   @override
-  Future<void> saveCategory(EvolutionCategory category, {AppRole? callerRole}) async {
+  Future<void> saveCategory(
+    EvolutionCategory category, {
+    AppRole? callerRole,
+  }) async {
     await _assertOwnerRole(callerRole);
 
     final prefs = await SharedPreferences.getInstance();
@@ -151,7 +171,11 @@ class LocalEvolutionTableRepository implements EvolutionTableRepository {
   }
 
   @override
-  Future<void> deleteCategory(String categoryId, {AppRole? callerRole, bool permanent = false}) async {
+  Future<void> deleteCategory(
+    String categoryId, {
+    AppRole? callerRole,
+    bool permanent = false,
+  }) async {
     await _assertOwnerRole(callerRole);
 
     final prefs = await SharedPreferences.getInstance();
@@ -209,14 +233,25 @@ class LocalEvolutionTableRepository implements EvolutionTableRepository {
 
       if (query != null && query.trim().isNotEmpty) {
         final rawQ = query.trim().toLowerCase();
-        final q = rawQ.replaceAll('لـ', '').replaceAll('ل ', '').replaceAll('ليفيل', 'ليفل').trim();
+        final q = rawQ
+            .replaceAll('لـ', '')
+            .replaceAll('ل ', '')
+            .replaceAll('ليفيل', 'ليفل')
+            .trim();
         list = list.where((t) {
-          final nameNorm = t.tableName.toLowerCase().replaceAll('لـ', '').replaceAll('ل ', '').replaceAll('ليفيل', 'ليفل').trim();
+          final nameNorm = t.tableName
+              .toLowerCase()
+              .replaceAll('لـ', '')
+              .replaceAll('ل ', '')
+              .replaceAll('ليفيل', 'ليفل')
+              .trim();
           return nameNorm.contains(q) ||
               t.tableName.toLowerCase().contains(rawQ) ||
               t.evolutionType.toLowerCase().contains(rawQ) ||
               (t.description?.toLowerCase().contains(rawQ) ?? false) ||
-              t.keywords.any((k) => k.toLowerCase().replaceAll('ليفيل', 'ليفل').contains(q)) ||
+              t.keywords.any(
+                (k) => k.toLowerCase().replaceAll('ليفيل', 'ليفل').contains(q),
+              ) ||
               t.rates.any((r) => r.name.toLowerCase().contains(rawQ)) ||
               t.resources.any((r) => r.toLowerCase().contains(rawQ));
         }).toList();
@@ -286,7 +321,11 @@ class LocalEvolutionTableRepository implements EvolutionTableRepository {
   }
 
   @override
-  Future<void> deleteTable(String tableId, {AppRole? callerRole, bool permanent = false}) async {
+  Future<void> deleteTable(
+    String tableId, {
+    AppRole? callerRole,
+    bool permanent = false,
+  }) async {
     await _assertOwnerRole(callerRole);
 
     if (permanent) {

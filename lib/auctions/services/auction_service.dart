@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -26,11 +27,12 @@ class TacticalAuctionService {
     StorageScopeResolver? scopeResolver,
     SupabaseAuthService? authService,
     String? scopedUserId,
-  }) : _scopeResolver = scopeResolver ??
-            StorageScopeResolver(
-              authService: authService,
-              fixedUserId: scopedUserId,
-            );
+  }) : _scopeResolver =
+           scopeResolver ??
+           StorageScopeResolver(
+             authService: authService,
+             fixedUserId: scopedUserId,
+           );
 
   /// إنشاء مزاد تكتيكي جديد مع التحقق
   Future<TacticalAuctionItem> createAuction({
@@ -44,10 +46,14 @@ class TacticalAuctionService {
     String? overrideUserId,
   }) async {
     if (startingBidCoins <= 0) {
-      throw const AuctionValidationException('قيمة بداية المزاد يجب أن تكون أكبر من صفر.');
+      throw const AuctionValidationException(
+        'قيمة بداية المزاد يجب أن تكون أكبر من صفر.',
+      );
     }
     if (duration.inSeconds <= 0) {
-      throw const AuctionValidationException('مدة المزاد يجب أن تكون في المستقبل.');
+      throw const AuctionValidationException(
+        'مدة المزاد يجب أن تكون في المستقبل.',
+      );
     }
 
     final now = DateTime.now().toUtc();
@@ -65,7 +71,10 @@ class TacticalAuctionService {
     );
 
     final prefs = await SharedPreferences.getInstance();
-    final all = await getAuctions(kingdomId: kingdomId, overrideUserId: overrideUserId);
+    final all = await getAuctions(
+      kingdomId: kingdomId,
+      overrideUserId: overrideUserId,
+    );
     all.add(auction);
 
     final encoded = jsonEncode(all.map((a) => a.toMap()).toList());
@@ -118,7 +127,10 @@ class TacticalAuctionService {
     DateTime? testCurrentTime,
     String? overrideUserId,
   }) async {
-    final auctions = await getAuctions(kingdomId: kingdomId, overrideUserId: overrideUserId);
+    final auctions = await getAuctions(
+      kingdomId: kingdomId,
+      overrideUserId: overrideUserId,
+    );
     final index = auctions.indexWhere((a) => a.id == auctionId);
     if (index == -1) {
       throw const AuctionValidationException('المزاد المطلوب غير موجود.');
@@ -129,7 +141,9 @@ class TacticalAuctionService {
 
     // فحص انتهاء الوقت
     if (auction.isExpiredAt(now) || auction.status != AuctionStatus.active) {
-      throw const AuctionValidationException('هذا المزاد منتهٍ أو مغلق، لا يمكن المزايدة عليه.');
+      throw const AuctionValidationException(
+        'هذا المزاد منتهٍ أو مغلق، لا يمكن المزايدة عليه.',
+      );
     }
 
     // فحص الحد الأدنى للمزايدة
@@ -168,7 +182,12 @@ class TacticalAuctionService {
     );
 
     // حفظ سجل المزايدات التراكمي للمزاد
-    await _appendBidRecord(prefs, kingdomId, bid, overrideUserId: overrideUserId);
+    await _appendBidRecord(
+      prefs,
+      kingdomId,
+      bid,
+      overrideUserId: overrideUserId,
+    );
 
     return updatedAuction;
   }
@@ -211,7 +230,10 @@ class TacticalAuctionService {
     required String auctionId,
     String? overrideUserId,
   }) async {
-    final auctions = await getAuctions(kingdomId: kingdomId, overrideUserId: overrideUserId);
+    final auctions = await getAuctions(
+      kingdomId: kingdomId,
+      overrideUserId: overrideUserId,
+    );
     final index = auctions.indexWhere((a) => a.id == auctionId);
     if (index == -1) {
       throw const AuctionValidationException('المزاد المطلوب غير موجود.');

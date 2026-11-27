@@ -12,35 +12,37 @@ class AppDevicePreview {
     ),
   );
 
-  static final DeviceInfo samsungS24Ultra =
-      Devices.android.samsungGalaxyNote20Ultra.copyWith(
-    name: 'Samsung Galaxy S24 Ultra',
-    identifier: const DeviceIdentifier(
-      TargetPlatform.android,
-      DeviceType.phone,
-      'samsung_s24_ultra',
-    ),
-  );
+  static final DeviceInfo samsungS24Ultra = Devices
+      .android
+      .samsungGalaxyNote20Ultra
+      .copyWith(
+        name: 'Samsung Galaxy S24 Ultra',
+        identifier: const DeviceIdentifier(
+          TargetPlatform.android,
+          DeviceType.phone,
+          'samsung_s24_ultra',
+        ),
+      );
 
-  static final DeviceInfo xiaomiRedmiNote12 =
-      Devices.android.samsungGalaxyA50.copyWith(
-    name: 'Xiaomi Redmi Note 12',
-    identifier: const DeviceIdentifier(
-      TargetPlatform.android,
-      DeviceType.phone,
-      'xiaomi_redmi_note_12',
-    ),
-  );
+  static final DeviceInfo xiaomiRedmiNote12 = Devices.android.samsungGalaxyA50
+      .copyWith(
+        name: 'Xiaomi Redmi Note 12',
+        identifier: const DeviceIdentifier(
+          TargetPlatform.android,
+          DeviceType.phone,
+          'xiaomi_redmi_note_12',
+        ),
+      );
 
   /// قائمة الأجهزة المتاحة للاختيار المباشر
   static List<DeviceInfo> get supportedDevices => [
-        iPhone17ProMax,
-        samsungS24Ultra,
-        xiaomiRedmiNote12,
-        Devices.ios.iPhone16ProMax,
-        Devices.ios.iPhone15Pro,
-        Devices.android.googlePixel9ProXL,
-        Devices.android.samsungGalaxyS25,
-        Devices.ios.iPadPro11Inches,
-      ];
+    iPhone17ProMax,
+    samsungS24Ultra,
+    xiaomiRedmiNote12,
+    Devices.ios.iPhone16ProMax,
+    Devices.ios.iPhone15Pro,
+    Devices.android.googlePixel9ProXL,
+    Devices.android.samsungGalaxyS25,
+    Devices.ios.iPadPro11Inches,
+  ];
 }

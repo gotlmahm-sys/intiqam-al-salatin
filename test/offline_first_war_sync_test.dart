@@ -26,12 +26,20 @@ class FakeSupabaseWarRepository extends SupabaseWarRepository {
   FakeSupabaseWarRepository() : super(client: null);
 
   @override
-  Future<List<WarEntity>> fetchWars({String? kingdomId, int? kingdomNumber}) async {
+  Future<List<WarEntity>> fetchWars({
+    String? kingdomId,
+    int? kingdomNumber,
+    bool asOpponent = false,
+  }) async {
     fetchWarsCallCount++;
     if (shouldFail) throw Exception(failureReason);
     return remoteWars.values.where((w) {
-      if (kingdomId != null && w.kingdomId != null && w.kingdomId != kingdomId) return false;
-      if (kingdomNumber != null && w.kingdomNumber != null && w.kingdomNumber != kingdomNumber) return false;
+      if (kingdomId != null && w.kingdomId != null && w.kingdomId != kingdomId)
+        return false;
+      if (kingdomNumber != null &&
+          w.kingdomNumber != null &&
+          w.kingdomNumber != kingdomNumber)
+        return false;
       return true;
     }).toList();
   }
@@ -137,7 +145,9 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     fakeRemote = FakeSupabaseWarRepository();
-    connectivityMonitor = SimpleNetworkConnectivityMonitor(initialConnected: true);
+    connectivityMonitor = SimpleNetworkConnectivityMonitor(
+      initialConnected: true,
+    );
     localRepo = LocalWarRepository();
 
     repository = OfflineFirstWarRepository(
@@ -188,7 +198,10 @@ void main() {
       expect(result.pushedWarsCount, 1);
       expect(result.pushedEntriesCount, 1);
       expect(fakeRemote.remoteWars.containsKey(war.id), isTrue);
-      expect(fakeRemote.remoteEntries[war.id]?.any((e) => e.id == entry.id), isTrue);
+      expect(
+        fakeRemote.remoteEntries[war.id]?.any((e) => e.id == entry.id),
+        isTrue,
+      );
 
       // التأكد من تحديث حالة الإدخال محلياً إلى متزامن
       final localEntries = await localRepo.getEntries(war.id);
@@ -298,8 +311,16 @@ void main() {
       // التحقق من الدمج: كِلا التعديلين محفوظان دون إسقاط أي منهما!
       final entriesAfterMerge = await localRepo.getEntries(warId);
       final merged = entriesAfterMerge.firstWhere((e) => e.id == entryId);
-      expect(merged.armyLost, 50000, reason: 'تعديل الخسائر المحلي يجب ألا يُفقد');
-      expect(merged.speedupsUsed, 120.0, reason: 'تعديل التسريعات السحابي يجب ألا يُفقد');
+      expect(
+        merged.armyLost,
+        50000,
+        reason: 'تعديل الخسائر المحلي يجب ألا يُفقد',
+      );
+      expect(
+        merged.speedupsUsed,
+        120.0,
+        reason: 'تعديل التسريعات السحابي يجب ألا يُفقد',
+      );
     });
 
     test('4. رفض تغيير ينتمي إلى مملكة أخرى (Kingdom Isolation)', () async {
@@ -395,107 +416,126 @@ void main() {
 
       // التأكد من دفع التغيير تلقائياً بعد عودة الاتصال
       expect(fakeRemote.remoteWars.containsKey(war.id), isTrue);
-      expect(fakeRemote.remoteEntries[war.id]?.any((e) => e.id == 'entry_reconnect_1'), isTrue);
+      expect(
+        fakeRemote.remoteEntries[war.id]?.any(
+          (e) => e.id == 'entry_reconnect_1',
+        ),
+        isTrue,
+      );
 
       final localEntries = await localRepo.getEntries(war.id);
       expect(localEntries.first.syncStatus, EntrySyncStatus.synced);
     });
 
-    test('7. منع تكرار تطبيق العملية عند إعادة المحاولة (Idempotent Sync)', () async {
-      final war = WarEntity(
-        id: 'war_idempotent_1',
-        title: 'معركة عدم التكرار',
-        startTime: DateTime.utc(2026, 10, 26, 10, 0),
-        kingdomNumber: 750,
-      );
-      final entry = WarEntry(
-        id: 'entry_idempotent_1',
-        warId: war.id,
-        intervalId: 'itv_1',
-        playerId: 'player_idempotent',
-        intervalNumber: 1,
-        recordedAt: DateTime.utc(2026, 10, 26, 10, 15),
-        entrySource: EntrySource.onTime,
-        armyLost: 7000,
-        syncStatus: EntrySyncStatus.pendingSync,
-        kingdomNumber: 750,
-      );
+    test(
+      '7. منع تكرار تطبيق العملية عند إعادة المحاولة (Idempotent Sync)',
+      () async {
+        final war = WarEntity(
+          id: 'war_idempotent_1',
+          title: 'معركة عدم التكرار',
+          startTime: DateTime.utc(2026, 10, 26, 10, 0),
+          kingdomNumber: 750,
+        );
+        final entry = WarEntry(
+          id: 'entry_idempotent_1',
+          warId: war.id,
+          intervalId: 'itv_1',
+          playerId: 'player_idempotent',
+          intervalNumber: 1,
+          recordedAt: DateTime.utc(2026, 10, 26, 10, 15),
+          entrySource: EntrySource.onTime,
+          armyLost: 7000,
+          syncStatus: EntrySyncStatus.pendingSync,
+          kingdomNumber: 750,
+        );
 
-      await repository.saveWar(war, callerRole: AppRole.coordinator);
-      await repository.saveEntry(entry);
+        await repository.saveWar(war, callerRole: AppRole.coordinator);
+        await repository.saveEntry(entry);
 
-      // المحاولة الأولى
-      final res1 = await repository.syncAll(kingdomNumber: 750);
-      expect(res1.pushedEntriesCount, 1);
-      final initialUpsertCalls = fakeRemote.upsertEntryCallCount;
+        // المحاولة الأولى
+        final res1 = await repository.syncAll(kingdomNumber: 750);
+        expect(res1.pushedEntriesCount, 1);
+        final initialUpsertCalls = fakeRemote.upsertEntryCallCount;
 
-      // المحاولة الثانية دون أي تعديلات جديدة
-      final res2 = await repository.syncAll(kingdomNumber: 750);
-      expect(res2.pushedEntriesCount, 0, reason: 'السجلات المتزامنة يجب ألا يُعاد رفعها مراراً بلا داعٍ');
-      expect(fakeRemote.upsertEntryCallCount, initialUpsertCalls);
-    });
+        // المحاولة الثانية دون أي تعديلات جديدة
+        final res2 = await repository.syncAll(kingdomNumber: 750);
+        expect(
+          res2.pushedEntriesCount,
+          0,
+          reason: 'السجلات المتزامنة يجب ألا يُعاد رفعها مراراً بلا داعٍ',
+        );
+        expect(fakeRemote.upsertEntryCallCount, initialUpsertCalls);
+      },
+    );
 
-    test('8. الحفاظ على سجلات التعارض عبر عمليات الحفظ والدمج المتكررة', () async {
-      const warId = 'war_conflict_log_test';
-      const entryId = 'entry_conflict_log_1';
+    test(
+      '8. الحفاظ على سجلات التعارض عبر عمليات الحفظ والدمج المتكررة',
+      () async {
+        const warId = 'war_conflict_log_test';
+        const entryId = 'entry_conflict_log_1';
 
-      final war = WarEntity(
-        id: warId,
-        title: 'معركة استمرارية سجل التعارض',
-        startTime: DateTime.utc(2026, 10, 27, 10, 0),
-        kingdomNumber: 750,
-      );
-      await localRepo.saveWar(war);
+        final war = WarEntity(
+          id: warId,
+          title: 'معركة استمرارية سجل التعارض',
+          startTime: DateTime.utc(2026, 10, 27, 10, 0),
+          kingdomNumber: 750,
+        );
+        await localRepo.saveWar(war);
 
-      // نسخة محلية تحمل تعديلاً على speedupsUsed
-      final localEntry = WarEntry(
-        id: entryId,
-        warId: warId,
-        intervalId: 'itv_1',
-        playerId: 'player_1',
-        intervalNumber: 1,
-        recordedAt: DateTime.utc(2026, 10, 27, 10, 5),
-        entrySource: EntrySource.onTime,
-        speedupsUsed: 50.0,
-        syncStatus: EntrySyncStatus.pendingSync,
-        kingdomNumber: 750,
-      );
-      await localRepo.saveEntry(localEntry);
+        // نسخة محلية تحمل تعديلاً على speedupsUsed
+        final localEntry = WarEntry(
+          id: entryId,
+          warId: warId,
+          intervalId: 'itv_1',
+          playerId: 'player_1',
+          intervalNumber: 1,
+          recordedAt: DateTime.utc(2026, 10, 27, 10, 5),
+          entrySource: EntrySource.onTime,
+          speedupsUsed: 50.0,
+          syncStatus: EntrySyncStatus.pendingSync,
+          kingdomNumber: 750,
+        );
+        await localRepo.saveEntry(localEntry);
 
-      // نسخة سحابية متنافسة تحمل قيمة أخرى
-      final cloudEntry = WarEntry(
-        id: entryId,
-        warId: warId,
-        intervalId: 'itv_1',
-        playerId: 'player_1',
-        intervalNumber: 1,
-        recordedAt: DateTime.utc(2026, 10, 27, 10, 10),
-        entrySource: EntrySource.onTime,
-        speedupsUsed: 75.0,
-        syncStatus: EntrySyncStatus.synced,
-        kingdomNumber: 750,
-      );
-      fakeRemote.remoteWars[warId] = war;
-      fakeRemote.remoteEntries[warId] = [cloudEntry];
+        // نسخة سحابية متنافسة تحمل قيمة أخرى
+        final cloudEntry = WarEntry(
+          id: entryId,
+          warId: warId,
+          intervalId: 'itv_1',
+          playerId: 'player_1',
+          intervalNumber: 1,
+          recordedAt: DateTime.utc(2026, 10, 27, 10, 10),
+          entrySource: EntrySource.onTime,
+          speedupsUsed: 75.0,
+          syncStatus: EntrySyncStatus.synced,
+          kingdomNumber: 750,
+        );
+        fakeRemote.remoteWars[warId] = war;
+        fakeRemote.remoteEntries[warId] = [cloudEntry];
 
-      // الدمج الأول
-      await repository.syncAll(kingdomNumber: 750);
+        // الدمج الأول
+        await repository.syncAll(kingdomNumber: 750);
 
-      final mergedEntries = await localRepo.getEntries(warId);
-      final firstMerge = mergedEntries.firstWhere((e) => e.id == entryId);
-      expect(firstMerge.conflictLog, isNotNull);
-      final history1 = (firstMerge.conflictLog!['audit_history'] as List);
-      expect(history1.length, greaterThanOrEqualTo(1));
-      expect(history1.first['old_value'], 50.0);
+        final mergedEntries = await localRepo.getEntries(warId);
+        final firstMerge = mergedEntries.firstWhere((e) => e.id == entryId);
+        expect(firstMerge.conflictLog, isNotNull);
+        final history1 = (firstMerge.conflictLog!['audit_history'] as List);
+        expect(history1.length, greaterThanOrEqualTo(1));
+        expect(history1.first['old_value'], 50.0);
 
-      // محاولة دمج ثانية للتأكد من عدم محو السجل التاريخي
-      await repository.syncAll(kingdomNumber: 750);
+        // محاولة دمج ثانية للتأكد من عدم محو السجل التاريخي
+        await repository.syncAll(kingdomNumber: 750);
 
-      final finalEntries = await localRepo.getEntries(warId);
-      final secondMerge = finalEntries.firstWhere((e) => e.id == entryId);
-      final history2 = (secondMerge.conflictLog!['audit_history'] as List);
-      expect(history2.length, greaterThanOrEqualTo(1), reason: 'سجل التدقيق يجب ألا يُمحى بتكرار عمليات الدمج');
-    });
+        final finalEntries = await localRepo.getEntries(warId);
+        final secondMerge = finalEntries.firstWhere((e) => e.id == entryId);
+        final history2 = (secondMerge.conflictLog!['audit_history'] as List);
+        expect(
+          history2.length,
+          greaterThanOrEqualTo(1),
+          reason: 'سجل التدقيق يجب ألا يُمحى بتكرار عمليات الدمج',
+        );
+      },
+    );
 
     test('9. عدم إلغاء تسوية نهائية لمعركة معتمدة ومسوّاة (Settlement Immutability)', () async {
       const warId = 'war_settled_protect_1';
@@ -550,10 +590,17 @@ void main() {
       // محاولة المزامنة مع سحابة ترجع خطأ
       final result = await repository.syncAll(kingdomNumber: 750);
 
-      expect(result.success, isFalse, reason: 'لا يجوز عرض العملية كناجحة عند فشل السحابة');
+      expect(
+        result.success,
+        isFalse,
+        reason: 'لا يجوز عرض العملية كناجحة عند فشل السحابة',
+      );
       expect(result.error, contains('503 Service Unavailable'));
       expect(repository.currentSyncStatus.phase, WarSyncPhase.error);
-      expect(repository.currentSyncStatus.lastError, contains('503 Service Unavailable'));
+      expect(
+        repository.currentSyncStatus.lastError,
+        contains('503 Service Unavailable'),
+      );
     });
   });
 }

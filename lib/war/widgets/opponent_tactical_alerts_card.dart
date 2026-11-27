@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../theme.dart';
 import '../models/opponent_tactical_alert.dart';
 import '../models/war_models.dart';
@@ -21,10 +22,12 @@ class OpponentTacticalAlertsCard extends StatefulWidget {
   });
 
   @override
-  State<OpponentTacticalAlertsCard> createState() => _OpponentTacticalAlertsCardState();
+  State<OpponentTacticalAlertsCard> createState() =>
+      _OpponentTacticalAlertsCardState();
 }
 
-class _OpponentTacticalAlertsCardState extends State<OpponentTacticalAlertsCard> {
+class _OpponentTacticalAlertsCardState
+    extends State<OpponentTacticalAlertsCard> {
   late List<OpponentTacticalAlert> _alerts;
 
   @override
@@ -42,11 +45,14 @@ class _OpponentTacticalAlertsCardState extends State<OpponentTacticalAlertsCard>
           opponentLeaderName: firstOpp.leaderName,
           conditionType: OpponentConditionType.marchLaunched,
           thresholdValue: 1.0,
-          alertMessage: 'انطلاق مسيرة هجومية من الخصم مملكة #${firstOpp.kingdomNumber}',
+          alertMessage:
+              'انطلاق مسيرة هجومية من الخصم مملكة #${firstOpp.kingdomNumber}',
           suggestedAction: 'تفعيل درع الحماية وتحضير تعزيزات القصر',
           isTriggered: firstOpp.marchStatus == MarchStatus.marching,
           createdAt: DateTime.now().toUtc(),
-          triggeredAt: firstOpp.marchStatus == MarchStatus.marching ? DateTime.now().toUtc() : null,
+          triggeredAt: firstOpp.marchStatus == MarchStatus.marching
+              ? DateTime.now().toUtc()
+              : null,
         ),
         OpponentTacticalAlert(
           id: 'alert_trait_${firstOpp.id}',
@@ -60,7 +66,9 @@ class _OpponentTacticalAlertsCardState extends State<OpponentTacticalAlertsCard>
           suggestedAction: 'فرصة للهجوم التكتيكي بفرسان المملكة',
           isTriggered: firstOpp.currentTraits.infantry < 2,
           createdAt: DateTime.now().toUtc(),
-          triggeredAt: firstOpp.currentTraits.infantry < 2 ? DateTime.now().toUtc() : null,
+          triggeredAt: firstOpp.currentTraits.infantry < 2
+              ? DateTime.now().toUtc()
+              : null,
         ),
       ];
     }
@@ -77,9 +85,9 @@ class _OpponentTacticalAlertsCardState extends State<OpponentTacticalAlertsCard>
     bool changed = false;
     final updated = _alerts.map((alert) {
       final opp = widget.opponents.cast<WarOpponentKingdom?>().firstWhere(
-            (o) => o?.kingdomNumber == alert.opponentKingdomNumber,
-            orElse: () => null,
-          );
+        (o) => o?.kingdomNumber == alert.opponentKingdomNumber,
+        orElse: () => null,
+      );
       if (opp == null) return alert;
 
       bool triggered = false;
@@ -120,7 +128,9 @@ class _OpponentTacticalAlertsCardState extends State<OpponentTacticalAlertsCard>
     if (widget.opponents.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('يرجى إضافة مملكة خصم أولاً لربط الشروط والتنبيهات بها.'),
+          content: Text(
+            'يرجى إضافة مملكة خصم أولاً لربط الشروط والتنبيهات بها.',
+          ),
           backgroundColor: Colors.orange,
         ),
       );
@@ -128,10 +138,15 @@ class _OpponentTacticalAlertsCardState extends State<OpponentTacticalAlertsCard>
     }
 
     WarOpponentKingdom selectedOpp = widget.opponents.first;
-    OpponentConditionType selectedType = OpponentConditionType.armyThresholdExceeded;
+    OpponentConditionType selectedType =
+        OpponentConditionType.armyThresholdExceeded;
     final thresholdCtrl = TextEditingController(text: '3');
-    final messageCtrl = TextEditingController(text: 'تنبيه تكتيكي: تحقق شرط الخصم!');
-    final actionCtrl = TextEditingController(text: 'تفعيل درع الحماية واستدعاء الحشد الدفاعي');
+    final messageCtrl = TextEditingController(
+      text: 'تنبيه تكتيكي: تحقق شرط الخصم!',
+    );
+    final actionCtrl = TextEditingController(
+      text: 'تفعيل درع الحماية واستدعاء الحشد الدفاعي',
+    );
     String selectedTrait = 'infantry';
 
     showDialog(
@@ -196,15 +211,18 @@ class _OpponentTacticalAlertsCardState extends State<OpponentTacticalAlertsCard>
                         setDlgState(() {
                           selectedType = val;
                           if (val == OpponentConditionType.marchLaunched) {
-                            messageCtrl.text = 'رصد انطلاق مسيرة خصم نحو المملكة!';
-                            actionCtrl.text = 'تجهيز حشد الدعم السريع وتفعيل القدرة الخارقة';
+                            messageCtrl.text =
+                                'رصد انطلاق مسيرة خصم نحو المملكة!';
+                            actionCtrl.text =
+                                'تجهيز حشد الدعم السريع وتفعيل القدرة الخارقة';
                           }
                         });
                       }
                     },
                   ),
                   const SizedBox(height: 12),
-                  if (selectedType == OpponentConditionType.traitDroppedBelow) ...[
+                  if (selectedType ==
+                      OpponentConditionType.traitDroppedBelow) ...[
                     DropdownButtonFormField<String>(
                       isExpanded: true,
                       initialValue: selectedTrait,
@@ -213,10 +231,22 @@ class _OpponentTacticalAlertsCardState extends State<OpponentTacticalAlertsCard>
                         border: OutlineInputBorder(),
                       ),
                       items: const [
-                        DropdownMenuItem(value: 'infantry', child: Text('مشاة الخصم')),
-                        DropdownMenuItem(value: 'archers', child: Text('رماة الخصم')),
-                        DropdownMenuItem(value: 'cavalry', child: Text('فرسان الخصم')),
-                        DropdownMenuItem(value: 'total', child: Text('إجمالي الخاصيات')),
+                        DropdownMenuItem(
+                          value: 'infantry',
+                          child: Text('مشاة الخصم'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'archers',
+                          child: Text('رماة الخصم'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'cavalry',
+                          child: Text('فرسان الخصم'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'total',
+                          child: Text('إجمالي الخاصيات'),
+                        ),
                       ],
                       onChanged: (v) {
                         if (v != null) setDlgState(() => selectedTrait = v);
@@ -229,7 +259,7 @@ class _OpponentTacticalAlertsCardState extends State<OpponentTacticalAlertsCard>
                       controller: thresholdCtrl,
                       keyboardType: TextInputType.number,
                       decoration: const InputDecoration(
-                        labelText: 'القيمة العتبية للشرط (Threshold)',
+                        labelText: 'القيمة العتبية للشرط (الحد المستهدف)',
                         border: OutlineInputBorder(),
                       ),
                     ),
@@ -269,7 +299,8 @@ class _OpponentTacticalAlertsCardState extends State<OpponentTacticalAlertsCard>
                     opponentKingdomNumber: selectedOpp.kingdomNumber,
                     opponentLeaderName: selectedOpp.leaderName,
                     conditionType: selectedType,
-                    thresholdValue: double.tryParse(thresholdCtrl.text.trim()) ?? 0.0,
+                    thresholdValue:
+                        double.tryParse(thresholdCtrl.text.trim()) ?? 0.0,
                     traitName: selectedTrait,
                     alertMessage: messageCtrl.text.trim(),
                     suggestedAction: actionCtrl.text.trim(),
@@ -307,7 +338,11 @@ class _OpponentTacticalAlertsCardState extends State<OpponentTacticalAlertsCard>
           children: [
             Row(
               children: [
-                const Icon(Icons.notifications_active, color: Colors.orangeAccent, size: 22),
+                const Icon(
+                  Icons.notifications_active,
+                  color: Colors.orangeAccent,
+                  size: 22,
+                ),
                 const SizedBox(width: 8),
                 const Expanded(
                   child: Text(
@@ -317,7 +352,10 @@ class _OpponentTacticalAlertsCardState extends State<OpponentTacticalAlertsCard>
                 ),
                 if (triggeredAlerts.isNotEmpty)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.redAccent.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(12),
@@ -336,7 +374,10 @@ class _OpponentTacticalAlertsCardState extends State<OpponentTacticalAlertsCard>
                   const SizedBox(width: 8),
                   IconButton(
                     key: const Key('add_opponent_condition_btn'),
-                    icon: const Icon(Icons.add_alert, color: AppColors.primaryGold),
+                    icon: const Icon(
+                      Icons.add_alert,
+                      color: AppColors.primaryGold,
+                    ),
                     tooltip: 'إضافة شرط وتنبيه جديد',
                     onPressed: _showAddConditionDialog,
                   ),
@@ -347,7 +388,11 @@ class _OpponentTacticalAlertsCardState extends State<OpponentTacticalAlertsCard>
             if (triggeredAlerts.isNotEmpty) ...[
               const Text(
                 '⚡ تنبيهات متحققة حالياً تتطلب اتخاذ قرار:',
-                style: TextStyle(fontWeight: FontWeight.bold, color: Colors.redAccent, fontSize: 13),
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: Colors.redAccent,
+                  fontSize: 13,
+                ),
               ),
               const SizedBox(height: 6),
               ...triggeredAlerts.map((alert) {
@@ -357,12 +402,18 @@ class _OpponentTacticalAlertsCardState extends State<OpponentTacticalAlertsCard>
                   decoration: BoxDecoration(
                     color: Colors.red.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.redAccent.withValues(alpha: 0.5)),
+                    border: Border.all(
+                      color: Colors.redAccent.withValues(alpha: 0.5),
+                    ),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.warning_amber_rounded, color: Colors.redAccent, size: 24),
+                      const Icon(
+                        Icons.warning_amber_rounded,
+                        color: Colors.redAccent,
+                        size: 24,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Column(
@@ -370,17 +421,26 @@ class _OpponentTacticalAlertsCardState extends State<OpponentTacticalAlertsCard>
                           children: [
                             Text(
                               alert.alertMessage,
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
                             ),
                             const SizedBox(height: 4),
                             Text(
                               'الإجراء المقترح: ${alert.suggestedAction}',
-                              style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
+                              style: const TextStyle(
+                                color: Colors.amberAccent,
+                                fontSize: 12,
+                              ),
                             ),
                             const SizedBox(height: 2),
                             Text(
                               'مملكة #${alert.opponentKingdomNumber} (${alert.opponentLeaderName}) | شرط: ${alert.conditionType.label}',
-                              style: const TextStyle(color: Colors.white60, fontSize: 11),
+                              style: const TextStyle(
+                                color: Colors.white60,
+                                fontSize: 11,
+                              ),
                             ),
                           ],
                         ),
@@ -389,17 +449,25 @@ class _OpponentTacticalAlertsCardState extends State<OpponentTacticalAlertsCard>
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.teal,
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
                         ),
                         onPressed: () {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text('تم تسجيل تنفيذ الإجراء: ${alert.suggestedAction}'),
+                              content: Text(
+                                'تم تسجيل تنفيذ الإجراء: ${alert.suggestedAction}',
+                              ),
                               backgroundColor: Colors.teal,
                             ),
                           );
                         },
-                        child: const Text('تنفيذ', style: TextStyle(fontSize: 12)),
+                        child: const Text(
+                          'تنفيذ',
+                          style: TextStyle(fontSize: 12),
+                        ),
                       ),
                     ],
                   ),
@@ -409,7 +477,8 @@ class _OpponentTacticalAlertsCardState extends State<OpponentTacticalAlertsCard>
             ],
             // قائمة كافة الشروط المرصودة
             Theme(
-              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              data: Theme.of(context)
+                  .copyWith(dividerColor: Colors.transparent),
               child: ExpansionTile(
                 tilePadding: EdgeInsets.zero,
                 title: Text(
@@ -421,18 +490,30 @@ class _OpponentTacticalAlertsCardState extends State<OpponentTacticalAlertsCard>
                     contentPadding: EdgeInsets.zero,
                     dense: true,
                     leading: Icon(
-                      alert.isTriggered ? Icons.check_circle : Icons.radio_button_unchecked,
+                      alert.isTriggered
+                          ? Icons.check_circle
+                          : Icons.radio_button_unchecked,
                       color: alert.isTriggered ? Colors.redAccent : Colors.grey,
                       size: 18,
                     ),
                     title: Text(alert.alertMessage),
-                    subtitle: Text('الخصم: #${alert.opponentKingdomNumber} | الإجراء: ${alert.suggestedAction}'),
+                    subtitle: Text(
+                      'الخصم: #${alert.opponentKingdomNumber} | الإجراء: ${alert.suggestedAction}',
+                    ),
                     trailing: widget.canManage
                         ? IconButton(
-                            icon: const Icon(Icons.delete_outline, size: 16, color: Colors.grey),
+                            icon: const Icon(
+                              Icons.delete_outline,
+                              size: 16,
+                              color: Colors.grey,
+                            ),
                             tooltip: 'حذف الشرط',
                             onPressed: () {
-                              setState(() => _alerts.removeWhere((a) => a.id == alert.id));
+                              setState(
+                                () => _alerts.removeWhere(
+                                  (a) => a.id == alert.id,
+                                ),
+                              );
                               widget.onAlertsChanged?.call(_alerts);
                             },
                           )

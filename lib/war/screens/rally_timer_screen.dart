@@ -9,6 +9,7 @@
 library;
 
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intiqam_flutter/war/models/rally_timer_model.dart';
@@ -37,8 +38,8 @@ class _RallyTimerScreenState extends State<RallyTimerScreen>
   RallyTimerSettings _settings = const RallyTimerSettings();
 
   // ---- قائمتا العدادات ----
-  final List<RallyTimer> _opponentTimers = [];  // حشود الخصم
-  final List<RallyTimer> _kingdomTimers = [];   // حشود المملكة
+  final List<RallyTimer> _opponentTimers = []; // حشود الخصم
+  final List<RallyTimer> _kingdomTimers = []; // حشود المملكة
 
   // ---- تصنيف فلتر العرض التكتيكي ----
   String _selectedFilter = 'الكل';
@@ -212,15 +213,21 @@ class _RallyTimerScreenState extends State<RallyTimerScreen>
     // فلترة حسب التصنيف التكتيكي أو المبنى المختار
     final filtered = _selectedFilter == 'الكل'
         ? timers
-        : timers.where((t) =>
-            t.castleRole == _selectedFilter ||
-            t.assignedBuilding == _selectedFilter).toList();
+        : timers
+              .where(
+                (t) =>
+                    t.castleRole == _selectedFilter ||
+                    t.assignedBuilding == _selectedFilter,
+              )
+              .toList();
 
     // ترتيب حسب الوقت المتبقي
     final sorted = List<RallyTimer>.from(filtered)
-      ..sort((a, b) => _settings.sortAscending
-          ? a.remainingSeconds.compareTo(b.remainingSeconds)
-          : b.remainingSeconds.compareTo(a.remainingSeconds));
+      ..sort(
+        (a, b) => _settings.sortAscending
+            ? a.remainingSeconds.compareTo(b.remainingSeconds)
+            : b.remainingSeconds.compareTo(a.remainingSeconds),
+      );
 
     return Column(
       children: [
@@ -340,8 +347,8 @@ class _RallyTimerScreenState extends State<RallyTimerScreen>
         color: isExpired
             ? Colors.red.shade900.withAlpha(77)
             : isWarning
-                ? Colors.orange.shade900.withAlpha(77)
-                : const Color(0xFF1A2035),
+            ? Colors.orange.shade900.withAlpha(77)
+            : const Color(0xFF1A2035),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: color.withAlpha(128),
@@ -357,7 +364,10 @@ class _RallyTimerScreenState extends State<RallyTimerScreen>
               children: [
                 // أيقونة التصنيف
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: color.withAlpha(51),
                     borderRadius: BorderRadius.circular(8),
@@ -375,25 +385,35 @@ class _RallyTimerScreenState extends State<RallyTimerScreen>
                 if (timer.castleRole != null) ...[
                   const SizedBox(width: 6),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
-                      color: timer.castleRole == RallyTacticalClassification.attackPalace
+                      color:
+                          timer.castleRole ==
+                              RallyTacticalClassification.attackPalace
                           ? Colors.red.withAlpha(51)
                           : Colors.teal.withAlpha(51),
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(
-                        color: timer.castleRole == RallyTacticalClassification.attackPalace
+                        color:
+                            timer.castleRole ==
+                                RallyTacticalClassification.attackPalace
                             ? Colors.redAccent.withAlpha(128)
                             : Colors.tealAccent.withAlpha(128),
                         width: 0.8,
                       ),
                     ),
                     child: Text(
-                      timer.castleRole == RallyTacticalClassification.attackPalace
+                      timer.castleRole ==
+                              RallyTacticalClassification.attackPalace
                           ? '⚔️ ${timer.castleRole}'
                           : '🛡️ ${timer.castleRole}',
                       style: TextStyle(
-                        color: timer.castleRole == RallyTacticalClassification.attackPalace
+                        color:
+                            timer.castleRole ==
+                                RallyTacticalClassification.attackPalace
                             ? Colors.redAccent
                             : Colors.tealAccent,
                         fontSize: 11,
@@ -437,7 +457,9 @@ class _RallyTimerScreenState extends State<RallyTimerScreen>
 
                 // العداد الرئيسي
                 GestureDetector(
-                  onTap: widget.canEdit ? () => _showCustomTimeDialog(timer) : null,
+                  onTap: widget.canEdit
+                      ? () => _showCustomTimeDialog(timer)
+                      : null,
                   child: Column(
                     children: [
                       Text(
@@ -482,11 +504,13 @@ class _RallyTimerScreenState extends State<RallyTimerScreen>
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
                   _buildControlButton(
-                    label: timer.state == RallyTimerState.running ||
+                    label:
+                        timer.state == RallyTimerState.running ||
                             timer.state == RallyTimerState.warning
                         ? 'إيقاف'
                         : 'تشغيل',
-                    icon: timer.state == RallyTimerState.running ||
+                    icon:
+                        timer.state == RallyTimerState.running ||
                             timer.state == RallyTimerState.warning
                         ? Icons.pause
                         : Icons.play_arrow,
@@ -536,7 +560,11 @@ class _RallyTimerScreenState extends State<RallyTimerScreen>
               color: onPressed != null ? color.withAlpha(128) : Colors.white12,
             ),
           ),
-          child: Icon(icon, color: onPressed != null ? color : Colors.white24, size: 22),
+          child: Icon(
+            icon,
+            color: onPressed != null ? color : Colors.white24,
+            size: 22,
+          ),
         ),
       ),
     );
@@ -599,7 +627,10 @@ class _RallyTimerScreenState extends State<RallyTimerScreen>
                   ),
                   const Padding(
                     padding: EdgeInsets.symmetric(horizontal: 8),
-                    child: Text(':', style: TextStyle(color: Colors.white, fontSize: 24)),
+                    child: Text(
+                      ':',
+                      style: TextStyle(color: Colors.white, fontSize: 24),
+                    ),
                   ),
                   Expanded(
                     child: _buildTimeField(
@@ -614,13 +645,17 @@ class _RallyTimerScreenState extends State<RallyTimerScreen>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('إلغاء', style: TextStyle(color: Colors.white54)),
+              child: const Text(
+                'إلغاء',
+                style: TextStyle(color: Colors.white54),
+              ),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
               onPressed: () {
                 final mins = InputUtils.parseIntSafe(controller.text) ?? 0;
-                final secs = InputUtils.parseIntSafe(secondsController.text) ?? 0;
+                final secs =
+                    InputUtils.parseIntSafe(secondsController.text) ?? 0;
                 setState(() {
                   timer.start(customSeconds: mins * 60 + secs);
                 });
@@ -685,9 +720,17 @@ class _RallyTimerScreenState extends State<RallyTimerScreen>
                   // نوع اللاعب
                   Row(
                     children: [
-                      _buildTabChip('خصم', selectedTab, (v) => setDialogState(() => selectedTab = v)),
+                      _buildTabChip(
+                        'خصم',
+                        selectedTab,
+                        (v) => setDialogState(() => selectedTab = v),
+                      ),
                       const SizedBox(width: 8),
-                      _buildTabChip('مملكة', selectedTab, (v) => setDialogState(() => selectedTab = v)),
+                      _buildTabChip(
+                        'مملكة',
+                        selectedTab,
+                        (v) => setDialogState(() => selectedTab = v),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -736,10 +779,17 @@ class _RallyTimerScreenState extends State<RallyTimerScreen>
                     style: const TextStyle(color: Colors.white),
                     items: const [
                       DropdownMenuItem(value: 'صف أول', child: Text('صف أول')),
-                      DropdownMenuItem(value: 'صف ثاني', child: Text('صف ثاني')),
-                      DropdownMenuItem(value: 'صف ثالث', child: Text('صف ثالث')),
+                      DropdownMenuItem(
+                        value: 'صف ثاني',
+                        child: Text('صف ثاني'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'صف ثالث',
+                        child: Text('صف ثالث'),
+                      ),
                     ],
-                    onChanged: (v) => setDialogState(() => selectedClassification = v),
+                    onChanged: (v) =>
+                        setDialogState(() => selectedClassification = v),
                   ),
                   const SizedBox(height: 10),
 
@@ -766,7 +816,8 @@ class _RallyTimerScreenState extends State<RallyTimerScreen>
                         child: Text('🛡️ قصر دفاع'),
                       ),
                     ],
-                    onChanged: (v) => setDialogState(() => selectedCastleRole = v),
+                    onChanged: (v) =>
+                        setDialogState(() => selectedCastleRole = v),
                   ),
                   const SizedBox(height: 10),
 
@@ -801,7 +852,8 @@ class _RallyTimerScreenState extends State<RallyTimerScreen>
                         child: Text('🦅 النسر'),
                       ),
                     ],
-                    onChanged: (v) => setDialogState(() => selectedBuilding = v),
+                    onChanged: (v) =>
+                        setDialogState(() => selectedBuilding = v),
                   ),
                 ],
               ),
@@ -809,7 +861,10 @@ class _RallyTimerScreenState extends State<RallyTimerScreen>
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('إلغاء', style: TextStyle(color: Colors.white54)),
+                child: const Text(
+                  'إلغاء',
+                  style: TextStyle(color: Colors.white54),
+                ),
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
@@ -817,7 +872,8 @@ class _RallyTimerScreenState extends State<RallyTimerScreen>
                   final name = nameController.text.trim();
                   if (name.isEmpty) return;
 
-                  final mins = InputUtils.parseIntSafe(minutesController.text) ?? 5;
+                  final mins =
+                      InputUtils.parseIntSafe(minutesController.text) ?? 5;
                   final newTimer = RallyTimer(
                     playerId: 'player_${DateTime.now().millisecondsSinceEpoch}',
                     playerName: name,
@@ -839,7 +895,10 @@ class _RallyTimerScreenState extends State<RallyTimerScreen>
 
                   Navigator.pop(ctx);
                 },
-                child: const Text('إضافة', style: TextStyle(color: Colors.black)),
+                child: const Text(
+                  'إضافة',
+                  style: TextStyle(color: Colors.black),
+                ),
               ),
             ],
           ),
@@ -848,7 +907,11 @@ class _RallyTimerScreenState extends State<RallyTimerScreen>
     );
   }
 
-  Widget _buildTabChip(String label, String selected, Function(String) onSelect) {
+  Widget _buildTabChip(
+    String label,
+    String selected,
+    Function(String) onSelect,
+  ) {
     final isSelected = selected == label;
     return GestureDetector(
       onTap: () => onSelect(label),
@@ -908,13 +971,19 @@ class _RallyTimerScreenState extends State<RallyTimerScreen>
                 ),
                 const SizedBox(height: 12),
                 SwitchListTile(
-                  title: const Text('تجديد تلقائي', style: TextStyle(color: Colors.white)),
+                  title: const Text(
+                    'تجديد تلقائي',
+                    style: TextStyle(color: Colors.white),
+                  ),
                   value: autoRenew,
                   activeThumbColor: Colors.amber,
                   onChanged: (v) => setDialogState(() => autoRenew = v),
                 ),
                 SwitchListTile(
-                  title: const Text('ترتيب تصاعدي', style: TextStyle(color: Colors.white)),
+                  title: const Text(
+                    'ترتيب تصاعدي',
+                    style: TextStyle(color: Colors.white),
+                  ),
                   value: sortAscending,
                   activeThumbColor: Colors.amber,
                   onChanged: (v) => setDialogState(() => sortAscending = v),
@@ -924,7 +993,10 @@ class _RallyTimerScreenState extends State<RallyTimerScreen>
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('إلغاء', style: TextStyle(color: Colors.white54)),
+                child: const Text(
+                  'إلغاء',
+                  style: TextStyle(color: Colors.white54),
+                ),
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
@@ -958,7 +1030,10 @@ class _RallyTimerScreenState extends State<RallyTimerScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+        Text(
+          label,
+          style: const TextStyle(color: Colors.white70, fontSize: 13),
+        ),
         Row(
           children: [
             IconButton(

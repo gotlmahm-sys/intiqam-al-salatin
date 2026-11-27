@@ -81,7 +81,8 @@ class OverriddenFieldAudit {
       newValue: map['new_value'],
       reason: map['reason']?.toString() ?? '',
       timestamp: map['timestamp'] != null
-          ? (DateTime.tryParse(map['timestamp'].toString()) ?? DateTime.now()).toUtc()
+          ? (DateTime.tryParse(map['timestamp'].toString()) ?? DateTime.now())
+                .toUtc()
           : DateTime.now().toUtc(),
       operatorRole: map['operator_role']?.toString(),
     );
@@ -139,6 +140,7 @@ class WarConflictResolutionPolicy {
     incoming: incoming,
     activeKingdomContext: activeKingdomContext,
   );
+
   /// التحقق الصارم من سياق المملكة
   static void validateKingdomContext({
     int? existingKingdomNumber,
@@ -163,16 +165,19 @@ class WarConflictResolutionPolicy {
         incomingKingdomId.isNotEmpty &&
         existingKingdomId != incomingKingdomId) {
       throw KingdomMismatchException(
-        message: 'رفض المزامنة: تعارض صريح بين معرف UUID للمملكة القائمة والواردة.',
+        message:
+            'رفض المزامنة: تعارض صريح بين معرف UUID للمملكة القائمة والواردة.',
         existingKingdomId: existingKingdomId,
         incomingKingdomId: incomingKingdomId,
       );
     }
 
     if (activeKingdomContext != null) {
-      if (incomingKingdomNumber != null && incomingKingdomNumber != activeKingdomContext) {
+      if (incomingKingdomNumber != null &&
+          incomingKingdomNumber != activeKingdomContext) {
         throw KingdomMismatchException(
-          message: 'رفض العملية: محاولة حفظ سجل يخص المملكة $incomingKingdomNumber في سياق المملكة النشطة $activeKingdomContext.',
+          message:
+              'رفض العملية: محاولة حفظ سجل يخص المملكة $incomingKingdomNumber في سياق المملكة النشطة $activeKingdomContext.',
           existingKingdomNumber: existingKingdomNumber,
           incomingKingdomNumber: incomingKingdomNumber,
         );
@@ -194,17 +199,21 @@ class WarConflictResolutionPolicy {
     }
 
     // استخراج القائمة التاريخية الحالية
-    final existingHistory = List<dynamic>.from(mergedMap['audit_history'] as List? ?? []);
+    final existingHistory = List<dynamic>.from(
+      mergedMap['audit_history'] as List? ?? [],
+    );
 
     // دمج السجلات الآتية من النسخة الواردة دون تكرار
     if (incomingLog != null && incomingLog.containsKey('audit_history')) {
       final incomingHistory = incomingLog['audit_history'] as List? ?? [];
       for (final item in incomingHistory) {
         if (item is Map) {
-          final isDuplicate = existingHistory.any((e) =>
-              e is Map &&
-              e['field_name'] == item['field_name'] &&
-              e['timestamp'] == item['timestamp']);
+          final isDuplicate = existingHistory.any(
+            (e) =>
+                e is Map &&
+                e['field_name'] == item['field_name'] &&
+                e['timestamp'] == item['timestamp'],
+          );
           if (!isDuplicate) {
             existingHistory.add(item);
           }
@@ -241,7 +250,10 @@ class WarConflictResolutionPolicy {
       activeKingdomContext: activeKingdomContext,
     );
 
-    final resolvedKingdomNumber = incoming.kingdomNumber ?? existing.kingdomNumber ?? activeKingdomContext;
+    final resolvedKingdomNumber =
+        incoming.kingdomNumber ??
+        existing.kingdomNumber ??
+        activeKingdomContext;
     final resolvedKingdomId = incoming.kingdomId ?? existing.kingdomId;
     final nowUtc = DateTime.now().toUtc();
 
@@ -298,9 +310,11 @@ class WarConflictResolutionPolicy {
     }
 
     // 3. فحص أولوية اعتماد المنسق عند تساوي المراجعة
-    final isExistingCoordinator = existing.entrySource == EntrySource.coordinatorOverride ||
+    final isExistingCoordinator =
+        existing.entrySource == EntrySource.coordinatorOverride ||
         (existing.coordinatorId != null && existing.coordinatorId!.isNotEmpty);
-    final isIncomingCoordinator = incoming.entrySource == EntrySource.coordinatorOverride ||
+    final isIncomingCoordinator =
+        incoming.entrySource == EntrySource.coordinatorOverride ||
         (incoming.coordinatorId != null && incoming.coordinatorId!.isNotEmpty);
     final isIncomingPlayer = !isIncomingCoordinator;
 
@@ -371,22 +385,27 @@ class WarConflictResolutionPolicy {
         resolvedArmyLost = existing.armyLost;
       } else {
         if (isIncomingNewer) {
-          overridden.add(OverriddenFieldAudit(
-            fieldName: 'armyLost',
-            oldValue: existing.armyLost,
-            newValue: incoming.armyLost,
-            reason: 'تحديث خسائر الجيش بالقيمة الأحدث زمنياً عند تنافس قيمتين غير صفريتين',
-            timestamp: nowUtc,
-          ));
+          overridden.add(
+            OverriddenFieldAudit(
+              fieldName: 'armyLost',
+              oldValue: existing.armyLost,
+              newValue: incoming.armyLost,
+              reason: 'تحديث خسائر الجيش بالقيمة الأحدث زمنياً عند تنافس قيمتين غير صفريتين',
+              timestamp: nowUtc,
+            ),
+          );
           resolvedArmyLost = incoming.armyLost;
         } else {
-          overridden.add(OverriddenFieldAudit(
-            fieldName: 'armyLost',
-            oldValue: incoming.armyLost,
-            newValue: existing.armyLost,
-            reason: 'الاحتفاظ بخسائر الجيش القائمة الأحدث زمنياً وتوثيق الواردة',
-            timestamp: nowUtc,
-          ));
+          overridden.add(
+            OverriddenFieldAudit(
+              fieldName: 'armyLost',
+              oldValue: incoming.armyLost,
+              newValue: existing.armyLost,
+              reason:
+                  'الاحتفاظ بخسائر الجيش القائمة الأحدث زمنياً وتوثيق الواردة',
+              timestamp: nowUtc,
+            ),
+          );
         }
       }
     }
@@ -399,22 +418,26 @@ class WarConflictResolutionPolicy {
         resolvedArmyHealed = existing.armyHealed;
       } else {
         if (isIncomingNewer) {
-          overridden.add(OverriddenFieldAudit(
-            fieldName: 'armyHealed',
-            oldValue: existing.armyHealed,
-            newValue: incoming.armyHealed,
-            reason: 'تحديث معالجة الجيش بالقيمة الأحدث زمنياً',
-            timestamp: nowUtc,
-          ));
+          overridden.add(
+            OverriddenFieldAudit(
+              fieldName: 'armyHealed',
+              oldValue: existing.armyHealed,
+              newValue: incoming.armyHealed,
+              reason: 'تحديث معالجة الجيش بالقيمة الأحدث زمنياً',
+              timestamp: nowUtc,
+            ),
+          );
           resolvedArmyHealed = incoming.armyHealed;
         } else {
-          overridden.add(OverriddenFieldAudit(
-            fieldName: 'armyHealed',
-            oldValue: incoming.armyHealed,
-            newValue: existing.armyHealed,
-            reason: 'الاحتفاظ بمعالجة الجيش القائمة وتوثيق الواردة',
-            timestamp: nowUtc,
-          ));
+          overridden.add(
+            OverriddenFieldAudit(
+              fieldName: 'armyHealed',
+              oldValue: incoming.armyHealed,
+              newValue: existing.armyHealed,
+              reason: 'الاحتفاظ بمعالجة الجيش القائمة وتوثيق الواردة',
+              timestamp: nowUtc,
+            ),
+          );
         }
       }
     }
@@ -427,22 +450,26 @@ class WarConflictResolutionPolicy {
         resolvedArmyAdded = existing.armyAdded;
       } else {
         if (isIncomingNewer) {
-          overridden.add(OverriddenFieldAudit(
-            fieldName: 'armyAdded',
-            oldValue: existing.armyAdded,
-            newValue: incoming.armyAdded,
-            reason: 'تحديث إضافات الجيش بالقيمة الأحدث زمنياً',
-            timestamp: nowUtc,
-          ));
+          overridden.add(
+            OverriddenFieldAudit(
+              fieldName: 'armyAdded',
+              oldValue: existing.armyAdded,
+              newValue: incoming.armyAdded,
+              reason: 'تحديث إضافات الجيش بالقيمة الأحدث زمنياً',
+              timestamp: nowUtc,
+            ),
+          );
           resolvedArmyAdded = incoming.armyAdded;
         } else {
-          overridden.add(OverriddenFieldAudit(
-            fieldName: 'armyAdded',
-            oldValue: incoming.armyAdded,
-            newValue: existing.armyAdded,
-            reason: 'الاحتفاظ بإضافات الجيش القائمة وتوثيق الواردة',
-            timestamp: nowUtc,
-          ));
+          overridden.add(
+            OverriddenFieldAudit(
+              fieldName: 'armyAdded',
+              oldValue: incoming.armyAdded,
+              newValue: existing.armyAdded,
+              reason: 'الاحتفاظ بإضافات الجيش القائمة وتوثيق الواردة',
+              timestamp: nowUtc,
+            ),
+          );
         }
       }
     }
@@ -456,22 +483,26 @@ class WarConflictResolutionPolicy {
         resolvedSpeedups = existing.speedupsUsed;
       } else {
         if (isIncomingNewer) {
-          overridden.add(OverriddenFieldAudit(
-            fieldName: 'speedupsUsed',
-            oldValue: existing.speedupsUsed,
-            newValue: incoming.speedupsUsed,
-            reason: 'تحديث استهلاك التسريعات بالقيمة الأحدث زمنياً',
-            timestamp: nowUtc,
-          ));
+          overridden.add(
+            OverriddenFieldAudit(
+              fieldName: 'speedupsUsed',
+              oldValue: existing.speedupsUsed,
+              newValue: incoming.speedupsUsed,
+              reason: 'تحديث استهلاك التسريعات بالقيمة الأحدث زمنياً',
+              timestamp: nowUtc,
+            ),
+          );
           resolvedSpeedups = incoming.speedupsUsed;
         } else {
-          overridden.add(OverriddenFieldAudit(
-            fieldName: 'speedupsUsed',
-            oldValue: incoming.speedupsUsed,
-            newValue: existing.speedupsUsed,
-            reason: 'الاحتفاظ باستهلاك التسريعات القائم وتوثيق الوارد',
-            timestamp: nowUtc,
-          ));
+          overridden.add(
+            OverriddenFieldAudit(
+              fieldName: 'speedupsUsed',
+              oldValue: incoming.speedupsUsed,
+              newValue: existing.speedupsUsed,
+              reason: 'الاحتفاظ باستهلاك التسريعات القائم وتوثيق الوارد',
+              timestamp: nowUtc,
+            ),
+          );
         }
       }
     }
@@ -484,22 +515,26 @@ class WarConflictResolutionPolicy {
         resolvedCoins = existing.coinsUsed;
       } else {
         if (isIncomingNewer) {
-          overridden.add(OverriddenFieldAudit(
-            fieldName: 'coinsUsed',
-            oldValue: existing.coinsUsed,
-            newValue: incoming.coinsUsed,
-            reason: 'تحديث استهلاك العملات بالقيمة الأحدث زمنياً',
-            timestamp: nowUtc,
-          ));
+          overridden.add(
+            OverriddenFieldAudit(
+              fieldName: 'coinsUsed',
+              oldValue: existing.coinsUsed,
+              newValue: incoming.coinsUsed,
+              reason: 'تحديث استهلاك العملات بالقيمة الأحدث زمنياً',
+              timestamp: nowUtc,
+            ),
+          );
           resolvedCoins = incoming.coinsUsed;
         } else {
-          overridden.add(OverriddenFieldAudit(
-            fieldName: 'coinsUsed',
-            oldValue: incoming.coinsUsed,
-            newValue: existing.coinsUsed,
-            reason: 'الاحتفاظ باستهلاك العملات القائم وتوثيق الوارد',
-            timestamp: nowUtc,
-          ));
+          overridden.add(
+            OverriddenFieldAudit(
+              fieldName: 'coinsUsed',
+              oldValue: incoming.coinsUsed,
+              newValue: existing.coinsUsed,
+              reason: 'الاحتفاظ باستهلاك العملات القائم وتوثيق الوارد',
+              timestamp: nowUtc,
+            ),
+          );
         }
       }
     }
@@ -508,26 +543,31 @@ class WarConflictResolutionPolicy {
     if (incoming.resourcesUsed != existing.resourcesUsed) {
       if (existing.resourcesUsed == 0.0 && incoming.resourcesUsed > 0.0) {
         resolvedResources = incoming.resourcesUsed;
-      } else if (incoming.resourcesUsed == 0.0 && existing.resourcesUsed > 0.0) {
+      } else if (incoming.resourcesUsed == 0.0 &&
+          existing.resourcesUsed > 0.0) {
         resolvedResources = existing.resourcesUsed;
       } else {
         if (isIncomingNewer) {
-          overridden.add(OverriddenFieldAudit(
-            fieldName: 'resourcesUsed',
-            oldValue: existing.resourcesUsed,
-            newValue: incoming.resourcesUsed,
-            reason: 'تحديث استهلاك الموارد بالقيمة الأحدث زمنياً',
-            timestamp: nowUtc,
-          ));
+          overridden.add(
+            OverriddenFieldAudit(
+              fieldName: 'resourcesUsed',
+              oldValue: existing.resourcesUsed,
+              newValue: incoming.resourcesUsed,
+              reason: 'تحديث استهلاك الموارد بالقيمة الأحدث زمنياً',
+              timestamp: nowUtc,
+            ),
+          );
           resolvedResources = incoming.resourcesUsed;
         } else {
-          overridden.add(OverriddenFieldAudit(
-            fieldName: 'resourcesUsed',
-            oldValue: incoming.resourcesUsed,
-            newValue: existing.resourcesUsed,
-            reason: 'الاحتفاظ باستهلاك الموارد القائم وتوثيق الوارد',
-            timestamp: nowUtc,
-          ));
+          overridden.add(
+            OverriddenFieldAudit(
+              fieldName: 'resourcesUsed',
+              oldValue: incoming.resourcesUsed,
+              newValue: existing.resourcesUsed,
+              reason: 'الاحتفاظ باستهلاك الموارد القائم وتوثيق الوارد',
+              timestamp: nowUtc,
+            ),
+          );
         }
       }
     }
@@ -600,7 +640,10 @@ class WarConflictResolutionPolicy {
       activeKingdomContext: activeKingdomContext,
     );
 
-    final resolvedKingdomNumber = incoming.kingdomNumber ?? existing.kingdomNumber ?? activeKingdomContext;
+    final resolvedKingdomNumber =
+        incoming.kingdomNumber ??
+        existing.kingdomNumber ??
+        activeKingdomContext;
     final resolvedKingdomId = incoming.kingdomId ?? existing.kingdomId;
     final nowUtc = DateTime.now().toUtc();
 
@@ -640,8 +683,11 @@ class WarConflictResolutionPolicy {
       startTime: incoming.startTime,
       endTime: incoming.endTime ?? existing.endTime,
       entryMode: incoming.entryMode,
-      baselineArmyTotal: incoming.baselineArmyTotal ?? existing.baselineArmyTotal,
-      coordinatorId: incoming.coordinatorId.isNotEmpty ? incoming.coordinatorId : existing.coordinatorId,
+      baselineArmyTotal:
+          incoming.baselineArmyTotal ?? existing.baselineArmyTotal,
+      coordinatorId: incoming.coordinatorId.isNotEmpty
+          ? incoming.coordinatorId
+          : existing.coordinatorId,
       templateId: incoming.templateId ?? existing.templateId,
       durationHours: incoming.durationHours,
       updateCount: incoming.updateCount,

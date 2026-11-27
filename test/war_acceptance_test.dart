@@ -52,7 +52,9 @@ void main() {
     });
 
     test('3. Calculate speedup hours and countdown representation', () {
-      final countdown1 = WarStatsEngine.formatSecondsToCountdown(3600 + 120 + 5);
+      final countdown1 = WarStatsEngine.formatSecondsToCountdown(
+        3600 + 120 + 5,
+      );
       expect(countdown1, '01:02:05');
 
       final countdown2 = WarStatsEngine.formatSecondsToCountdown(45);
@@ -67,55 +69,73 @@ void main() {
       expect(budget, 1000.0);
 
       // Clamping limits (e.g. negative or > 100%)
-      expect(WarStatsEngine.calculateParticipationBudget(initialStock: 2000.0, participationPercentage: 120.0), 2000.0);
-      expect(WarStatsEngine.calculateParticipationBudget(initialStock: 2000.0, participationPercentage: -10.0), 0.0);
+      expect(
+        WarStatsEngine.calculateParticipationBudget(
+          initialStock: 2000.0,
+          participationPercentage: 120.0,
+        ),
+        2000.0,
+      );
+      expect(
+        WarStatsEngine.calculateParticipationBudget(
+          initialStock: 2000.0,
+          participationPercentage: -10.0,
+        ),
+        0.0,
+      );
     });
 
-    test('5. Cumulative consumption vs interval delta and remaining budget', () {
-      // Budget: 1,000 hours. Previous: 300 hours. Cumulative: 800 hours.
-      final result = WarStatsEngine.computePlanCompliance(
-        budgetLimit: 1000.0,
-        cumulativeUsed: 800.0,
-        previousUsed: 300.0,
-        expectedPaceLoss: 800.0,
-      );
+    test(
+      '5. Cumulative consumption vs interval delta and remaining budget',
+      () {
+        // Budget: 1,000 hours. Previous: 300 hours. Cumulative: 800 hours.
+        final result = WarStatsEngine.computePlanCompliance(
+          budgetLimit: 1000.0,
+          cumulativeUsed: 800.0,
+          previousUsed: 300.0,
+          expectedPaceLoss: 800.0,
+        );
 
-      expect(result.cumulativeUsed, 800.0);
-      expect(result.intervalDelta, 500.0);
-      expect(result.remainingBudget, 200.0);
-      expect(result.consumedPct, 80.0);
-      expect(result.remainingPct, 20.0);
-      expect(result.isOverBudget, isFalse);
-      expect(result.excessAmount, 0.0);
-    });
+        expect(result.cumulativeUsed, 800.0);
+        expect(result.intervalDelta, 500.0);
+        expect(result.remainingBudget, 200.0);
+        expect(result.consumedPct, 80.0);
+        expect(result.remainingPct, 20.0);
+        expect(result.isOverBudget, isFalse);
+        expect(result.excessAmount, 0.0);
+      },
+    );
 
-    test('6. Carry-forward resolution: missing interval inherits last valid value', () {
-      final prevEntry = WarEntry(
-        id: 'entry_1',
-        warId: 'war_1',
-        intervalId: 'int_1',
-        playerId: 'player_1',
-        intervalNumber: 1,
-        recordedAt: DateTime.now(),
-        armyLost: 50000,
-        armyHealed: 20000,
-        speedupsUsed: 35.0,
-      );
+    test(
+      '6. Carry-forward resolution: missing interval inherits last valid value',
+      () {
+        final prevEntry = WarEntry(
+          id: 'entry_1',
+          warId: 'war_1',
+          intervalId: 'int_1',
+          playerId: 'player_1',
+          intervalNumber: 1,
+          recordedAt: DateTime.now(),
+          armyLost: 50000,
+          armyHealed: 20000,
+          speedupsUsed: 35.0,
+        );
 
-      final inherited = WarStatsEngine.resolveEntryCarryForward(
-        warId: 'war_1',
-        intervalId: 'int_2',
-        intervalNumber: 2,
-        playerId: 'player_1',
-        currentEntry: null,
-        previousValidEntry: prevEntry,
-      );
+        final inherited = WarStatsEngine.resolveEntryCarryForward(
+          warId: 'war_1',
+          intervalId: 'int_2',
+          intervalNumber: 2,
+          playerId: 'player_1',
+          currentEntry: null,
+          previousValidEntry: prevEntry,
+        );
 
-      expect(inherited.entrySource, EntrySource.inherited);
-      expect(inherited.armyLost, 50000);
-      expect(inherited.armyHealed, 20000);
-      expect(inherited.speedupsUsed, 35.0);
-    });
+        expect(inherited.entrySource, EntrySource.inherited);
+        expect(inherited.armyLost, 50000);
+        expect(inherited.armyHealed, 20000);
+        expect(inherited.speedupsUsed, 35.0);
+      },
+    );
 
     test('7. Distinction between on_time and late entries', () {
       final now = DateTime.now();
@@ -146,70 +166,82 @@ void main() {
       expect(noDataEntry.armyLost, 0);
     });
 
-    test('9. Independent baseline calculation for segments and checkpoints', () {
-      final snapSegment = WarSnapshot(
-        id: 'snap_seg_2',
-        warId: 'war_1',
-        playerId: 'p1',
-        baselineArmy: 800000,
-        armyLost: 40000,
-        armyHealed: 15000,
-        recordedAt: DateTime.now(),
-      );
+    test(
+      '9. Independent baseline calculation for segments and checkpoints',
+      () {
+        final snapSegment = WarSnapshot(
+          id: 'snap_seg_2',
+          warId: 'war_1',
+          playerId: 'p1',
+          baselineArmy: 800000,
+          armyLost: 40000,
+          armyHealed: 15000,
+          recordedAt: DateTime.now(),
+        );
 
-      final stats = WarStatsEngine.computeArmyStats(
-        baselineArmy: snapSegment.baselineArmy,
-        armyLost: snapSegment.armyLost,
-        armyHealed: snapSegment.armyHealed,
-        armyAdded: 0,
-      );
+        final stats = WarStatsEngine.computeArmyStats(
+          baselineArmy: snapSegment.baselineArmy,
+          armyLost: snapSegment.armyLost,
+          armyHealed: snapSegment.armyHealed,
+          armyAdded: 0,
+        );
 
-      expect(stats.currentArmy, 775000);
-    });
+        expect(stats.currentArmy, 775000);
+      },
+    );
 
-    test('10. Multi-segment aggregation without duplicate baseline consumption', () {
-      // Delta from segment 1: 50h, Delta from segment 2: 70h => Total = 120h
-      final seg1Delta = 50.0;
-      final seg2Delta = 70.0;
-      final totalDelta = seg1Delta + seg2Delta;
-      expect(totalDelta, 120.0);
-    });
+    test(
+      '10. Multi-segment aggregation without duplicate baseline consumption',
+      () {
+        // Delta from segment 1: 50h, Delta from segment 2: 70h => Total = 120h
+        final seg1Delta = 50.0;
+        final seg2Delta = 70.0;
+        final totalDelta = seg1Delta + seg2Delta;
+        expect(totalDelta, 120.0);
+      },
+    );
 
-    test('11. Central Army Formula: max(0, Baseline - Lost + Healed + Added)', () {
-      final stats = WarStatsEngine.computeArmyStats(
-        baselineArmy: 2000000,
-        armyLost: 400000,
-        armyHealed: 150000,
-        armyAdded: 50000,
-      );
+    test(
+      '11. Central Army Formula: max(0, Baseline - Lost + Healed + Added)',
+      () {
+        final stats = WarStatsEngine.computeArmyStats(
+          baselineArmy: 2000000,
+          armyLost: 400000,
+          armyHealed: 150000,
+          armyAdded: 50000,
+        );
 
-      expect(stats.currentArmy, 1800000);
-      expect(stats.lossPct, 20.0);
-      expect(stats.remainingPct, 90.0);
-    });
+        expect(stats.currentArmy, 1800000);
+        expect(stats.lossPct, 20.0);
+        expect(stats.remainingPct, 90.0);
+      },
+    );
 
-    test('12. War army reductions do not mutate player permanent castle army', () {
-      const permanentCastleArmy = 5000000;
-      final warSnapshot = WarSnapshot(
-        id: 'snap_1',
-        warId: 'war_1',
-        playerId: 'p1',
-        baselineArmy: 2000000, // Isolated war baseline
-        armyLost: 500000,
-        recordedAt: DateTime.now(),
-      );
+    test(
+      '12. War army reductions do not mutate player permanent castle army',
+      () {
+        const permanentCastleArmy = 5000000;
+        final warSnapshot = WarSnapshot(
+          id: 'snap_1',
+          warId: 'war_1',
+          playerId: 'p1',
+          baselineArmy: 2000000, // Isolated war baseline
+          armyLost: 500000,
+          recordedAt: DateTime.now(),
+        );
 
-      final warStats = WarStatsEngine.computeArmyStats(
-        baselineArmy: warSnapshot.baselineArmy,
-        armyLost: warSnapshot.armyLost,
-        armyHealed: 0,
-        armyAdded: 0,
-      );
+        final warStats = WarStatsEngine.computeArmyStats(
+          baselineArmy: warSnapshot.baselineArmy,
+          armyLost: warSnapshot.armyLost,
+          armyHealed: 0,
+          armyAdded: 0,
+        );
 
-      expect(warStats.currentArmy, 1500000);
-      // Permanent castle army remains unmutated
-      expect(permanentCastleArmy, 5000000);
-    });
+        expect(warStats.currentArmy, 1500000);
+        // Permanent castle army remains unmutated
+        expect(permanentCastleArmy, 5000000);
+      },
+    );
 
     test('13. Multi-source healing capacity computation', () {
       final result = WarStatsEngine.computeHealCapacity(
@@ -223,7 +255,10 @@ void main() {
 
       expect(result.applicable, isTrue);
       expect(result.factors.length, 2);
-      expect(result.factors.firstWhere((f) => f.key == 'speedups').units, 1500000);
+      expect(
+        result.factors.firstWhere((f) => f.key == 'speedups').units,
+        1500000,
+      );
       expect(result.factors.firstWhere((f) => f.key == 'coins').units, 500000);
     });
 
@@ -311,44 +346,47 @@ void main() {
       expect(stats.lossPct, 0.0);
     });
 
-    test('19. Modifying a template does not mutate existing wars created from it', () async {
-      final repo = LocalWarRepository();
+    test(
+      '19. Modifying a template does not mutate existing wars created from it',
+      () async {
+        final repo = LocalWarRepository();
 
-      final tpl = WarTemplate(
-        id: 'tpl_1',
-        name: 'قالب سحاب قياسي',
-        durationHours: 3,
-        updateCount: 6,
-        createdAt: DateTime.now(),
-      );
-      await repo.saveTemplate(tpl);
+        final tpl = WarTemplate(
+          id: 'tpl_1',
+          name: 'قالب سحاب قياسي',
+          durationHours: 3,
+          updateCount: 6,
+          createdAt: DateTime.now(),
+        );
+        await repo.saveTemplate(tpl);
 
-      // Create war copying template parameters
-      final war = WarEntity(
-        id: 'war_instance',
-        title: 'حرب مشتقة',
-        templateId: tpl.id,
-        durationHours: tpl.durationHours,
-        updateCount: tpl.updateCount,
-        startTime: DateTime.now(),
-      );
-      await repo.saveWar(war);
+        // Create war copying template parameters
+        final war = WarEntity(
+          id: 'war_instance',
+          title: 'حرب مشتقة',
+          templateId: tpl.id,
+          durationHours: tpl.durationHours,
+          updateCount: tpl.updateCount,
+          startTime: DateTime.now(),
+        );
+        await repo.saveWar(war);
 
-      // Modify template later
-      final modifiedTpl = WarTemplate(
-        id: 'tpl_1',
-        name: 'قالب سحاب معدل',
-        durationHours: 6, // changed
-        updateCount: 12, // changed
-        createdAt: DateTime.now(),
-      );
-      await repo.saveTemplate(modifiedTpl);
+        // Modify template later
+        final modifiedTpl = WarTemplate(
+          id: 'tpl_1',
+          name: 'قالب سحاب معدل',
+          durationHours: 6, // changed
+          updateCount: 12, // changed
+          createdAt: DateTime.now(),
+        );
+        await repo.saveTemplate(modifiedTpl);
 
-      // Fetch war again and verify its own parameters remain unchanged
-      final retrievedWar = await repo.getWarById('war_instance');
-      expect(retrievedWar!.durationHours, 3);
-      expect(retrievedWar.updateCount, 6);
-    });
+        // Fetch war again and verify its own parameters remain unchanged
+        final retrievedWar = await repo.getWarById('war_instance');
+        expect(retrievedWar!.durationHours, 3);
+        expect(retrievedWar.updateCount, 6);
+      },
+    );
 
     test('20. Opponent kingdom tracking and march countdown', () {
       final opp = WarOpponentKingdom(
@@ -356,8 +394,16 @@ void main() {
         warId: 'war_1',
         kingdomNumber: 888,
         leaderName: 'إمبراطور الخصم',
-        initialTraits: const OpponentTraits(infantry: 5, archers: 4, cavalry: 5),
-        currentTraits: const OpponentTraits(infantry: 4, archers: 4, cavalry: 5),
+        initialTraits: const OpponentTraits(
+          infantry: 5,
+          archers: 4,
+          cavalry: 5,
+        ),
+        currentTraits: const OpponentTraits(
+          infantry: 4,
+          archers: 4,
+          cavalry: 5,
+        ),
       );
 
       expect(opp.initialTraits.total, 14);
@@ -365,27 +411,30 @@ void main() {
       expect(opp.currentTraits.infantry, 4);
     });
 
-    test('21. Exact numbers verification: 2,000h balance drop to 1,700 then 1,200', () {
-      // Step 1: 2000 -> 1700
-      final step1 = WarStatsEngine.computeBalanceStepConsumption(
-        baselineStock: 2000.0,
-        currentStock: 1700.0,
-        previousStock: 2000.0,
-      );
-      expect(step1['step_delta'], 300.0);
-      expect(step1['cumulative_used'], 300.0);
-      expect(step1['remaining_stock'], 1700.0);
+    test(
+      '21. Exact numbers verification: 2,000h balance drop to 1,700 then 1,200',
+      () {
+        // Step 1: 2000 -> 1700
+        final step1 = WarStatsEngine.computeBalanceStepConsumption(
+          baselineStock: 2000.0,
+          currentStock: 1700.0,
+          previousStock: 2000.0,
+        );
+        expect(step1['step_delta'], 300.0);
+        expect(step1['cumulative_used'], 300.0);
+        expect(step1['remaining_stock'], 1700.0);
 
-      // Step 2: 1700 -> 1200
-      final step2 = WarStatsEngine.computeBalanceStepConsumption(
-        baselineStock: 2000.0,
-        currentStock: 1200.0,
-        previousStock: 1700.0,
-      );
-      expect(step2['step_delta'], 500.0);
-      expect(step2['cumulative_used'], 800.0);
-      expect(step2['remaining_stock'], 1200.0);
-    });
+        // Step 2: 1700 -> 1200
+        final step2 = WarStatsEngine.computeBalanceStepConsumption(
+          baselineStock: 2000.0,
+          currentStock: 1200.0,
+          previousStock: 1700.0,
+        );
+        expect(step2['step_delta'], 500.0);
+        expect(step2['cumulative_used'], 800.0);
+        expect(step2['remaining_stock'], 1200.0);
+      },
+    );
 
     test('22. Exact numbers verification: Speedups (150M units) vs Resources (100M units) bottleneck', () {
       // Rates: 1h per 10k units -> 15,000h gives 150M units
@@ -399,10 +448,7 @@ void main() {
           'wood': 10000.0,
         },
         speedupHoursPer10k: 1.0,
-        resourceMillionsPer10k: {
-          'wheat': 1.0,
-          'wood': 1.0,
-        },
+        resourceMillionsPer10k: {'wheat': 1.0, 'wood': 1.0},
       );
 
       expect(result.applicable, isTrue);

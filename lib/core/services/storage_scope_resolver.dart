@@ -12,16 +12,15 @@ class StorageScopeResolver {
   final SupabaseAuthService _authService;
   final String? fixedUserId;
 
-  StorageScopeResolver({
-    this.fixedUserId,
-    SupabaseAuthService? authService,
-  }) : _authService = authService ?? SupabaseAuthService.instance;
+  StorageScopeResolver({this.fixedUserId, SupabaseAuthService? authService})
+    : _authService = authService ?? SupabaseAuthService.instance;
 
   /// تحديد نطاق التخزين الفعلي:
   /// - `usr_<userId>` للمستخدم المسجل أو المعرف الصريح
   /// - `guest` للزائر / غير المسجل
   String resolveScope([String? overrideUserId]) {
-    final effectiveId = overrideUserId ??
+    final effectiveId =
+        overrideUserId ??
         fixedUserId ??
         (_authService.isAuthenticated
             ? _authService.currentSession.userId
@@ -38,17 +37,34 @@ class StorageScopeResolver {
     return resolveScope(overrideUserId).startsWith('usr_');
   }
 
-  /// صياغة المفتاح المقسم بالهوية وسياق المملكة إن وُجد (Multi-Kingdom Partitioning)
+  /// صياغة المفتاح المقسم بالهوية وسياق المملكة والقلعة إن وُجد (Multi-Kingdom & Multi-Castle Partitioning)
   String buildKingdomKey(
     String baseKey, {
     int? kingdomNumber,
     String? overrideUserId,
+    String? castleId,
   }) {
     final scope = resolveScope(overrideUserId);
+    final castleSuffix = (castleId != null && castleId.trim().isNotEmpty)
+        ? '_c${castleId.trim()}'
+        : '';
     if (kingdomNumber != null) {
-      return 'intiqam_${scope}_k${kingdomNumber}_$baseKey';
+      return 'intiqam_${scope}_k$kingdomNumber${castleSuffix}_$baseKey';
     }
-    return 'intiqam_${scope}_$baseKey';
+    return 'intiqam_$scope${castleSuffix}_$baseKey';
+  }
+
+  /// صياغة المفتاح المشترك لأعضاء المملكة (Kingdom-Shared Storage Key)
+  /// يضمن مشاركة بيانات المملكة العامة (مثل الحروب والجداول) بين جميع أعضاء المملكة
+  /// مع عزلها التام عن بقية الممالك الأخرى
+  String buildSharedKingdomKey(String baseKey, int kingdomNumber) {
+    return 'intiqam_shared_k${kingdomNumber}_$baseKey';
+  }
+
+  /// صياغة المفتاح المشترك لبيانات المعركة الواحدة (War-Shared Storage Key)
+  /// يضمن مشاركة الفترات والمشاركين والإدخالات واللقطات التابعة لنفس المعركة
+  String buildSharedWarKey(String baseKey, String warId) {
+    return 'intiqam_shared_war_${baseKey}_$warId';
   }
 
   /// صياغة المفتاح المقسم بالهوية
@@ -56,18 +72,20 @@ class StorageScopeResolver {
     return buildKingdomKey(baseKey, overrideUserId: overrideUserId);
   }
 
-  /// قراءة نص مقسم بهوية المستخدم والمملكة
+  /// قراءة نص مقسم بهوية المستخدم والمملكة والقلعة
   Future<String?> readScopedKingdomString(
     SharedPreferences prefs,
     String baseKey, {
     int? kingdomNumber,
     String? overrideUserId,
+    String? castleId,
     String? legacyKey,
   }) async {
     final scopedKey = buildKingdomKey(
       baseKey,
       kingdomNumber: kingdomNumber,
       overrideUserId: overrideUserId,
+      castleId: castleId,
     );
     final value = prefs.getString(scopedKey);
     if (value != null) return value;
@@ -103,18 +121,20 @@ class StorageScopeResolver {
     );
   }
 
-  /// كتابة نص مقسم ضمن نطاق المستخدم والمملكة
+  /// كتابة نص مقسم ضمن نطاق المستخدم والمملكة والقلعة
   Future<void> writeScopedKingdomString(
     SharedPreferences prefs,
     String baseKey,
     String value, {
     int? kingdomNumber,
     String? overrideUserId,
+    String? castleId,
   }) async {
     final scopedKey = buildKingdomKey(
       baseKey,
       kingdomNumber: kingdomNumber,
       overrideUserId: overrideUserId,
+      castleId: castleId,
     );
     await prefs.setString(scopedKey, value);
   }
@@ -134,18 +154,20 @@ class StorageScopeResolver {
     );
   }
 
-  /// قراءة قائمة نصوص مقسمة بالهوية والمملكة
+  /// قراءة قائمة نصوص مقسمة بالهوية والمملكة والقلعة
   Future<List<String>?> readScopedKingdomStringList(
     SharedPreferences prefs,
     String baseKey, {
     int? kingdomNumber,
     String? overrideUserId,
+    String? castleId,
     String? legacyKey,
   }) async {
     final scopedKey = buildKingdomKey(
       baseKey,
       kingdomNumber: kingdomNumber,
       overrideUserId: overrideUserId,
+      castleId: castleId,
     );
     final value = prefs.getStringList(scopedKey);
     if (value != null) return value;
@@ -178,18 +200,20 @@ class StorageScopeResolver {
     );
   }
 
-  /// كتابة قائمة نصوص مقسمة بالهوية والمملكة
+  /// كتابة قائمة نصوص مقسمة بالهوية والمملكة والقلعة
   Future<void> writeScopedKingdomStringList(
     SharedPreferences prefs,
     String baseKey,
     List<String> value, {
     int? kingdomNumber,
     String? overrideUserId,
+    String? castleId,
   }) async {
     final scopedKey = buildKingdomKey(
       baseKey,
       kingdomNumber: kingdomNumber,
       overrideUserId: overrideUserId,
+      castleId: castleId,
     );
     await prefs.setStringList(scopedKey, value);
   }
@@ -209,17 +233,19 @@ class StorageScopeResolver {
     );
   }
 
-  /// حذف مفتاح ضمن نطاق المستخدم والمملكة
+  /// حذف مفتاح ضمن نطاق المستخدم والمملكة والقلعة
   Future<void> removeScopedKingdomKey(
     SharedPreferences prefs,
     String baseKey, {
     int? kingdomNumber,
     String? overrideUserId,
+    String? castleId,
   }) async {
     final scopedKey = buildKingdomKey(
       baseKey,
       kingdomNumber: kingdomNumber,
       overrideUserId: overrideUserId,
+      castleId: castleId,
     );
     await prefs.remove(scopedKey);
   }

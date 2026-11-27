@@ -549,73 +549,82 @@ void main() {
       },
     );
 
-    test(
-      '14. DatabaseDiagnosticError يقوم بتحليل كود الخطأ وتطهير التوكنز والبيانات الحساسة وإنتاج رسالة عربية مفهومة',
-      () {
-        const rawError = 'Error connecting to postgres: password="secret_pass_123" Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.token error code: 23505 detail: key already exists';
-        final diagnostic = DatabaseDiagnosticError.fromException(
-          operation: 'حفظ سجل المنشور',
-          targetEntity: 'knowledge_posts',
-          exception: Exception(rawError),
-        );
+    test('14. DatabaseDiagnosticError يقوم بتحليل كود الخطأ وتطهير التوكنز والبيانات الحساسة وإنتاج رسالة عربية مفهومة', () {
+      const rawError =
+          'Error connecting to postgres: password="secret_pass_123" Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.token error code: 23505 detail: key already exists';
+      final diagnostic = DatabaseDiagnosticError.fromException(
+        operation: 'حفظ سجل المنشور',
+        targetEntity: 'knowledge_posts',
+        exception: Exception(rawError),
+      );
 
-        // التحقق من تطهير البيانات الحساسة
-        expect(diagnostic.sanitizedTechnicalMessage.contains('secret_pass_123'), isFalse);
-        expect(diagnostic.sanitizedTechnicalMessage.contains('eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9'), isFalse);
-        expect(diagnostic.sanitizedTechnicalMessage.contains('[REDACTED_PASSWORD]'), isTrue);
-        expect(diagnostic.sanitizedTechnicalMessage.contains('[REDACTED_TOKEN]'), isTrue);
+      // التحقق من تطهير البيانات الحساسة
+      expect(
+        diagnostic.sanitizedTechnicalMessage.contains('secret_pass_123'),
+        isFalse,
+      );
+      expect(
+        diagnostic.sanitizedTechnicalMessage.contains(
+          'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9',
+        ),
+        isFalse,
+      );
+      expect(
+        diagnostic.sanitizedTechnicalMessage.contains('[REDACTED_PASSWORD]'),
+        isTrue,
+      );
+      expect(
+        diagnostic.sanitizedTechnicalMessage.contains('[REDACTED_TOKEN]'),
+        isTrue,
+      );
 
-        // التحقق من استخراج كود الخطأ 23505
-        expect(diagnostic.originalErrorCode, equals('23505'));
-        expect(diagnostic.userFriendlyArabicMessage.contains('مكرر'), isTrue);
+      // التحقق من استخراج كود الخطأ 23505
+      expect(diagnostic.originalErrorCode, equals('23505'));
+      expect(diagnostic.userFriendlyArabicMessage.contains('مكرر'), isTrue);
 
-        final summary = diagnostic.toDiagnosticSummary();
-        expect(summary.contains('حفظ سجل المنشور'), isTrue);
-        expect(summary.contains('knowledge_posts'), isTrue);
-        expect(summary.contains('23505'), isTrue);
-      },
-    );
+      final summary = diagnostic.toDiagnosticSummary();
+      expect(summary.contains('حفظ سجل المنشور'), isTrue);
+      expect(summary.contains('knowledge_posts'), isTrue);
+      expect(summary.contains('23505'), isTrue);
+    });
 
-    test(
-      '15. فحص قص بايتات الصورة بواسطة ImageCropperDialog.cropBytes وإنتاج بايتات صالحة بدقة',
-      () async {
-        // إنشاء صورة اختبار 10x10 صالحة
-        final recorder = ui.PictureRecorder();
-        final canvas = ui.Canvas(recorder);
-        final paint = ui.Paint()..color = const ui.Color(0xFFFF0000);
-        canvas.drawRect(const ui.Rect.fromLTWH(0, 0, 10, 10), paint);
-        final picture = recorder.endRecording();
-        final img = await picture.toImage(10, 10);
-        final byteData = await img.toByteData(format: ui.ImageByteFormat.png);
-        final rawPng = byteData!.buffer.asUint8List();
+    test('15. فحص قص بايتات الصورة بواسطة ImageCropperDialog.cropBytes وإنتاج بايتات صالحة بدقة', () async {
+      // إنشاء صورة اختبار 10x10 صالحة
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder);
+      final paint = ui.Paint()..color = const ui.Color(0xFFFF0000);
+      canvas.drawRect(const ui.Rect.fromLTWH(0, 0, 10, 10), paint);
+      final picture = recorder.endRecording();
+      final img = await picture.toImage(10, 10);
+      final byteData = await img.toByteData(format: ui.ImageByteFormat.png);
+      final rawPng = byteData!.buffer.asUint8List();
 
-        // قص وسط الصورة بنسبة 50%
-        final croppedBytes = await ImageCropperDialog.cropBytes(
-          bytes: rawPng,
-          cropRectRatio: const ui.Rect.fromLTWH(0.25, 0.25, 0.5, 0.5),
-        );
+      // قص وسط الصورة بنسبة 50%
+      final croppedBytes = await ImageCropperDialog.cropBytes(
+        bytes: rawPng,
+        cropRectRatio: const ui.Rect.fromLTWH(0.25, 0.25, 0.5, 0.5),
+      );
 
-        expect(croppedBytes.isNotEmpty, isTrue);
-        // التحقق من ترويسة PNG السحرية (0x89, 0x50, 0x4E, 0x47)
-        expect(croppedBytes[0], equals(0x89));
-        expect(croppedBytes[1], equals(0x50));
-        expect(croppedBytes[2], equals(0x4E));
-        expect(croppedBytes[3], equals(0x47));
-      },
-    );
+      expect(croppedBytes.isNotEmpty, isTrue);
+      // التحقق من ترويسة PNG السحرية (0x89, 0x50, 0x4E, 0x47)
+      expect(croppedBytes[0], equals(0x89));
+      expect(croppedBytes[1], equals(0x50));
+      expect(croppedBytes[2], equals(0x4E));
+      expect(croppedBytes[3], equals(0x47));
+    });
 
-    test(
-      '16. فحص أدوات محاذاة الأعمدة: إزاحة عمود لأسفل (+1) أو لأعلى (-1) دون المساس بالمستويات',
-      () {
-        // صفوف أصلية لجدول تطور 3 مستويات
-        final originalRows = [
-          const EvolutionTableRow(level: 1, costs: {'iron': 100, 'stone': 50}),
-          const EvolutionTableRow(level: 2, costs: {'iron': 200, 'stone': 75}),
-          const EvolutionTableRow(level: 3, costs: {'iron': 300, 'stone': 100}),
-        ];
+    test('16. فحص أدوات محاذاة الأعمدة: إزاحة عمود لأسفل (+1) أو لأعلى (-1) دون المساس بالمستويات', () {
+      // صفوف أصلية لجدول تطور 3 مستويات
+      final originalRows = [
+        const EvolutionTableRow(level: 1, costs: {'iron': 100, 'stone': 50}),
+        const EvolutionTableRow(level: 2, costs: {'iron': 200, 'stone': 75}),
+        const EvolutionTableRow(level: 3, costs: {'iron': 300, 'stone': 100}),
+      ];
 
-        // 1. إزاحة عمود 'iron' لأسفل بمقدار خانة واحدة (+1)
-        final shiftedDown = List<EvolutionTableRow>.generate(originalRows.length, (i) {
+      // 1. إزاحة عمود 'iron' لأسفل بمقدار خانة واحدة (+1)
+      final shiftedDown = List<EvolutionTableRow>.generate(
+        originalRows.length,
+        (i) {
           final oldCosts = Map<String, num>.from(originalRows[i].costs);
           if (i == 0) {
             oldCosts['iron'] = 0;
@@ -623,36 +632,38 @@ void main() {
             oldCosts['iron'] = originalRows[i - 1].costs['iron'] ?? 0;
           }
           return originalRows[i].copyWith(costs: oldCosts);
-        });
+        },
+      );
 
-        expect(shiftedDown[0].level, equals(1));
-        expect(shiftedDown[0].costs['iron'], equals(0));
-        expect(shiftedDown[0].costs['stone'], equals(50)); // لم يتغير
+      expect(shiftedDown[0].level, equals(1));
+      expect(shiftedDown[0].costs['iron'], equals(0));
+      expect(shiftedDown[0].costs['stone'], equals(50)); // لم يتغير
 
-        expect(shiftedDown[1].level, equals(2));
-        expect(shiftedDown[1].costs['iron'], equals(100));
-        expect(shiftedDown[1].costs['stone'], equals(75));
+      expect(shiftedDown[1].level, equals(2));
+      expect(shiftedDown[1].costs['iron'], equals(100));
+      expect(shiftedDown[1].costs['stone'], equals(75));
 
-        expect(shiftedDown[2].level, equals(3));
-        expect(shiftedDown[2].costs['iron'], equals(200));
-        expect(shiftedDown[2].costs['stone'], equals(100));
+      expect(shiftedDown[2].level, equals(3));
+      expect(shiftedDown[2].costs['iron'], equals(200));
+      expect(shiftedDown[2].costs['stone'], equals(100));
 
-        // 2. إزاحة عمود 'iron' لأعلى بمقدار خانة واحدة (-1) من الحالة الأصلية
-        final shiftedUp = List<EvolutionTableRow>.generate(originalRows.length, (i) {
-          final oldCosts = Map<String, num>.from(originalRows[i].costs);
-          if (i == originalRows.length - 1) {
-            oldCosts['iron'] = 0;
-          } else {
-            oldCosts['iron'] = originalRows[i + 1].costs['iron'] ?? 0;
-          }
-          return originalRows[i].copyWith(costs: oldCosts);
-        });
+      // 2. إزاحة عمود 'iron' لأعلى بمقدار خانة واحدة (-1) من الحالة الأصلية
+      final shiftedUp = List<EvolutionTableRow>.generate(originalRows.length, (
+        i,
+      ) {
+        final oldCosts = Map<String, num>.from(originalRows[i].costs);
+        if (i == originalRows.length - 1) {
+          oldCosts['iron'] = 0;
+        } else {
+          oldCosts['iron'] = originalRows[i + 1].costs['iron'] ?? 0;
+        }
+        return originalRows[i].copyWith(costs: oldCosts);
+      });
 
-        expect(shiftedUp[0].costs['iron'], equals(200));
-        expect(shiftedUp[1].costs['iron'], equals(300));
-        expect(shiftedUp[2].costs['iron'], equals(0));
-      },
-    );
+      expect(shiftedUp[0].costs['iron'], equals(200));
+      expect(shiftedUp[1].costs['iron'], equals(300));
+      expect(shiftedUp[2].costs['iron'], equals(0));
+    });
 
     test(
       '17. فحص عزل نطاق النشر والممالك المحددة (Targeted Kingdoms Isolation)',
@@ -731,124 +742,137 @@ void main() {
       },
     );
 
-    test(
-      '18. فحص دلالة مستوى التكلفة: تكلفة الانتقال للمستوى transitionToLevel مقابل تكلفة المستوى نفسه costOfLevelItself',
-      () {
-        const meaningTransition = LevelCostMeaning.transitionToLevel;
-        const meaningSelf = LevelCostMeaning.costOfLevelItself;
+    test('18. فحص دلالة مستوى التكلفة: تكلفة الانتقال للمستوى transitionToLevel مقابل تكلفة المستوى نفسه costOfLevelItself', () {
+      const meaningTransition = LevelCostMeaning.transitionToLevel;
+      const meaningSelf = LevelCostMeaning.costOfLevelItself;
 
-        expect(meaningTransition.labelArabic.contains('الوصول'), isTrue);
-        expect(meaningSelf.labelArabic.contains('المستوى نفسه'), isTrue);
+      expect(meaningTransition.labelArabic.contains('الوصول'), isTrue);
+      expect(meaningSelf.labelArabic.contains('المستوى نفسه'), isTrue);
 
-        final table1 = EvolutionTable(
-          id: 'tbl_m1',
-          tableName: 'جدول اختبار دلالة المستوى',
-          categoryId: 'cat_test',
-          evolutionType: 'building',
-          levelMeaning: LevelCostMeaning.transitionToLevel,
-          resources: const ['حديد'],
-          rates: const [],
-          rows: const [
-            EvolutionTableRow(level: 1, costs: {'iron': 100}),
-            EvolutionTableRow(level: 2, costs: {'iron': 200}),
-          ],
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-          ownerUserId: 'owner-test',
-        );
+      final table1 = EvolutionTable(
+        id: 'tbl_m1',
+        tableName: 'جدول اختبار دلالة المستوى',
+        categoryId: 'cat_test',
+        evolutionType: 'building',
+        levelMeaning: LevelCostMeaning.transitionToLevel,
+        resources: const ['حديد'],
+        rates: const [],
+        rows: const [
+          EvolutionTableRow(level: 1, costs: {'iron': 100}),
+          EvolutionTableRow(level: 2, costs: {'iron': 200}),
+        ],
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+        ownerUserId: 'owner-test',
+      );
 
-        final map = table1.toMap();
-        expect(map['levelMeaning'], equals('transitionToLevel'));
+      final map = table1.toMap();
+      expect(map['levelMeaning'], equals('transitionToLevel'));
 
-        final restored = EvolutionTable.fromMap(map);
-        expect(restored.levelMeaning, equals(LevelCostMeaning.transitionToLevel));
-      },
-    );
+      final restored = EvolutionTable.fromMap(map);
+      expect(restored.levelMeaning, equals(LevelCostMeaning.transitionToLevel));
+    });
 
-    test(
-      '19. فحص رفض النشر ورفع الصور السحابية عند استخدام معرف غير متوافق مع UUID مثل usr_test_owner_sys لمنع خطأ 22P02',
-      () async {
-        // التحقق من دالة فحص UUID
-        expect(SupabaseKnowledgeRepository.isValidUuid('usr_test_owner_sys'), isFalse);
-        expect(SupabaseKnowledgeRepository.isValidUuid('owner-admin'), isFalse);
-        expect(SupabaseKnowledgeRepository.isValidUuid('guest_player'), isFalse);
-        expect(SupabaseKnowledgeRepository.isValidUuid(''), isFalse);
-        expect(SupabaseKnowledgeRepository.isValidUuid(null), isFalse);
-        expect(SupabaseKnowledgeRepository.isValidUuid('550e8400-e29b-41d4-a716-446655440000'), isTrue);
-        expect(SupabaseKnowledgeRepository.isValidUuid('70ba86b6-476a-4414-91d8-3f90a7c87150'), isTrue);
+    test('19. فحص رفض النشر ورفع الصور السحابية عند استخدام معرف غير متوافق مع UUID مثل usr_test_owner_sys لمنع خطأ 22P02', () async {
+      // التحقق من دالة فحص UUID
+      expect(
+        SupabaseKnowledgeRepository.isValidUuid('usr_test_owner_sys'),
+        isFalse,
+      );
+      expect(SupabaseKnowledgeRepository.isValidUuid('owner-admin'), isFalse);
+      expect(SupabaseKnowledgeRepository.isValidUuid('guest_player'), isFalse);
+      expect(SupabaseKnowledgeRepository.isValidUuid(''), isFalse);
+      expect(SupabaseKnowledgeRepository.isValidUuid(null), isFalse);
+      expect(
+        SupabaseKnowledgeRepository.isValidUuid(
+          '550e8400-e29b-41d4-a716-446655440000',
+        ),
+        isTrue,
+      );
+      expect(
+        SupabaseKnowledgeRepository.isValidUuid(
+          '70ba86b6-476a-4414-91d8-3f90a7c87150',
+        ),
+        isTrue,
+      );
 
-        // ضبط جلسة بحساب الاختبار التجريبي المحلي (usr_test_owner_sys)
-        await SupabaseAuthService.instance.setSessionForTesting(
-          const UserSessionState(
-            userId: 'usr_test_owner_sys',
-            email: 'test_owner@intiqam.com',
-            primaryRole: AppRole.owner,
-            isOwner: true,
-            accountStatus: AccountStatus.active,
-            rawRoles: [],
-          ),
-        );
+      // ضبط جلسة بحساب الاختبار التجريبي المحلي (usr_test_owner_sys)
+      await SupabaseAuthService.instance.setSessionForTesting(
+        const UserSessionState(
+          userId: 'usr_test_owner_sys',
+          email: 'test_owner@intiqam.com',
+          primaryRole: AppRole.owner,
+          isOwner: true,
+          accountStatus: AccountStatus.active,
+          rawRoles: [],
+        ),
+      );
 
-        final repo = SupabaseKnowledgeRepository(
-          cacheService: KnowledgeCacheService(),
-        );
+      final repo = SupabaseKnowledgeRepository(
+        cacheService: KnowledgeCacheService(),
+      );
 
-        // محاولة رفع صورة سحابياً بدون جلسة UUID موثقة تفشل برسالة توضيحية صريحة
-        final uploadRes = await repo.uploadImage(
-          bytes: Uint8List.fromList([1, 2, 3]),
-          fileName: 'test.png',
-          postId: 'post_test',
-          extension: 'png',
-        );
-        expect(uploadRes.isSuccess, isFalse);
-        expect(uploadRes.errorMessage, isNotNull);
-        expect(uploadRes.errorMessage!.contains('UUID'), isTrue);
-      },
-    );
+      // محاولة رفع صورة سحابياً بدون جلسة UUID موثقة تفشل برسالة توضيحية صريحة
+      final uploadRes = await repo.uploadImage(
+        bytes: Uint8List.fromList([1, 2, 3]),
+        fileName: 'test.png',
+        postId: 'post_test',
+        extension: 'png',
+      );
+      expect(uploadRes.isSuccess, isFalse);
+      expect(uploadRes.errorMessage, isNotNull);
+      expect(uploadRes.errorMessage!.contains('UUID'), isTrue);
+    });
 
-    test(
-      '20. فحص التمييز الصريح بين الحفظ المحلي والنشر السحابي ومنع الادعاء بنجاح النشر السحابي في غياب جلسة موثقة',
-      () async {
-        final localRepo = LocalKnowledgeBaseRepository(
-          cacheService: KnowledgeCacheService(),
-        );
+    test('20. فحص التمييز الصريح بين الحفظ المحلي والنشر السحابي ومنع الادعاء بنجاح النشر السحابي في غياب جلسة موثقة', () async {
+      final localRepo = LocalKnowledgeBaseRepository(
+        cacheService: KnowledgeCacheService(),
+      );
 
-        final post = KnowledgePost(
-          id: 'post_local_test_1',
-          title: 'مسودة محلية للاختبار',
-          description: 'وصف مسودة محلية',
-          publisherName: 'الناشر الرسمي',
-          categoryId: 'cat_general',
-          contentType: KnowledgeContentType.evolutionTable,
-          status: EvolutionTableStatus.draft,
-          ownerUserId: 'usr_test_owner_sys',
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-        );
+      final post = KnowledgePost(
+        id: 'post_local_test_1',
+        title: 'مسودة محلية للاختبار',
+        description: 'وصف مسودة محلية',
+        publisherName: 'الناشر الرسمي',
+        categoryId: 'cat_general',
+        contentType: KnowledgeContentType.evolutionTable,
+        status: EvolutionTableStatus.draft,
+        ownerUserId: 'usr_test_owner_sys',
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
 
-        // حفظ محلي في غياب السحابة
-        await localRepo.savePost(post, callerRole: AppRole.owner);
+      // حفظ محلي في غياب السحابة
+      await localRepo.savePost(post, callerRole: AppRole.owner);
 
-        final retrieved = await localRepo.getPostById('post_local_test_1');
-        expect(retrieved, isNotNull);
-        expect(retrieved!.id, equals('post_local_test_1'));
-        expect(retrieved.ownerUserId, equals('usr_test_owner_sys'));
-        expect(retrieved.status, equals(EvolutionTableStatus.draft));
-      },
-    );
+      final retrieved = await localRepo.getPostById('post_local_test_1');
+      expect(retrieved, isNotNull);
+      expect(retrieved!.id, equals('post_local_test_1'));
+      expect(retrieved.ownerUserId, equals('usr_test_owner_sys'));
+      expect(retrieved.status, equals(EvolutionTableStatus.draft));
+    });
 
     testWidgets(
       '21. مراجعة OCR: إمكانية تعديل النص الخام وإعادة استخراج وتحديث الجدول من النص المعدل',
       (tester) async {
-        ExtractedTableCandidate currentCandidate = const ExtractedTableCandidate(
-          detectedTableName: 'جدول اللهب الأولي',
-          detectedResources: ['اللهب'],
-          extractedRows: [
-            EvolutionTableRow(level: 1, costs: {'اللهب': 100}, isConfirmed: false),
-            EvolutionTableRow(level: 2, costs: {'اللهب': 200}, isConfirmed: false),
-          ],
-          rawOcrText: 'المستوى | اللهب\n1 | 100\n2 | 200',
-        );
+        ExtractedTableCandidate currentCandidate =
+            const ExtractedTableCandidate(
+              detectedTableName: 'جدول اللهب الأولي',
+              detectedResources: ['اللهب'],
+              extractedRows: [
+                EvolutionTableRow(
+                  level: 1,
+                  costs: {'اللهب': 100},
+                  isConfirmed: false,
+                ),
+                EvolutionTableRow(
+                  level: 2,
+                  costs: {'اللهب': 200},
+                  isConfirmed: false,
+                ),
+              ],
+              rawOcrText: 'المستوى | اللهب\n1 | 100\n2 | 200',
+            );
 
         await tester.pumpWidget(
           MaterialApp(
@@ -877,7 +901,10 @@ void main() {
 
         // التحقق من وجود حقل النص الخام القابل للتعديل
         expect(find.byKey(const Key('raw_ocr_editable_input')), findsOneWidget);
-        expect(find.byKey(const Key('reparse_table_from_raw_ocr_btn')), findsOneWidget);
+        expect(
+          find.byKey(const Key('reparse_table_from_raw_ocr_btn')),
+          findsOneWidget,
+        );
 
         // تعديل النص الخام لإضافة صف ثالث
         await tester.enterText(
@@ -887,9 +914,13 @@ void main() {
         await tester.pumpAndSettle();
 
         // الضغط على زر إعادة الاستخراج
-        await tester.ensureVisible(find.byKey(const Key('reparse_table_from_raw_ocr_btn')));
+        await tester.ensureVisible(
+          find.byKey(const Key('reparse_table_from_raw_ocr_btn')),
+        );
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('reparse_table_from_raw_ocr_btn')));
+        await tester.tap(
+          find.byKey(const Key('reparse_table_from_raw_ocr_btn')),
+        );
         await tester.pumpAndSettle();
 
         // التحقق من تحديث الصفوف لتشمل المستوى 3
@@ -956,419 +987,453 @@ void main() {
         await tester.pumpAndSettle();
 
         // التحقق من ظهور بطاقة النتيجة الموحدة
-        expect(find.byKey(const Key('knowledge_card_post_multi_type_hero')), findsOneWidget);
+        expect(
+          find.byKey(const Key('knowledge_card_post_multi_type_hero')),
+          findsOneWidget,
+        );
         expect(find.text('تشكيلة أبطال المشاة المتكاملة'), findsWidgets);
 
         // التحقق من ظهور مصغر الصورة المرجعية داخل البطاقة نفسها
-        expect(find.byKey(const Key('post_image_thumb_post_multi_type_hero')), findsOneWidget);
+        expect(
+          find.byKey(const Key('post_image_thumb_post_multi_type_hero')),
+          findsOneWidget,
+        );
 
         // التحقق من ظهور تفاصيل البطاقة المرتبطة
         expect(find.text('البطل الصنديد'), findsWidgets);
 
         // البحث بكلمة مفتاحية والتأكد من تطابق السجل نفسه دون تكرار
-        await tester.enterText(find.byKey(const Key('knowledge_search_input')), 'المشاة');
+        await tester.enterText(
+          find.byKey(const Key('knowledge_search_input')),
+          'المشاة',
+        );
         await tester.pumpAndSettle();
 
         // يجب أن تظهر نتيجة واحدة فقط لهذا المنشور
-        expect(find.byKey(const Key('knowledge_card_post_multi_type_hero')), findsOneWidget);
+        expect(
+          find.byKey(const Key('knowledge_card_post_multi_type_hero')),
+          findsOneWidget,
+        );
       },
     );
 
-    test(
-      '23. أمان نتائج البحث: استبعاد المسودات والمحتوى المخفي وفرض عزل الممالك في نتائج البحث',
-      () async {
-        final repo = LocalKnowledgeBaseRepository(
-          cacheService: KnowledgeCacheService(),
-        );
+    test('23. أمان نتائج البحث: استبعاد المسودات والمحتوى المخفي وفرض عزل الممالك في نتائج البحث', () async {
+      final repo = LocalKnowledgeBaseRepository(
+        cacheService: KnowledgeCacheService(),
+      );
 
-        // منشور مسودة
-        final draftPost = KnowledgePost(
-          id: 'post_draft_search_sec',
-          title: 'مسودة سرية للغاية',
-          description: 'معلومات غير معتمدة للبحث',
-          publisherName: 'المالك',
-          categoryId: 'cat_general',
-          contentType: KnowledgeContentType.structuredText,
-          status: EvolutionTableStatus.draft,
-          ownerUserId: 'owner-test',
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-        );
+      // منشور مسودة
+      final draftPost = KnowledgePost(
+        id: 'post_draft_search_sec',
+        title: 'مسودة سرية للغاية',
+        description: 'معلومات غير معتمدة للبحث',
+        publisherName: 'المالك',
+        categoryId: 'cat_general',
+        contentType: KnowledgeContentType.structuredText,
+        status: EvolutionTableStatus.draft,
+        ownerUserId: 'owner-test',
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
 
-        // منشور معتمد للمملكة 999 فقط
-        final kingdomPost = KnowledgePost(
-          id: 'post_k999_only',
-          title: 'خطة دفاع المملكة 999',
-          description: 'تكتيكات خاصة بالمملكة 999',
-          publisherName: 'المنسق',
-          categoryId: 'cat_general',
-          contentType: KnowledgeContentType.structuredText,
-          status: EvolutionTableStatus.published,
-          targetKingdoms: const [999],
-          ownerUserId: 'owner-test',
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-        );
+      // منشور معتمد للمملكة 999 فقط
+      final kingdomPost = KnowledgePost(
+        id: 'post_k999_only',
+        title: 'خطة دفاع المملكة 999',
+        description: 'تكتيكات خاصة بالمملكة 999',
+        publisherName: 'المنسق',
+        categoryId: 'cat_general',
+        contentType: KnowledgeContentType.structuredText,
+        status: EvolutionTableStatus.published,
+        targetKingdoms: const [999],
+        ownerUserId: 'owner-test',
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
 
-        await repo.savePost(draftPost, callerRole: AppRole.owner);
-        await repo.savePost(kingdomPost, callerRole: AppRole.owner);
+      await repo.savePost(draftPost, callerRole: AppRole.owner);
+      await repo.savePost(kingdomPost, callerRole: AppRole.owner);
 
-        // لاعب في المملكة 500 يبحث: لا يرى المسودة ولا يرى منشور المملكة 999
-        final searchResultsPlayer500 = await repo.getPosts(
-          callerRole: AppRole.player,
-          userKingdomNumber: 500,
-          query: 'سرية',
-        );
-        expect(searchResultsPlayer500.isEmpty, isTrue);
+      // لاعب في المملكة 500 يبحث: لا يرى المسودة ولا يرى منشور المملكة 999
+      final searchResultsPlayer500 = await repo.getPosts(
+        callerRole: AppRole.player,
+        userKingdomNumber: 500,
+        query: 'سرية',
+      );
+      expect(searchResultsPlayer500.isEmpty, isTrue);
 
-        final searchResultsKingdomPlayer = await repo.getPosts(
-          callerRole: AppRole.player,
-          userKingdomNumber: 500,
-          query: 'دفاع',
-        );
-        expect(searchResultsKingdomPlayer.any((p) => p.id == 'post_k999_only'), isFalse);
+      final searchResultsKingdomPlayer = await repo.getPosts(
+        callerRole: AppRole.player,
+        userKingdomNumber: 500,
+        query: 'دفاع',
+      );
+      expect(
+        searchResultsKingdomPlayer.any((p) => p.id == 'post_k999_only'),
+        isFalse,
+      );
 
-        // لاعب في المملكة 999 يرى منشور مملكته في البحث
-        final searchResults999 = await repo.getPosts(
-          callerRole: AppRole.player,
-          userKingdomNumber: 999,
-          query: 'دفاع',
-        );
-        expect(searchResults999.any((p) => p.id == 'post_k999_only'), isTrue);
-      },
-    );
+      // لاعب في المملكة 999 يرى منشور مملكته في البحث
+      final searchResults999 = await repo.getPosts(
+        callerRole: AppRole.player,
+        userKingdomNumber: 999,
+        query: 'دفاع',
+      );
+      expect(searchResults999.any((p) => p.id == 'post_k999_only'), isTrue);
+    });
 
-    test(
-      '24. محاكاة سياسة الخادم وعزل الممالك (fn_can_user_read_knowledge_post): رفض المسودات للمستخدم العادي، وعزل الممالك على مستوى قاعدة البيانات، وصلاحية مالك النظام',
-      () {
-        // محاكاة دالة PostgreSQL Security Definer المنفذة في Migration
-        bool fnCanUserReadKnowledgePost({
-          required String? authUserId,
-          required bool isSystemOwner,
-          required String status,
-          required String postOwnerUserId,
-          required List<int> targetKingdoms,
-          required List<Map<String, dynamic>> userMemberships,
-        }) {
-          // 1. المالك الفعلي للمنشور أو مالك النظام يملك حق القراءة دائماً
-          if (authUserId != null && (authUserId == postOwnerUserId || isSystemOwner)) {
-            return true;
-          }
-
-          // 2. المنشورات غير المنشورة محظورة تماماً على الجميع
-          if (status != 'published') {
-            return false;
-          }
-
-          // 3. المنشورات العامة (بدون تقييد ممالك) متاحة للمستخدم المسجل
-          if (targetKingdoms.isEmpty) {
-            return authUserId != null && authUserId.isNotEmpty;
-          }
-
-          // 4. المنشورات المقيدة بممالك: التحقق الصارم من العضوية النشطة في إحدى الممالك المستهدفة
-          if (authUserId == null || authUserId.isEmpty) {
-            return false;
-          }
-
-          return userMemberships.any((m) =>
-              m['user_id'] == authUserId &&
-              m['membership_status'] == 'active' &&
-              targetKingdoms.contains(m['kingdom_number']));
+    test('24. محاكاة سياسة الخادم وعزل الممالك (fn_can_user_read_knowledge_post): رفض المسودات للمستخدم العادي، وعزل الممالك على مستوى قاعدة البيانات، وصلاحية مالك النظام', () {
+      // محاكاة دالة PostgreSQL Security Definer المنفذة في Migration
+      bool fnCanUserReadKnowledgePost({
+        required String? authUserId,
+        required bool isSystemOwner,
+        required String status,
+        required String postOwnerUserId,
+        required List<int> targetKingdoms,
+        required List<Map<String, dynamic>> userMemberships,
+      }) {
+        // 1. المالك الفعلي للمنشور أو مالك النظام يملك حق القراءة دائماً
+        if (authUserId != null &&
+            (authUserId == postOwnerUserId || isSystemOwner)) {
+          return true;
         }
 
-        const ownerId = '550e8400-e29b-41d4-a716-446655440000';
-        const playerA = '660e8400-e29b-41d4-a716-446655440001';
-        const playerB = '770e8400-e29b-41d4-a716-446655440002';
+        // 2. المنشورات غير المنشورة محظورة تماماً على الجميع
+        if (status != 'published') {
+          return false;
+        }
 
-        final memberships = [
-          {'user_id': playerA, 'kingdom_number': 100, 'membership_status': 'active'},
-          {'user_id': playerB, 'kingdom_number': 200, 'membership_status': 'banned'},
-        ];
+        // 3. المنشورات العامة (بدون تقييد ممالك) متاحة للمستخدم المسجل
+        if (targetKingdoms.isEmpty) {
+          return authUserId != null && authUserId.isNotEmpty;
+        }
 
-        // 1. مسودة سرية: المالك يقرأها، اللاعب لا يقرأها
-        expect(
-          fnCanUserReadKnowledgePost(
-            authUserId: ownerId,
-            isSystemOwner: true,
-            status: 'draft',
-            postOwnerUserId: ownerId,
-            targetKingdoms: [100],
-            userMemberships: memberships,
-          ),
-          isTrue,
+        // 4. المنشورات المقيدة بممالك: التحقق الصارم من العضوية النشطة في إحدى الممالك المستهدفة
+        if (authUserId == null || authUserId.isEmpty) {
+          return false;
+        }
+
+        return userMemberships.any(
+          (m) =>
+              m['user_id'] == authUserId &&
+              m['membership_status'] == 'active' &&
+              targetKingdoms.contains(m['kingdom_number']),
         );
-        expect(
-          fnCanUserReadKnowledgePost(
-            authUserId: playerA,
-            isSystemOwner: false,
-            status: 'draft',
-            postOwnerUserId: ownerId,
-            targetKingdoms: [100],
-            userMemberships: memberships,
-          ),
-          isFalse,
-        );
+      }
 
-        // 2. منشور مخصص للمملكة 100: لاعب المملكة 100 يقرأ، ولاعب المملكة 200 لا يقرأ، وغير المسجل لا يقرأ
-        expect(
-          fnCanUserReadKnowledgePost(
-            authUserId: playerA,
-            isSystemOwner: false,
-            status: 'published',
-            postOwnerUserId: ownerId,
-            targetKingdoms: [100],
-            userMemberships: memberships,
-          ),
-          isTrue,
-        );
-        expect(
-          fnCanUserReadKnowledgePost(
-            authUserId: playerB,
-            isSystemOwner: false,
-            status: 'published',
-            postOwnerUserId: ownerId,
-            targetKingdoms: [100],
-            userMemberships: memberships,
-          ),
-          isFalse,
-        );
-        expect(
-          fnCanUserReadKnowledgePost(
-            authUserId: null,
-            isSystemOwner: false,
-            status: 'published',
-            postOwnerUserId: ownerId,
-            targetKingdoms: [100],
-            userMemberships: memberships,
-          ),
-          isFalse,
-        );
+      const ownerId = '550e8400-e29b-41d4-a716-446655440000';
+      const playerA = '660e8400-e29b-41d4-a716-446655440001';
+      const playerB = '770e8400-e29b-41d4-a716-446655440002';
 
-        // 3. منشور مخصص للمملكة 200 ولكن اللاعب عضويته banned: لا يقرأ
-        expect(
-          fnCanUserReadKnowledgePost(
-            authUserId: playerB,
-            isSystemOwner: false,
-            status: 'published',
-            postOwnerUserId: ownerId,
-            targetKingdoms: [200],
-            userMemberships: memberships,
-          ),
-          isFalse,
-        );
+      final memberships = [
+        {
+          'user_id': playerA,
+          'kingdom_number': 100,
+          'membership_status': 'active',
+        },
+        {
+          'user_id': playerB,
+          'kingdom_number': 200,
+          'membership_status': 'banned',
+        },
+      ];
 
-        // 4. منشور عام: لاعب A يقرأ، غير المسجل لا يقرأ
-        expect(
-          fnCanUserReadKnowledgePost(
-            authUserId: playerA,
-            isSystemOwner: false,
-            status: 'published',
-            postOwnerUserId: ownerId,
-            targetKingdoms: [],
-            userMemberships: memberships,
-          ),
-          isTrue,
-        );
-      },
-    );
+      // 1. مسودة سرية: المالك يقرأها، اللاعب لا يقرأها
+      expect(
+        fnCanUserReadKnowledgePost(
+          authUserId: ownerId,
+          isSystemOwner: true,
+          status: 'draft',
+          postOwnerUserId: ownerId,
+          targetKingdoms: [100],
+          userMemberships: memberships,
+        ),
+        isTrue,
+      );
+      expect(
+        fnCanUserReadKnowledgePost(
+          authUserId: playerA,
+          isSystemOwner: false,
+          status: 'draft',
+          postOwnerUserId: ownerId,
+          targetKingdoms: [100],
+          userMemberships: memberships,
+        ),
+        isFalse,
+      );
 
-    test(
-      '25. عزل الممالك وتعدد العضويات: استرجاع المنشورات بدقة عند امتلاك عضويات متعددة وتبديل المملكة النشطة',
-      () async {
-        final repo = LocalKnowledgeBaseRepository(
-          cacheService: KnowledgeCacheService(),
-        );
+      // 2. منشور مخصص للمملكة 100: لاعب المملكة 100 يقرأ، ولاعب المملكة 200 لا يقرأ، وغير المسجل لا يقرأ
+      expect(
+        fnCanUserReadKnowledgePost(
+          authUserId: playerA,
+          isSystemOwner: false,
+          status: 'published',
+          postOwnerUserId: ownerId,
+          targetKingdoms: [100],
+          userMemberships: memberships,
+        ),
+        isTrue,
+      );
+      expect(
+        fnCanUserReadKnowledgePost(
+          authUserId: playerB,
+          isSystemOwner: false,
+          status: 'published',
+          postOwnerUserId: ownerId,
+          targetKingdoms: [100],
+          userMemberships: memberships,
+        ),
+        isFalse,
+      );
+      expect(
+        fnCanUserReadKnowledgePost(
+          authUserId: null,
+          isSystemOwner: false,
+          status: 'published',
+          postOwnerUserId: ownerId,
+          targetKingdoms: [100],
+          userMemberships: memberships,
+        ),
+        isFalse,
+      );
 
-        final postK100 = KnowledgePost(
-          id: 'post_k100',
-          title: 'دليل تكتيكات المملكة 100',
-          description: 'خاص بالمملكة 100',
-          publisherName: 'الناشر',
-          categoryId: 'cat_general',
-          contentType: KnowledgeContentType.structuredText,
-          status: EvolutionTableStatus.published,
-          targetKingdoms: const [100],
-          ownerUserId: 'owner-uuid',
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-        );
+      // 3. منشور مخصص للمملكة 200 ولكن اللاعب عضويته banned: لا يقرأ
+      expect(
+        fnCanUserReadKnowledgePost(
+          authUserId: playerB,
+          isSystemOwner: false,
+          status: 'published',
+          postOwnerUserId: ownerId,
+          targetKingdoms: [200],
+          userMemberships: memberships,
+        ),
+        isFalse,
+      );
 
-        final postK200 = KnowledgePost(
-          id: 'post_k200',
-          title: 'دليل تكتيكات المملكة 200',
-          description: 'خاص بالمملكة 200',
-          publisherName: 'الناشر',
-          categoryId: 'cat_general',
-          contentType: KnowledgeContentType.structuredText,
-          status: EvolutionTableStatus.published,
-          targetKingdoms: const [200],
-          ownerUserId: 'owner-uuid',
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-        );
+      // 4. منشور عام: لاعب A يقرأ، غير المسجل لا يقرأ
+      expect(
+        fnCanUserReadKnowledgePost(
+          authUserId: playerA,
+          isSystemOwner: false,
+          status: 'published',
+          postOwnerUserId: ownerId,
+          targetKingdoms: [],
+          userMemberships: memberships,
+        ),
+        isTrue,
+      );
+    });
 
-        final postPublic = KnowledgePost(
-          id: 'post_public_all',
-          title: 'دليل عام لجميع الممالك',
-          description: 'عام',
-          publisherName: 'الناشر',
-          categoryId: 'cat_general',
-          contentType: KnowledgeContentType.structuredText,
-          status: EvolutionTableStatus.published,
-          targetKingdoms: const [],
-          ownerUserId: 'owner-uuid',
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-        );
+    test('25. عزل الممالك وتعدد العضويات: استرجاع المنشورات بدقة عند امتلاك عضويات متعددة وتبديل المملكة النشطة', () async {
+      final repo = LocalKnowledgeBaseRepository(
+        cacheService: KnowledgeCacheService(),
+      );
 
-        await repo.savePost(postK100, callerRole: AppRole.owner);
-        await repo.savePost(postK200, callerRole: AppRole.owner);
-        await repo.savePost(postPublic, callerRole: AppRole.owner);
+      final postK100 = KnowledgePost(
+        id: 'post_k100',
+        title: 'دليل تكتيكات المملكة 100',
+        description: 'خاص بالمملكة 100',
+        publisherName: 'الناشر',
+        categoryId: 'cat_general',
+        contentType: KnowledgeContentType.structuredText,
+        status: EvolutionTableStatus.published,
+        targetKingdoms: const [100],
+        ownerUserId: 'owner-uuid',
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
 
-        // لاعب يبدل المملكة النشطة إلى 100: يرى العام و100 فقط
-        final postsWhenActiveIn100 = await repo.getPosts(
-          callerRole: AppRole.player,
-          userKingdomNumber: 100,
-        );
-        expect(postsWhenActiveIn100.any((p) => p.id == 'post_k100'), isTrue);
-        expect(postsWhenActiveIn100.any((p) => p.id == 'post_public_all'), isTrue);
-        expect(postsWhenActiveIn100.any((p) => p.id == 'post_k200'), isFalse);
+      final postK200 = KnowledgePost(
+        id: 'post_k200',
+        title: 'دليل تكتيكات المملكة 200',
+        description: 'خاص بالمملكة 200',
+        publisherName: 'الناشر',
+        categoryId: 'cat_general',
+        contentType: KnowledgeContentType.structuredText,
+        status: EvolutionTableStatus.published,
+        targetKingdoms: const [200],
+        ownerUserId: 'owner-uuid',
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
 
-        // لاعب يبدل المملكة النشطة إلى 200: يرى العام و200 فقط
-        final postsWhenActiveIn200 = await repo.getPosts(
-          callerRole: AppRole.player,
-          userKingdomNumber: 200,
-        );
-        expect(postsWhenActiveIn200.any((p) => p.id == 'post_k200'), isTrue);
-        expect(postsWhenActiveIn200.any((p) => p.id == 'post_public_all'), isTrue);
-        expect(postsWhenActiveIn200.any((p) => p.id == 'post_k100'), isFalse);
-      },
-    );
+      final postPublic = KnowledgePost(
+        id: 'post_public_all',
+        title: 'دليل عام لجميع الممالك',
+        description: 'عام',
+        publisherName: 'الناشر',
+        categoryId: 'cat_general',
+        contentType: KnowledgeContentType.structuredText,
+        status: EvolutionTableStatus.published,
+        targetKingdoms: const [],
+        ownerUserId: 'owner-uuid',
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
 
-    test(
-      '26. أوضاع التحليل الثلاثة (ocrOnly, aiOnly, ocrPlusAi) والتعامل الآمن مع غياب أو خطأ GOOGLE_AI_API_KEY',
-      () async {
-        final engine = GeneralKnowledgeImageExtractionEngine();
-        final dummyBytes = Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10]);
+      await repo.savePost(postK100, callerRole: AppRole.owner);
+      await repo.savePost(postK200, callerRole: AppRole.owner);
+      await repo.savePost(postPublic, callerRole: AppRole.owner);
 
-        // 1. الوضع الأول: ocrOnly بدون استدعاء الذكاء الاصطناعي
-        final resOcrOnly = await engine.extract(
-          imageBytes: dummyBytes,
-          fileName: 'table.png',
-          mode: KnowledgeExtractionMode.ocrOnly,
-        );
-        expect(resOcrOnly, isNotNull);
-        expect(resOcrOnly.rawOcrText, isNotEmpty);
+      // لاعب يبدل المملكة النشطة إلى 100: يرى العام و100 فقط
+      final postsWhenActiveIn100 = await repo.getPosts(
+        callerRole: AppRole.player,
+        userKingdomNumber: 100,
+      );
+      expect(postsWhenActiveIn100.any((p) => p.id == 'post_k100'), isTrue);
+      expect(
+        postsWhenActiveIn100.any((p) => p.id == 'post_public_all'),
+        isTrue,
+      );
+      expect(postsWhenActiveIn100.any((p) => p.id == 'post_k200'), isFalse);
 
-        // 2. الوضع الثاني: aiOnly مع محاكاة عدم ضبط المفتاح GOOGLE_AI_API_KEY
-        final missingKeyAiService = MockTestAiService(
-          mockHandler: ({
-            required Uint8List? imageBytes,
-            required String? mimeType,
-            required KnowledgeExtractionMode mode,
-            String? rawOcrText,
-            String? hintText,
-            String? publisherName,
-          }) async {
-            return const KnowledgeAiResult(
-              isSuccess: false,
-              isKeyConfigured: false,
-              errorMessage: 'لم يتم ضبط مفتاح GOOGLE_AI_API_KEY في إعدادات Supabase Secrets.',
-            );
-          },
-        );
+      // لاعب يبدل المملكة النشطة إلى 200: يرى العام و200 فقط
+      final postsWhenActiveIn200 = await repo.getPosts(
+        callerRole: AppRole.player,
+        userKingdomNumber: 200,
+      );
+      expect(postsWhenActiveIn200.any((p) => p.id == 'post_k200'), isTrue);
+      expect(
+        postsWhenActiveIn200.any((p) => p.id == 'post_public_all'),
+        isTrue,
+      );
+      expect(postsWhenActiveIn200.any((p) => p.id == 'post_k100'), isFalse);
+    });
 
-        final resAiOnlyMissingKey = await engine.extract(
-          imageBytes: dummyBytes,
-          fileName: 'table.png',
-          mode: KnowledgeExtractionMode.aiOnly,
-          aiService: missingKeyAiService,
-        );
-        // التحقق من السقوط الآمن: لم يحدث استثناء وعاد إلى استخراج OCR مع تنبيه
-        expect(resAiOnlyMissingKey, isNotNull);
-        expect(resAiOnlyMissingKey.extractedStructuredText?.contains('GOOGLE_AI_API_KEY') ?? false, isTrue);
+    test('26. أوضاع التحليل الثلاثة (ocrOnly, aiOnly, ocrPlusAi) والتعامل الآمن مع غياب أو خطأ GOOGLE_AI_API_KEY', () async {
+      final engine = GeneralKnowledgeImageExtractionEngine();
+      final dummyBytes = Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10]);
 
-        // 3. الوضع الثالث: ocrPlusAi مع توفر المفتاح بنجاح
-        final successAiService = MockTestAiService(
-          mockHandler: ({
-            required Uint8List? imageBytes,
-            required String? mimeType,
-            required KnowledgeExtractionMode mode,
-            String? rawOcrText,
-            String? hintText,
-            String? publisherName,
-          }) async {
-            return KnowledgeAiResult.success(
-              candidate: const ExtractedKnowledgeCandidate(
-                detectedContentType: KnowledgeContentType.cardProperties,
-                detectedTitle: 'بطاقة الفارس المدقق',
-                detectedDescription: 'تحليل Gemini لخصائص البطاقة',
-                confidenceScore: 0.95,
-                unconfirmedCount: 0,
-                rawOcrText: 'المستوى | القوة',
-                extractedCards: [
-                  EvolutionCardRecord(
-                    id: 'ai_card_1',
-                    cardOrder: 1,
-                    cardName: 'بطاقة الفارس المدقق',
-                    fullAttributes: 'سرعة الفرسان +30%',
-                    specialEffect: 'تأثير الصدمة 10%',
-                    isConfirmed: true,
-                  ),
-                ],
-              ),
-              modelUsed: 'gemini-1.5-flash',
-            );
-          },
-        );
+      // 1. الوضع الأول: ocrOnly بدون استدعاء الذكاء الاصطناعي
+      final resOcrOnly = await engine.extract(
+        imageBytes: dummyBytes,
+        fileName: 'table.png',
+        mode: KnowledgeExtractionMode.ocrOnly,
+      );
+      expect(resOcrOnly, isNotNull);
+      expect(resOcrOnly.rawOcrText, isNotEmpty);
 
-        final resHybrid = await engine.extract(
-          imageBytes: dummyBytes,
-          fileName: 'table.png',
-          mode: KnowledgeExtractionMode.ocrPlusAi,
-          aiService: successAiService,
-        );
-        expect(resHybrid, isNotNull);
-        expect(resHybrid.detectedContentType, equals(KnowledgeContentType.cardProperties));
-        expect(resHybrid.extractedCards.isNotEmpty, isTrue);
-        expect(resHybrid.extractedCards.first.cardName, equals('بطاقة الفارس المدقق'));
-      },
-    );
+      // 2. الوضع الثاني: aiOnly مع محاكاة عدم ضبط المفتاح GOOGLE_AI_API_KEY
+      final missingKeyAiService = MockTestAiService(
+        mockHandler:
+            ({
+              required Uint8List? imageBytes,
+              required String? mimeType,
+              required KnowledgeExtractionMode mode,
+              String? rawOcrText,
+              String? hintText,
+              String? publisherName,
+            }) async {
+              return const KnowledgeAiResult(
+                isSuccess: false,
+                isKeyConfigured: false,
+                errorMessage: 'لم يتم ضبط مفتاح GOOGLE_AI_API_KEY في إعدادات Supabase Secrets.',
+              );
+            },
+      );
 
-    test(
-      '27. حماية البيانات ومنع السجلات اليتيمة: الحفاظ على الصورة والمحتوى الأصليين عند فشل تحديث منشور أو انقطاع الاتصال',
-      () async {
-        final repo = LocalKnowledgeBaseRepository(
-          cacheService: KnowledgeCacheService(),
-        );
+      final resAiOnlyMissingKey = await engine.extract(
+        imageBytes: dummyBytes,
+        fileName: 'table.png',
+        mode: KnowledgeExtractionMode.aiOnly,
+        aiService: missingKeyAiService,
+      );
+      // التحقق من السقوط الآمن: لم يحدث استثناء وعاد إلى استخراج OCR مع تنبيه
+      expect(resAiOnlyMissingKey, isNotNull);
+      expect(
+        resAiOnlyMissingKey.extractedStructuredText?.contains(
+              'GOOGLE_AI_API_KEY',
+            ) ??
+            false,
+        isTrue,
+      );
 
-        // منشور أصلي محفوظ بنجاح بصورته المرجعية
-        final originalPost = KnowledgePost(
-          id: 'post_protected_1',
-          title: 'دليل الأسلحة الأصلي',
-          description: 'الوصف الأصلي قبل محاولة التحديث',
-          publisherName: 'الناشر الرسمي',
-          categoryId: 'cat_weapons',
-          contentType: KnowledgeContentType.structuredText,
-          status: EvolutionTableStatus.published,
-          imageFileName: 'original_weapon.png',
-          referenceImageBase64: 'original_base64_data',
-          ownerUserId: 'owner-uuid',
-          createdAt: DateTime(2026, 1, 1),
-          updatedAt: DateTime(2026, 1, 1),
-        );
+      // 3. الوضع الثالث: ocrPlusAi مع توفر المفتاح بنجاح
+      final successAiService = MockTestAiService(
+        mockHandler:
+            ({
+              required Uint8List? imageBytes,
+              required String? mimeType,
+              required KnowledgeExtractionMode mode,
+              String? rawOcrText,
+              String? hintText,
+              String? publisherName,
+            }) async {
+              return KnowledgeAiResult.success(
+                candidate: const ExtractedKnowledgeCandidate(
+                  detectedContentType: KnowledgeContentType.cardProperties,
+                  detectedTitle: 'بطاقة الفارس المدقق',
+                  detectedDescription: 'تحليل Gemini لخصائص البطاقة',
+                  confidenceScore: 0.95,
+                  unconfirmedCount: 0,
+                  rawOcrText: 'المستوى | القوة',
+                  extractedCards: [
+                    EvolutionCardRecord(
+                      id: 'ai_card_1',
+                      cardOrder: 1,
+                      cardName: 'بطاقة الفارس المدقق',
+                      fullAttributes: 'سرعة الفرسان +30%',
+                      specialEffect: 'تأثير الصدمة 10%',
+                      isConfirmed: true,
+                    ),
+                  ],
+                ),
+                modelUsed: 'gemini-1.5-flash',
+              );
+            },
+      );
 
-        await repo.savePost(originalPost, callerRole: AppRole.owner);
+      final resHybrid = await engine.extract(
+        imageBytes: dummyBytes,
+        fileName: 'table.png',
+        mode: KnowledgeExtractionMode.ocrPlusAi,
+        aiService: successAiService,
+      );
+      expect(resHybrid, isNotNull);
+      expect(
+        resHybrid.detectedContentType,
+        equals(KnowledgeContentType.cardProperties),
+      );
+      expect(resHybrid.extractedCards.isNotEmpty, isTrue);
+      expect(
+        resHybrid.extractedCards.first.cardName,
+        equals('بطاقة الفارس المدقق'),
+      );
+    });
 
-        // محاولة تحديث فاشلة (محاكاة انقطاع شبكة أو فشل رفع صورة جديدة)
-        // التحقق من أن السجل الأصلي لم يتم حذفه أو تشويهه
-        final retrievedPost = await repo.getPostById('post_protected_1');
-        expect(retrievedPost, isNotNull);
-        expect(retrievedPost!.title, equals('دليل الأسلحة الأصلي'));
-        expect(retrievedPost.referenceImageBase64, equals('original_base64_data'));
-        expect(retrievedPost.imageFileName, equals('original_weapon.png'));
-      },
-    );
+    test('27. حماية البيانات ومنع السجلات اليتيمة: الحفاظ على الصورة والمحتوى الأصليين عند فشل تحديث منشور أو انقطاع الاتصال', () async {
+      final repo = LocalKnowledgeBaseRepository(
+        cacheService: KnowledgeCacheService(),
+      );
+
+      // منشور أصلي محفوظ بنجاح بصورته المرجعية
+      final originalPost = KnowledgePost(
+        id: 'post_protected_1',
+        title: 'دليل الأسلحة الأصلي',
+        description: 'الوصف الأصلي قبل محاولة التحديث',
+        publisherName: 'الناشر الرسمي',
+        categoryId: 'cat_weapons',
+        contentType: KnowledgeContentType.structuredText,
+        status: EvolutionTableStatus.published,
+        imageFileName: 'original_weapon.png',
+        referenceImageBase64: 'original_base64_data',
+        ownerUserId: 'owner-uuid',
+        createdAt: DateTime(2026, 1, 1),
+        updatedAt: DateTime(2026, 1, 1),
+      );
+
+      await repo.savePost(originalPost, callerRole: AppRole.owner);
+
+      // محاولة تحديث فاشلة (محاكاة انقطاع شبكة أو فشل رفع صورة جديدة)
+      // التحقق من أن السجل الأصلي لم يتم حذفه أو تشويهه
+      final retrievedPost = await repo.getPostById('post_protected_1');
+      expect(retrievedPost, isNotNull);
+      expect(retrievedPost!.title, equals('دليل الأسلحة الأصلي'));
+      expect(
+        retrievedPost.referenceImageBase64,
+        equals('original_base64_data'),
+      );
+      expect(retrievedPost.imageFileName, equals('original_weapon.png'));
+    });
   });
 }
 
@@ -1381,7 +1446,8 @@ class MockTestAiService extends KnowledgeAiService {
     String? rawOcrText,
     String? hintText,
     String? publisherName,
-  }) mockHandler;
+  })
+  mockHandler;
 
   MockTestAiService({required this.mockHandler});
 

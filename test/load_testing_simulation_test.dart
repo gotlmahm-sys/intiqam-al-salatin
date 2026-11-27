@@ -137,7 +137,10 @@ void main() {
       // التحقق من المعايير
       expect(successCount, equals(concurrentUsersCount));
       expect(failureCount, equals(0));
-      expect(totalDurationMs, lessThan(10000)); // يجب أن تكتمل في أقل من 10 ثوانٍ
+      expect(
+        totalDurationMs,
+        lessThan(10000),
+      ); // يجب أن تكتمل في أقل من 10 ثوانٍ
     });
   });
 }

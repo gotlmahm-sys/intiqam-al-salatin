@@ -22,7 +22,9 @@ void main() {
 
       final expectation = expectLater(
         service.eventStream,
-        emits(predicate<WarLiveEvent>((e) => e.id == 'ev_1' && e.warId == 'war_10')),
+        emits(
+          predicate<WarLiveEvent>((e) => e.id == 'ev_1' && e.warId == 'war_10'),
+        ),
       );
 
       service.emitLocalEvent(event);
@@ -49,7 +51,9 @@ void main() {
       );
 
       final receivedList = <WarLiveEvent>[];
-      final subscription = service.kingdomEvents('1001').listen(receivedList.add);
+      final subscription = service
+          .kingdomEvents('1001')
+          .listen(receivedList.add);
 
       service.emitLocalEvent(eventKd1);
       service.emitLocalEvent(eventKd2);

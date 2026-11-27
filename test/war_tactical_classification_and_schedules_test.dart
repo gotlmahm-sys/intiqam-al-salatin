@@ -43,28 +43,28 @@ void main() {
       expect(restored.playerName, equals('قائد الفيلق'));
     });
 
-    testWidgets('3. RallyTimerScreen renders tactical badges and filter chips', (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: RallyTimerScreen(
-            warId: 'war_tactical_test',
-            canEdit: true,
+    testWidgets(
+      '3. RallyTimerScreen renders tactical badges and filter chips',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: RallyTimerScreen(warId: 'war_tactical_test', canEdit: true),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Check official building and role badges from demo data
-      expect(find.text('عدادات الحشود'), findsOneWidget);
-      expect(find.text('الكل'), findsWidgets);
-      expect(find.text('قصر هجوم'), findsWidgets);
-      expect(find.text('قصر دفاع'), findsWidgets);
-      expect(find.text('المنارة'), findsWidgets);
+        // Check official building and role badges from demo data
+        expect(find.text('عدادات الحشود'), findsOneWidget);
+        expect(find.text('الكل'), findsWidgets);
+        expect(find.text('قصر هجوم'), findsWidgets);
+        expect(find.text('قصر دفاع'), findsWidgets);
+        expect(find.text('المنارة'), findsWidgets);
 
-      // Verify presence of tactical badges in cards
-      expect(find.textContaining('قصر دفاع'), findsWidgets);
-      expect(find.textContaining('المنارة'), findsWidgets);
-    });
+        // Verify presence of tactical badges in cards
+        expect(find.textContaining('قصر دفاع'), findsWidgets);
+        expect(find.textContaining('المنارة'), findsWidgets);
+      },
+    );
   });
 
   group('Stage 1.2: Battle Custom Aliases (الأسماء المخصصة للاعبين أثناء الحرب)', () {
@@ -92,7 +92,10 @@ void main() {
       expect(pWithoutAlias.hasCustomAlias, isFalse);
 
       // Authorized display (coordinator / owner) exposes both
-      expect(pWithAlias.authorizedDisplayName, equals('صقر قريش (المهيب الركن)'));
+      expect(
+        pWithAlias.authorizedDisplayName,
+        equals('صقر قريش (المهيب الركن)'),
+      );
       expect(pWithoutAlias.authorizedDisplayName, equals('فارس الظلام'));
     });
 
@@ -119,46 +122,52 @@ void main() {
       expect(legacyRestored.tacticalDisplayName, equals('الأمير'));
     });
 
-    test('3. Empty or whitespace alias cleanly falls back to original player name', () {
-      const pEmpty = WarParticipant(
-        id: 'p_3',
-        warId: 'w_1',
-        playerId: 'usr_103',
-        playerName: 'السلطان',
-        customAlias: '   ',
-      );
+    test(
+      '3. Empty or whitespace alias cleanly falls back to original player name',
+      () {
+        const pEmpty = WarParticipant(
+          id: 'p_3',
+          warId: 'w_1',
+          playerId: 'usr_103',
+          playerName: 'السلطان',
+          customAlias: '   ',
+        );
 
-      expect(pEmpty.tacticalDisplayName, equals('السلطان'));
-      expect(pEmpty.authorizedDisplayName, equals('السلطان'));
-      expect(pEmpty.hasCustomAlias, isFalse);
-    });
+        expect(pEmpty.tacticalDisplayName, equals('السلطان'));
+        expect(pEmpty.authorizedDisplayName, equals('السلطان'));
+        expect(pEmpty.hasCustomAlias, isFalse);
+      },
+    );
   });
 
   group('Stage 1.3: Kingdom War Schedule (جدول مواعيد حروب الممالك)', () {
-    test('1. KingdomWarSchedule models GMT UTC time storage and local conversion', () {
-      final nowUtc = DateTime.now().toUtc();
-      final sched = KingdomWarSchedule(
-        id: 'sched_sat_1',
-        kingdomId: 'kd_1205',
-        title: 'حرب السبت الكبرى',
-        warType: WarType.speedupsAndCoins,
-        recurrence: WarRecurrence.weekly,
-        dayOfWeek: DateTime.saturday,
-        startHourUtc: 18,
-        startMinuteUtc: 0,
-        durationHours: 2,
-        createdAt: nowUtc,
-        updatedAt: nowUtc,
-      );
+    test(
+      '1. KingdomWarSchedule models GMT UTC time storage and local conversion',
+      () {
+        final nowUtc = DateTime.now().toUtc();
+        final sched = KingdomWarSchedule(
+          id: 'sched_sat_1',
+          kingdomId: 'kd_1205',
+          title: 'حرب السبت الكبرى',
+          warType: WarType.speedupsAndCoins,
+          recurrence: WarRecurrence.weekly,
+          dayOfWeek: DateTime.saturday,
+          startHourUtc: 18,
+          startMinuteUtc: 0,
+          durationHours: 2,
+          createdAt: nowUtc,
+          updatedAt: nowUtc,
+        );
 
-      expect(sched.dayNameArabic, equals('السبت'));
-      expect(sched.formattedUtcTime, equals('18:00 GMT'));
-      expect(sched.recurrence.label, equals('أسبوعي'));
-      expect(sched.durationHours, equals(2));
+        expect(sched.dayNameArabic, equals('السبت'));
+        expect(sched.formattedUtcTime, equals('18:00 GMT'));
+        expect(sched.recurrence.label, equals('أسبوعي'));
+        expect(sched.durationHours, equals(2));
 
-      // Local time formatting works without throwing
-      expect(sched.formattedLocalTime, contains('توقيت محلي'));
-    });
+        // Local time formatting works without throwing
+        expect(sched.formattedLocalTime, contains('توقيت محلي'));
+      },
+    );
 
     test('2. Clash detection correctly flags overlapping war schedules on the same day', () {
       final nowUtc = DateTime.now().toUtc();
@@ -217,33 +226,36 @@ void main() {
       expect(sched1.hasClashWith(schedSafeSameDayLater), isFalse);
     });
 
-    test('3. LocalWarRepository stores and retrieves KingdomWarSchedules', () async {
-      final repo = LocalWarRepository();
-      final nowUtc = DateTime.now().toUtc();
+    test(
+      '3. LocalWarRepository stores and retrieves KingdomWarSchedules',
+      () async {
+        final repo = LocalWarRepository();
+        final nowUtc = DateTime.now().toUtc();
 
-      final sched = KingdomWarSchedule(
-        id: 'sched_test_crud',
-        kingdomId: 'kd_777',
-        title: 'حرب التحالفات الشهرية',
-        warType: WarType.speedupsOnly,
-        recurrence: WarRecurrence.monthly,
-        dayOfWeek: DateTime.thursday,
-        startHourUtc: 20,
-        durationHours: 3,
-        createdAt: nowUtc,
-        updatedAt: nowUtc,
-      );
+        final sched = KingdomWarSchedule(
+          id: 'sched_test_crud',
+          kingdomId: 'kd_777',
+          title: 'حرب التحالفات الشهرية',
+          warType: WarType.speedupsOnly,
+          recurrence: WarRecurrence.monthly,
+          dayOfWeek: DateTime.thursday,
+          startHourUtc: 20,
+          durationHours: 3,
+          createdAt: nowUtc,
+          updatedAt: nowUtc,
+        );
 
-      await repo.saveWarSchedule(sched);
+        await repo.saveWarSchedule(sched);
 
-      final fetched = await repo.getWarSchedules(kingdomId: 'kd_777');
-      expect(fetched.length, equals(1));
-      expect(fetched.first.title, equals('حرب التحالفات الشهرية'));
-      expect(fetched.first.dayNameArabic, equals('الخميس'));
+        final fetched = await repo.getWarSchedules(kingdomId: 'kd_777');
+        expect(fetched.length, equals(1));
+        expect(fetched.first.title, equals('حرب التحالفات الشهرية'));
+        expect(fetched.first.dayNameArabic, equals('الخميس'));
 
-      await repo.deleteWarSchedule('sched_test_crud');
-      final afterDelete = await repo.getWarSchedules(kingdomId: 'kd_777');
-      expect(afterDelete.isEmpty, isTrue);
-    });
+        await repo.deleteWarSchedule('sched_test_crud');
+        final afterDelete = await repo.getWarSchedules(kingdomId: 'kd_777');
+        expect(afterDelete.isEmpty, isTrue);
+      },
+    );
   });
 }

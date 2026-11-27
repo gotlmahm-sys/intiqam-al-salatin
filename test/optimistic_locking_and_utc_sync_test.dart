@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:intiqam_flutter/core/errors/optimistic_lock_exception.dart';
 import 'package:intiqam_flutter/coordinator/models/coordinator_army_models.dart';
 import 'package:intiqam_flutter/coordinator/services/coordinator_army_repository.dart';
 import 'package:intiqam_flutter/profile/models/player_profile.dart';
@@ -115,7 +114,10 @@ void main() {
 
       // Verify audit log captured the conflict
       final auditLogs = await warRepository.getAuditLogs('war-100');
-      expect(auditLogs.any((l) => l.action == 'optimistic_lock_conflict'), isTrue);
+      expect(
+        auditLogs.any((l) => l.action == 'optimistic_lock_conflict'),
+        isTrue,
+      );
     });
 
     test('4. Same revision conflict gives coordinator precedence over player and logs audit', () async {
@@ -146,7 +148,10 @@ void main() {
       final resolved = entries.firstWhere((e) => e.id == 'entry-conflict-1');
       expect(resolved.armyLost, equals(450));
       expect(resolved.entrySource, equals(EntrySource.coordinatorOverride));
-      expect(resolved.revisionVersion, equals(2)); // Auto-incremented on conflict resolution
+      expect(
+        resolved.revisionVersion,
+        equals(2),
+      ); // Auto-incremented on conflict resolution
 
       // If player now tries to re-submit revision 1 against coordinator record, it fails
       await expectLater(
@@ -162,7 +167,14 @@ void main() {
         intervalNumber: 1,
         openTime: DateTime.utc(2026, 10, 13, 8, 0, 0),
         closeTime: DateTime.utc(2026, 10, 13, 9, 0, 0),
-        graceCloseTime: DateTime.utc(2026, 10, 13, 9, 10, 0), // Closed at 09:10 UTC
+        graceCloseTime: DateTime.utc(
+          2026,
+          10,
+          13,
+          9,
+          10,
+          0,
+        ), // Closed at 09:10 UTC
       );
 
       final lateEntry = WarEntry(
@@ -171,7 +183,14 @@ void main() {
         intervalId: 'inv-1',
         playerId: 'player-1',
         intervalNumber: 1,
-        recordedAt: DateTime.utc(2026, 10, 13, 9, 15, 0), // Submitted at 09:15 UTC (after grace)
+        recordedAt: DateTime.utc(
+          2026,
+          10,
+          13,
+          9,
+          15,
+          0,
+        ), // Submitted at 09:15 UTC (after grace)
         entrySource: EntrySource.onTime,
         armyLost: 300,
         revisionVersion: 1,
@@ -225,52 +244,55 @@ void main() {
       expect(filtered.first.id, equals('valid-1'));
     });
 
-    test('7. CoordinatorArmyRecord enforces optimistic locking and UTC timestamps', () async {
-      final record1 = CoordinatorArmyRecord(
-        id: 'army-rec-1',
-        playerUid: 'uid-player-1',
-        castleName: 'Castle Alpha',
-        troops: const CastleTroopInventory(),
-        combatPower: 1000.0,
-        revisionVersion: 1,
-        recordedAt: DateTime(2026, 10, 13, 12, 0, 0), // Local time
-      );
+    test(
+      '7. CoordinatorArmyRecord enforces optimistic locking and UTC timestamps',
+      () async {
+        final record1 = CoordinatorArmyRecord(
+          id: 'army-rec-1',
+          playerUid: 'uid-player-1',
+          castleName: 'Castle Alpha',
+          troops: const CastleTroopInventory(),
+          combatPower: 1000.0,
+          revisionVersion: 1,
+          recordedAt: DateTime(2026, 10, 13, 12, 0, 0), // Local time
+        );
 
-      await armyRepository.saveNewRecord(record1);
+        await armyRepository.saveNewRecord(record1);
 
-      final initialList = await armyRepository.getAllRecords();
-      final saved1 = initialList.firstWhere((r) => r.id == 'army-rec-1');
-      expect(saved1.revisionVersion, equals(1));
-      expect(saved1.recordedAt.isUtc, isTrue);
+        final initialList = await armyRepository.getAllRecords();
+        final saved1 = initialList.firstWhere((r) => r.id == 'army-rec-1');
+        expect(saved1.revisionVersion, equals(1));
+        expect(saved1.recordedAt.isUtc, isTrue);
 
-      // Legitimate update with revisionVersion 2
-      final record2 = saved1.copyWith(
-        combatPower: 2000.0,
-        revisionVersion: 2,
-      );
-      await armyRepository.saveNewRecord(record2);
+        // Legitimate update with revisionVersion 2
+        final record2 = saved1.copyWith(
+          combatPower: 2000.0,
+          revisionVersion: 2,
+        );
+        await armyRepository.saveNewRecord(record2);
 
-      final updatedList = await armyRepository.getAllRecords();
-      final saved2 = updatedList.firstWhere((r) => r.id == 'army-rec-1');
-      expect(saved2.revisionVersion, equals(2));
-      expect(saved2.combatPower, equals(2000.0));
+        final updatedList = await armyRepository.getAllRecords();
+        final saved2 = updatedList.firstWhere((r) => r.id == 'army-rec-1');
+        expect(saved2.revisionVersion, equals(2));
+        expect(saved2.combatPower, equals(2000.0));
 
-      // Stale attempt with revisionVersion 1 must be rejected
-      final staleRecord = saved1.copyWith(
-        combatPower: 9999.0,
-        revisionVersion: 1,
-      );
+        // Stale attempt with revisionVersion 1 must be rejected
+        final staleRecord = saved1.copyWith(
+          combatPower: 9999.0,
+          revisionVersion: 1,
+        );
 
-      await expectLater(
-        () => armyRepository.saveNewRecord(staleRecord),
-        throwsA(isA<OptimisticLockConflictException>()),
-      );
+        await expectLater(
+          () => armyRepository.saveNewRecord(staleRecord),
+          throwsA(isA<OptimisticLockConflictException>()),
+        );
 
-      // Check current in repo has not been overwritten
-      final currentList = await armyRepository.getAllRecords();
-      final current = currentList.firstWhere((r) => r.id == 'army-rec-1');
-      expect(current.revisionVersion, equals(2));
-      expect(current.combatPower, equals(2000.0));
-    });
+        // Check current in repo has not been overwritten
+        final currentList = await armyRepository.getAllRecords();
+        final current = currentList.firstWhere((r) => r.id == 'army-rec-1');
+        expect(current.revisionVersion, equals(2));
+        expect(current.combatPower, equals(2000.0));
+      },
+    );
   });
 }

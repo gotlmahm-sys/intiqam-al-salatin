@@ -3,7 +3,10 @@ import 'package:flutter/foundation.dart';
 /// أنواع الشروط التكتيكية المرتبطة بخصم الحرب
 enum OpponentConditionType {
   armyThresholdExceeded('army_threshold', 'تجاوز حجم جيش الخصم حداً معيناً'),
-  traitDroppedBelow('trait_dropped', 'انخفاض إحدى خاصيات الخصم (مشاة/رماة/فرسان)'),
+  traitDroppedBelow(
+    'trait_dropped',
+    'انخفاض إحدى خاصيات الخصم (مشاة/رماة/فرسان)',
+  ),
   marchLaunched('march_launched', 'إطلاق مسيرة هجومية أو حشد نحو المملكة'),
   customRule('custom_rule', 'شرط تكتيكي مخصص من المنسق');
 
@@ -67,7 +70,8 @@ class OpponentTacticalAlert {
     return OpponentTacticalAlert(
       id: id ?? this.id,
       warId: warId ?? this.warId,
-      opponentKingdomNumber: opponentKingdomNumber ?? this.opponentKingdomNumber,
+      opponentKingdomNumber:
+          opponentKingdomNumber ?? this.opponentKingdomNumber,
       opponentLeaderName: opponentLeaderName ?? this.opponentLeaderName,
       conditionType: conditionType ?? this.conditionType,
       thresholdValue: thresholdValue ?? this.thresholdValue,
@@ -99,16 +103,20 @@ class OpponentTacticalAlert {
     return OpponentTacticalAlert(
       id: map['id']?.toString() ?? '',
       warId: map['war_id']?.toString() ?? '',
-      opponentKingdomNumber: (map['opponent_kingdom_number'] as num?)?.toInt() ?? 0,
+      opponentKingdomNumber:
+          (map['opponent_kingdom_number'] as num?)?.toInt() ?? 0,
       opponentLeaderName: map['opponent_leader_name']?.toString() ?? '',
-      conditionType: OpponentConditionType.fromKey(map['condition_type']?.toString()),
+      conditionType: OpponentConditionType.fromKey(
+        map['condition_type']?.toString(),
+      ),
       thresholdValue: (map['threshold_value'] as num?)?.toDouble() ?? 0.0,
       traitName: map['trait_name']?.toString() ?? 'total',
       alertMessage: map['alert_message']?.toString() ?? '',
       suggestedAction: map['suggested_action']?.toString() ?? '',
       isTriggered: map['is_triggered'] as bool? ?? false,
       createdAt: map['created_at'] != null
-          ? (DateTime.tryParse(map['created_at'].toString()) ?? DateTime.now()).toUtc()
+          ? (DateTime.tryParse(map['created_at'].toString()) ?? DateTime.now())
+                .toUtc()
           : DateTime.now().toUtc(),
       triggeredAt: map['triggered_at'] != null
           ? DateTime.tryParse(map['triggered_at'].toString())?.toUtc()

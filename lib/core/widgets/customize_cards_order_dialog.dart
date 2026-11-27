@@ -15,7 +15,8 @@ class CustomizeCardsOrderDialog extends StatefulWidget {
   });
 
   @override
-  State<CustomizeCardsOrderDialog> createState() => _CustomizeCardsOrderDialogState();
+  State<CustomizeCardsOrderDialog> createState() =>
+      _CustomizeCardsOrderDialogState();
 }
 
 class _CustomizeCardsOrderDialogState extends State<CustomizeCardsOrderDialog> {
@@ -96,7 +97,11 @@ class _CustomizeCardsOrderDialogState extends State<CustomizeCardsOrderDialog> {
             SizedBox(width: 8),
             Text(
               'تخصيص ترتيب البطاقات',
-              style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ],
         ),
@@ -120,14 +125,18 @@ class _CustomizeCardsOrderDialogState extends State<CustomizeCardsOrderDialog> {
                         onReorder: _handleReorder,
                         itemBuilder: (context, index) {
                           final cardId = _currentOrder[index];
-                          final title = CalculatorsHubCards.getCardTitle(cardId);
+                          final title = CalculatorsHubCards.getCardTitle(
+                            cardId,
+                          );
                           return Card(
                             key: ValueKey(cardId),
                             color: AppColors.darkSurfaceSubtle,
                             margin: const EdgeInsets.symmetric(vertical: 4),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(8),
-                              side: const BorderSide(color: AppColors.darkBorder),
+                              side: const BorderSide(
+                                color: AppColors.darkBorder,
+                              ),
                             ),
                             child: ListTile(
                               dense: true,
@@ -140,9 +149,15 @@ class _CustomizeCardsOrderDialogState extends State<CustomizeCardsOrderDialog> {
                               ),
                               title: Text(
                                 title,
-                                style: const TextStyle(color: Colors.white, fontSize: 13),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                ),
                               ),
-                              trailing: const Icon(Icons.drag_handle, color: Colors.white38),
+                              trailing: const Icon(
+                                Icons.drag_handle,
+                                color: Colors.white38,
+                              ),
                             ),
                           );
                         },
@@ -156,7 +171,10 @@ class _CustomizeCardsOrderDialogState extends State<CustomizeCardsOrderDialog> {
             key: const Key('reset_order_btn'),
             onPressed: _resetToDefault,
             icon: const Icon(Icons.restore, size: 16, color: Colors.white60),
-            label: const Text('الافتراضي', style: TextStyle(color: Colors.white60)),
+            label: const Text(
+              'الافتراضي',
+              style: TextStyle(color: Colors.white60),
+            ),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -164,9 +182,14 @@ class _CustomizeCardsOrderDialogState extends State<CustomizeCardsOrderDialog> {
           ),
           ElevatedButton(
             key: const Key('save_order_btn'),
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryGold),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryGold,
+            ),
             onPressed: _saveOrder,
-            child: const Text('حفظ الترتيب', style: TextStyle(color: Colors.black)),
+            child: const Text(
+              'حفظ الترتيب',
+              style: TextStyle(color: Colors.black),
+            ),
           ),
         ],
       ),

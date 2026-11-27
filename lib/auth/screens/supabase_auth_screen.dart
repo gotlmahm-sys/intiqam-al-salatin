@@ -83,13 +83,18 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
 
   Future<void> _initTestEnvironment() async {
     try {
-      final isFlutterTest = WidgetsBinding.instance.runtimeType.toString().contains('Test');
-      final seeded = await RealisticTestEnvironmentService.instance.isTestEnvironmentSeeded();
+      final isFlutterTest = WidgetsBinding.instance.runtimeType
+          .toString()
+          .contains('Test');
+      final seeded = await RealisticTestEnvironmentService.instance
+          .isTestEnvironmentSeeded();
       if (!seeded && !isFlutterTest) {
-        await RealisticTestEnvironmentService.instance.seedRealisticTestEnvironment();
+        await RealisticTestEnvironmentService.instance
+            .seedRealisticTestEnvironment();
         await _accountManager.loadSavedAccounts();
       }
-      final updated = await RealisticTestEnvironmentService.instance.isTestEnvironmentSeeded();
+      final updated = await RealisticTestEnvironmentService.instance
+          .isTestEnvironmentSeeded();
       if (mounted) {
         setState(() {
           _isTestEnvSeeded = updated;
@@ -144,7 +149,9 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
     final password = _signInPasswordController.text;
 
     if (email.isEmpty || password.isEmpty) {
-      setState(() => _errorMessage = 'يرجى إدخال البريد الإلكتروني وكلمة المرور');
+      setState(
+        () => _errorMessage = 'يرجى إدخال البريد الإلكتروني وكلمة المرور',
+      );
       return;
     }
 
@@ -236,12 +243,14 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
           primaryRole: AppRole.player,
           isOwner: false,
         );
-        _authService.registerLocalPendingUser(PendingApprovalUser(
-          id: state.userId,
-          email: email,
-          displayName: name.isNotEmpty ? name : null,
-          createdAt: DateTime.now(),
-        ));
+        _authService.registerLocalPendingUser(
+          PendingApprovalUser(
+            id: state.userId,
+            email: email,
+            displayName: name.isNotEmpty ? name : null,
+            createdAt: DateTime.now(),
+          ),
+        );
       }
 
       // إذا اختار المستخدم طلب اعتماد صاحب مملكة
@@ -261,9 +270,15 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
           userEmail: email,
           displayName: name.isNotEmpty ? name : null,
           kingdomId: kdNum,
-          lineId: _kingdomLineController.text.trim().isEmpty ? null : _kingdomLineController.text.trim(),
-          whatsappNumber: _kingdomWhatsappController.text.trim().isEmpty ? null : _kingdomWhatsappController.text.trim(),
-          qrCodeUrl: _kingdomQrController.text.trim().isEmpty ? null : _kingdomQrController.text.trim(),
+          lineId: _kingdomLineController.text.trim().isEmpty
+              ? null
+              : _kingdomLineController.text.trim(),
+          whatsappNumber: _kingdomWhatsappController.text.trim().isEmpty
+              ? null
+              : _kingdomWhatsappController.text.trim(),
+          qrCodeUrl: _kingdomQrController.text.trim().isEmpty
+              ? null
+              : _kingdomQrController.text.trim(),
           notes: notes.isEmpty ? null : notes,
         );
         setState(() {
@@ -348,7 +363,9 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
     if (_sessionState?.accountStatus != AccountStatus.active) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('الحساب غير معتمد بعد. لا يمكن الدخول إلى واجهة اللعبة حتى اكتمال الاعتماد الرسمي.'),
+          content: Text(
+            'الحساب غير معتمد بعد. لا يمكن الدخول إلى واجهة اللعبة حتى اكتمال الاعتماد الرسمي.',
+          ),
           backgroundColor: Colors.redAccent,
         ),
       );
@@ -370,8 +387,9 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
     final isDark = widget.isDarkMode;
     final cardBg = isDark ? AppColors.darkSurface : AppColors.lightSurface;
     final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
-    final textMuted =
-        isDark ? const Color(0xFF909BB0) : const Color(0xFF64748B);
+    final textMuted = isDark
+        ? const Color(0xFF909BB0)
+        : const Color(0xFF64748B);
 
     return Scaffold(
       appBar: AppBar(
@@ -501,9 +519,7 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      isConfigured
-                          ? 'الاتصال السحابي مهيأ وجاهز.'
-                          : 'المشروع محدد. بانتظار تزويد المفتاح العام (SUPABASE_ANON_KEY).',
+                      isConfigured ? 'الاتصال السحابي مهيأ وجاهز.' : 'المشروع محدد. بانتظار تزويد المفتاح العام (SUPABASE_ANON_KEY).',
                       style: TextStyle(fontSize: 12, color: textMuted),
                     ),
                   ],
@@ -558,7 +574,11 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
         children: [
           Row(
             children: [
-              const Icon(Icons.devices, size: 18, color: AppColors.primaryBronze),
+              const Icon(
+                Icons.devices,
+                size: 18,
+                color: AppColors.primaryBronze,
+              ),
               const SizedBox(width: 8),
               const Text(
                 'الحسابات المحفوظة على هذا الجهاز',
@@ -592,13 +612,15 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                 children: [
                   CircleAvatar(
                     radius: 14,
-                    backgroundColor: AppColors.primaryBronze.withValues(alpha: 0.2),
+                    backgroundColor: AppColors.primaryBronze.withValues(
+                      alpha: 0.2,
+                    ),
                     child: Text(
                       acc.displayName?.isNotEmpty == true
                           ? acc.displayName![0].toUpperCase()
                           : acc.email.isNotEmpty
-                              ? acc.email[0].toUpperCase()
-                              : '?',
+                          ? acc.email[0].toUpperCase()
+                          : '?',
                       style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
@@ -717,7 +739,10 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                     ),
                     Text(
                       'دفعة: test_env_intiqam_v1 • عزل تام عن البيانات الحقيقية',
-                      style: TextStyle(fontSize: 10, color: AppColors.primaryBronze),
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: AppColors.primaryBronze,
+                      ),
                     ),
                   ],
                 ),
@@ -760,44 +785,65 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                     : () async {
                         setState(() => _isLoading = true);
                         try {
-                          await RealisticTestEnvironmentService.instance.seedRealisticTestEnvironment();
+                          await RealisticTestEnvironmentService.instance
+                              .seedRealisticTestEnvironment();
                           await _accountManager.loadSavedAccounts();
                           setState(() {
                             _isTestEnvSeeded = true;
                             _successMessage = 'تم تجهيز بيئة الاختبار بنجاح: 7 حسابات، مملكة #999، 3 حروب، لقطات جيوش ومخزون.';
                           });
                         } catch (e) {
-                          setState(() => _errorMessage = 'فشل تجهيز البيئة: $e');
+                          setState(
+                            () => _errorMessage = 'فشل تجهيز البيئة: $e',
+                          );
                         } finally {
                           if (mounted) setState(() => _isLoading = false);
                         }
                       },
                 icon: const Icon(Icons.refresh, size: 14),
-                label: const Text('تجهيز / إعادة ضبط', style: TextStyle(fontSize: 11)),
+                label: const Text(
+                  'تجهيز / إعادة ضبط',
+                  style: TextStyle(fontSize: 11),
+                ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primaryBronze,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                 ),
               ),
               OutlinedButton.icon(
                 key: const Key('dry_run_cleanup_btn'),
                 onPressed: _isLoading ? null : _showCleanupDryRunDialog,
                 icon: const Icon(Icons.preview_outlined, size: 14),
-                label: const Text('معاينة التنظيف (Dry Run)', style: TextStyle(fontSize: 11)),
+                label: const Text(
+                  'معاينة التنظيف التجريبي',
+                  style: TextStyle(fontSize: 11),
+                ),
                 style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                 ),
               ),
               OutlinedButton.icon(
                 key: const Key('cleanup_realistic_test_env_btn'),
                 onPressed: _isLoading ? null : _showCleanupConfirmationDialog,
                 icon: const Icon(Icons.delete_sweep_outlined, size: 14),
-                label: const Text('تنظيف وحذف البيئة', style: TextStyle(fontSize: 11)),
+                label: const Text(
+                  'تنظيف وحذف البيئة',
+                  style: TextStyle(fontSize: 11),
+                ),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.statusDanger,
                   side: const BorderSide(color: AppColors.statusDanger),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                 ),
               ),
             ],
@@ -805,7 +851,9 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
           const SizedBox(height: 8),
           InkWell(
             key: const Key('toggle_test_accounts_btn'),
-            onTap: () => setState(() => _showTestAccountsTable = !_showTestAccountsTable),
+            onTap: () => setState(
+              () => _showTestAccountsTable = !_showTestAccountsTable,
+            ),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
@@ -820,9 +868,7 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
-                      _showTestAccountsTable
-                          ? 'إخفاء تفاصيل الحسابات السبعة'
-                          : 'عرض بيانات الحسابات السبعة وكلمة المرور المشتركة (Test@123456)',
+                      _showTestAccountsTable ? 'إخفاء تفاصيل الحسابات السبعة' : 'عرض بيانات الحسابات السبعة وكلمة المرور المشتركة (Test@123456)',
                       style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
@@ -862,7 +908,9 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                       children: [
                         CircleAvatar(
                           radius: 12,
-                          backgroundColor: AppColors.primaryBronze.withValues(alpha: 0.2),
+                          backgroundColor: AppColors.primaryBronze.withValues(
+                            alpha: 0.2,
+                          ),
                           child: Text(
                             name.isNotEmpty ? name[0] : '?',
                             style: const TextStyle(
@@ -883,24 +931,38 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                                 children: [
                                   Text(
                                     name,
-                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 1,
+                                    ),
                                     decoration: BoxDecoration(
-                                      color: AppColors.primaryBronze.withValues(alpha: 0.1),
+                                      color: AppColors.primaryBronze.withValues(
+                                        alpha: 0.1,
+                                      ),
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                     child: Text(
                                       role.titleArabic,
-                                      style: const TextStyle(fontSize: 9, color: AppColors.primaryBronze),
+                                      style: const TextStyle(
+                                        fontSize: 9,
+                                        color: AppColors.primaryBronze,
+                                      ),
                                     ),
                                   ),
                                 ],
                               ),
                               Text(
                                 email,
-                                style: const TextStyle(fontSize: 10, fontFamily: 'monospace'),
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontFamily: 'monospace',
+                                ),
                               ),
                               Text(
                                 desc,
@@ -913,16 +975,24 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                         ElevatedButton(
                           onPressed: () async {
                             _signInEmailController.text = email;
-                            _signInPasswordController.text = RealisticTestEnvironmentService.defaultTestPassword;
+                            _signInPasswordController.text =
+                                RealisticTestEnvironmentService
+                                    .defaultTestPassword;
                             await _handleSignIn();
                           },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppColors.primaryBronze,
                             foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
                             minimumSize: const Size(50, 26),
                           ),
-                          child: const Text('دخول', style: TextStyle(fontSize: 10)),
+                          child: const Text(
+                            'دخول',
+                            style: TextStyle(fontSize: 10),
+                          ),
                         ),
                       ],
                     ),
@@ -939,7 +1009,8 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
   Future<void> _showCleanupDryRunDialog() async {
     setState(() => _isLoading = true);
     try {
-      final summary = await RealisticTestEnvironmentService.instance.previewCleanup();
+      final summary = await RealisticTestEnvironmentService.instance
+          .previewCleanup();
       if (!mounted) return;
       showDialog(
         context: context,
@@ -948,25 +1019,54 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
             children: [
               Icon(Icons.preview_outlined, color: AppColors.primaryBronze),
               SizedBox(width: 8),
-              Text('معاينة تنظيف بيئة الاختبار (Dry Run)', style: TextStyle(fontSize: 14)),
+              Text(
+                'معاينة تنظيف بيئة الاختبار (Dry Run)',
+                style: TextStyle(fontSize: 14),
+              ),
             ],
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('معرّف دفعة الاختبار: ${summary.batchId}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              Text(
+                'معرّف دفعة الاختبار: ${summary.batchId}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
               const SizedBox(height: 8),
-              Text('• الحسابات المستهدفة بالحذف: ${summary.testAccountsCount} حسابات', style: const TextStyle(fontSize: 12)),
-              Text('• المملكة المستهدفة: مملكة #999', style: const TextStyle(fontSize: 12)),
-              Text('• مفاتيح التخزين المحلي التجريبية: ${summary.testKeysCount} مفتاح', style: const TextStyle(fontSize: 12)),
+              Text(
+                '• الحسابات المستهدفة بالحذف: ${summary.testAccountsCount} حسابات',
+                style: const TextStyle(fontSize: 12),
+              ),
+              Text(
+                '• المملكة المستهدفة: مملكة #999',
+                style: const TextStyle(fontSize: 12),
+              ),
+              Text(
+                '• مفاتيح التخزين المحلي التجريبية: ${summary.testKeysCount} مفتاح',
+                style: const TextStyle(fontSize: 12),
+              ),
               const Divider(height: 16),
               const Row(
                 children: [
-                  Icon(Icons.shield_outlined, color: AppColors.statusSuccess, size: 16),
+                  Icon(
+                    Icons.shield_outlined,
+                    color: AppColors.statusSuccess,
+                    size: 16,
+                  ),
                   SizedBox(width: 6),
                   Expanded(
-                    child: Text('الحسابات والبيانات الحقيقية المتأثرة: 0 (محمية تماماً)', style: TextStyle(fontSize: 11, color: AppColors.statusSuccess, fontWeight: FontWeight.bold)),
+                    child: Text(
+                      'الحسابات والبيانات الحقيقية المتأثرة: 0 (محمية تماماً)',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppColors.statusSuccess,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -1032,12 +1132,14 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
               Navigator.of(ctx).pop();
               setState(() => _isLoading = true);
               try {
-                final res = await RealisticTestEnvironmentService.instance.cleanupTestEnvironment(confirm: true);
+                final res = await RealisticTestEnvironmentService.instance
+                    .cleanupTestEnvironment(confirm: true);
                 await _accountManager.loadSavedAccounts();
                 setState(() {
                   _isTestEnvSeeded = false;
                   _sessionState = null;
-                  _successMessage = 'تم تنظيف بيئة الاختبار بنجاح: تم حذف ${res.deletedKeysCount} مفتاح محلي و ${res.removedAccountsCount} حساب تجريبي.';
+                  _successMessage =
+                      'تم تنظيف بيئة الاختبار بنجاح: تم حذف ${res.deletedKeysCount} مفتاح محلي و ${res.removedAccountsCount} حساب تجريبي.';
                 });
               } catch (e) {
                 setState(() => _errorMessage = 'فشل التنظيف: $e');
@@ -1066,35 +1168,35 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
             ),
             const SizedBox(height: 12),
             _buildRoleSelectionTile(
-              title: 'مالك النظام (Owner)',
+              title: 'مالك النظام',
               email: 'test.owner@kingdom999.test',
               role: AppRole.owner,
               isOwner: true,
               ctx: ctx,
             ),
             _buildRoleSelectionTile(
-              title: 'صاحب مملكة (Kingdom Owner)',
+              title: 'صاحب المملكة',
               email: 'kingdom.owner@game.com',
               role: AppRole.kingdomOwner,
               isOwner: false,
               ctx: ctx,
             ),
             _buildRoleSelectionTile(
-              title: 'منسق حربي (Coordinator)',
+              title: 'منسق المملكة',
               email: 'coordinator@game.com',
               role: AppRole.coordinator,
               isOwner: false,
               ctx: ctx,
             ),
             _buildRoleSelectionTile(
-              title: 'مساعد منسق (Assistant)',
+              title: 'مساعد منسق',
               email: 'assistant@game.com',
               role: AppRole.assistantCoordinator,
               isOwner: false,
               ctx: ctx,
             ),
             _buildRoleSelectionTile(
-              title: 'لاعب ميداني (Player)',
+              title: 'لاعب ميداني',
               email: 'player@game.com',
               role: AppRole.player,
               isOwner: false,
@@ -1121,7 +1223,10 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
   }) {
     return ListTile(
       dense: true,
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+      title: Text(
+        title,
+        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+      ),
       subtitle: Text(email, style: const TextStyle(fontSize: 11)),
       trailing: const Icon(Icons.arrow_forward_ios, size: 14),
       onTap: () async {
@@ -1190,7 +1295,8 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
   ) {
     final isDark = widget.isDarkMode;
     final state = _sessionState!;
-    final isOwner = state.isOwner && state.accountStatus == AccountStatus.active;
+    final isOwner =
+        state.isOwner && state.accountStatus == AccountStatus.active;
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -1222,14 +1328,19 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      state.displayName ?? (state.email.isNotEmpty ? state.email : state.phoneNumber ?? 'مستخدم معتمد'),
+                      state.displayName ??
+                          (state.email.isNotEmpty
+                              ? state.email
+                              : state.phoneNumber ?? 'مستخدم معتمد'),
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     Text(
-                      state.email.isNotEmpty ? state.email : (state.phoneNumber ?? ''),
+                      state.email.isNotEmpty
+                          ? state.email
+                          : (state.phoneNumber ?? ''),
                       style: TextStyle(fontSize: 12, color: textMuted),
                     ),
                   ],
@@ -1246,9 +1357,15 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             children: [
-              const Text('الدور المعتمد بالخادم:', style: TextStyle(fontSize: 13)),
+              const Text(
+                'الدور المعتمد بالخادم:',
+                style: TextStyle(fontSize: 13),
+              ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.primaryBronze.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(8),
@@ -1280,7 +1397,9 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                   backgroundColor: AppColors.primaryBronze,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
               ),
             ),
@@ -1311,7 +1430,11 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                       SizedBox(width: 8),
                       Text(
                         'الحساب معطل بقرار إداري',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.redAccent),
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.redAccent,
+                        ),
                       ),
                     ],
                   ),
@@ -1377,13 +1500,17 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
             TextField(
               controller: oldController,
               obscureText: true,
-              decoration: const InputDecoration(labelText: 'كلمة المرور الحالية'),
+              decoration: const InputDecoration(
+                labelText: 'كلمة المرور الحالية',
+              ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: newController,
               obscureText: true,
-              decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة (6 أحرف فأكثر)'),
+              decoration: const InputDecoration(
+                labelText: 'كلمة المرور الجديدة (6 أحرف فأكثر)',
+              ),
             ),
           ],
         ),
@@ -1430,7 +1557,11 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
               dense: true,
               leading: const Icon(Icons.email, color: AppColors.primaryBronze),
               title: const Text('البريد الإلكتروني'),
-              subtitle: Text(_sessionState?.email.isNotEmpty == true ? _sessionState!.email : 'غير مرتبط'),
+              subtitle: Text(
+                _sessionState?.email.isNotEmpty == true
+                    ? _sessionState!.email
+                    : 'غير مرتبط',
+              ),
             ),
             ListTile(
               dense: true,
@@ -1652,11 +1783,14 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
   }
 
   Widget _buildPendingApprovalSection(UserSessionState state, Color textMuted) {
-    final bool isKingdomOwnerPending = state.primaryRole == AppRole.kingdomOwner ||
+    final bool isKingdomOwnerPending =
+        state.primaryRole == AppRole.kingdomOwner ||
         _approvalService.hasPendingKingdomOwnerRequest(state.userId);
 
     if (isKingdomOwnerPending) {
-      final pendingReq = _approvalService.getPendingKingdomOwnerRequest(state.userId);
+      final pendingReq = _approvalService.getPendingKingdomOwnerRequest(
+        state.userId,
+      );
       final kdNum = pendingReq?.kingdomId ?? 'المطلوبة';
       return Container(
         padding: const EdgeInsets.all(14),
@@ -1670,7 +1804,11 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
           children: [
             Row(
               children: [
-                Icon(Icons.hourglass_top, color: Colors.amber.shade800, size: 24),
+                Icon(
+                  Icons.hourglass_top,
+                  color: Colors.amber.shade800,
+                  size: 24,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -1683,7 +1821,10 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.amber.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(6),
@@ -1730,14 +1871,21 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
       decoration: BoxDecoration(
         color: AppColors.primaryBronze.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.primaryBronze.withValues(alpha: 0.4), width: 1.5),
+        border: Border.all(
+          color: AppColors.primaryBronze.withValues(alpha: 0.4),
+          width: 1.5,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Row(
             children: [
-              Icon(Icons.vpn_key_outlined, color: AppColors.primaryBronze, size: 22),
+              Icon(
+                Icons.vpn_key_outlined,
+                color: AppColors.primaryBronze,
+                size: 22,
+              ),
               SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -1767,7 +1915,10 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                     labelText: 'رمز الدعوة أو الربط السريع',
                     hintText: 'مثال: 8 أحرف أو 6 أرقام',
                     border: OutlineInputBorder(),
-                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
                   ),
                 ),
               ),
@@ -1778,7 +1929,10 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.statusSuccess,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
                 ),
                 child: const Text('تفعيل'),
               ),
@@ -1790,7 +1944,10 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
             child: TextButton.icon(
               onPressed: _isLoading ? null : _checkCurrentSession,
               icon: const Icon(Icons.refresh, size: 14),
-              label: const Text('تحقق من الاعتماد اليدوي', style: TextStyle(fontSize: 11)),
+              label: const Text(
+                'تحقق من الاعتماد اليدوي',
+                style: TextStyle(fontSize: 11),
+              ),
             ),
           ),
         ],
@@ -1921,7 +2078,10 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                   setState(() => _isLoading = true);
                   try {
                     final res = await _authService.signInWithGoogle();
-                    await _accountManager.saveAccount(res, provider: AuthProviderType.google);
+                    await _accountManager.saveAccount(
+                      res,
+                      provider: AuthProviderType.google,
+                    );
                     setState(() => _sessionState = res);
                   } catch (e) {
                     setState(() => _errorMessage = e.toString());
@@ -1929,7 +2089,11 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                     if (mounted) setState(() => _isLoading = false);
                   }
                 },
-                icon: const Icon(Icons.g_mobiledata, size: 20, color: Colors.blue),
+                icon: const Icon(
+                  Icons.g_mobiledata,
+                  size: 20,
+                  color: Colors.blue,
+                ),
                 label: const Text('Google', style: TextStyle(fontSize: 12)),
               ),
             ),
@@ -1940,7 +2104,10 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                   setState(() => _isLoading = true);
                   try {
                     final res = await _authService.signInWithApple();
-                    await _accountManager.saveAccount(res, provider: AuthProviderType.apple);
+                    await _accountManager.saveAccount(
+                      res,
+                      provider: AuthProviderType.apple,
+                    );
                     setState(() => _sessionState = res);
                   } catch (e) {
                     setState(() => _errorMessage = e.toString());
@@ -1957,8 +2124,12 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
         const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: _showPhoneOtpDialog,
-          icon: const Icon(Icons.phone_android, size: 18, color: AppColors.primaryBronze),
-          label: const Text('الدخول برقم الهاتف ورمز التحقق (OTP)'),
+          icon: const Icon(
+            Icons.phone_android,
+            size: 18,
+            color: AppColors.primaryBronze,
+          ),
+          label: const Text('الدخول برقم الهاتف ورمز التحقق'),
         ),
       ],
     );
@@ -1974,7 +2145,7 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDialogState) {
           return AlertDialog(
-            title: const Text('الدخول برقم الهاتف (OTP)'),
+            title: const Text('الدخول برقم الهاتف ورمز التحقق'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -1998,7 +2169,7 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                     controller: otpController,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
-                      labelText: 'رمز التحقق (OTP)',
+                      labelText: 'رمز التحقق المؤقت',
                       prefixIcon: Icon(Icons.security),
                     ),
                   ),
@@ -2028,8 +2199,14 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                     if (c.isEmpty) return;
                     Navigator.of(ctx).pop();
                     try {
-                      final res = await _authService.verifyPhoneOtp(phone: p, token: c);
-                      await _accountManager.saveAccount(res, provider: AuthProviderType.phone);
+                      final res = await _authService.verifyPhoneOtp(
+                        phone: p,
+                        token: c,
+                      );
+                      await _accountManager.saveAccount(
+                        res,
+                        provider: AuthProviderType.phone,
+                      );
                       setState(() {
                         _sessionState = res;
                         _successMessage = 'تم تسجيل الدخول برقم الهاتف بنجاح!';
@@ -2092,7 +2269,9 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
           decoration: BoxDecoration(
             color: AppColors.primaryBronze.withValues(alpha: 0.08),
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppColors.primaryBronze.withValues(alpha: 0.2)),
+            border: Border.all(
+              color: AppColors.primaryBronze.withValues(alpha: 0.2),
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2106,10 +2285,14 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                 children: [
                   Expanded(
                     child: InkWell(
-                      onTap: () => setState(() => _isKingdomOwnerRequest = false),
+                      onTap: () =>
+                          setState(() => _isKingdomOwnerRequest = false),
                       borderRadius: BorderRadius.circular(8),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 8,
+                          horizontal: 8,
+                        ),
                         decoration: BoxDecoration(
                           color: !_isKingdomOwnerRequest
                               ? AppColors.primaryBronze.withValues(alpha: 0.15)
@@ -2137,7 +2320,10 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                             const Flexible(
                               child: Text(
                                 'رمز دعوة أو كود',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
@@ -2149,10 +2335,14 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                   const SizedBox(width: 8),
                   Expanded(
                     child: InkWell(
-                      onTap: () => setState(() => _isKingdomOwnerRequest = true),
+                      onTap: () =>
+                          setState(() => _isKingdomOwnerRequest = true),
                       borderRadius: BorderRadius.circular(8),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 8,
+                          horizontal: 8,
+                        ),
                         decoration: BoxDecoration(
                           color: _isKingdomOwnerRequest
                               ? AppColors.primaryBronze.withValues(alpha: 0.15)
@@ -2180,7 +2370,10 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                             const Flexible(
                               child: Text(
                                 'طلب اعتماد صاحب مملكة',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
@@ -2199,7 +2392,9 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                     labelText: 'رمز الدعوة أو الربط (اختياري)',
                     hintText: 'أدخل الرمز إن وجد لمنح الأدوار فوراً',
                     isDense: true,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                   ),
                 ),
               ] else ...[
@@ -2211,7 +2406,9 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                     labelText: 'رقم المملكة المستهدفة (مطلوب)',
                     hintText: 'مثال: 700',
                     isDense: true,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -2220,7 +2417,9 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                   decoration: InputDecoration(
                     labelText: 'اسم المملكة أو التحالف (اختياري)',
                     isDense: true,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -2231,7 +2430,9 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                     hintText: 'line.me/ti/p/... أو معرف الحساب',
                     prefixIcon: const Icon(Icons.chat_bubble_outline, size: 18),
                     isDense: true,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -2243,7 +2444,9 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                     hintText: 'مثال: +966500000000',
                     prefixIcon: const Icon(Icons.phone_outlined, size: 18),
                     isDense: true,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -2254,7 +2457,9 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                     hintText: 'رابط مباشر لصورة QR أو بطاقة الاتصال',
                     prefixIcon: const Icon(Icons.qr_code_2_outlined, size: 18),
                     isDense: true,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -2265,7 +2470,9 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                   decoration: InputDecoration(
                     labelText: 'ملاحظات التواصل للمالك (حد أقصى 200 حرف)',
                     isDense: true,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                     counterText: '${_kingdomNotesController.text.length}/200',
                   ),
                   onChanged: (_) => setState(() {}),
@@ -2296,8 +2503,13 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                   ),
                 )
               : Text(
-                  _isKingdomOwnerRequest ? 'إرسال طلب اعتماد صاحب المملكة' : 'إنشاء حساب',
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                  _isKingdomOwnerRequest
+                      ? 'إرسال طلب اعتماد صاحب المملكة'
+                      : 'إنشاء حساب',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
         ),
       ],

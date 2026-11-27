@@ -1,3 +1,4 @@
+import 'package:intiqam_flutter/kingdom/services/active_kingdom_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,9 +14,15 @@ void main() {
   group('CoordinatorArmyRepository Unit Tests (الدفعة 1.1)', () {
     late LocalCoordinatorArmyRepository repo;
 
-    setUp(() {
+    setUp(() async {
       SharedPreferences.setMockInitialValues({});
+      ActiveKingdomService.resetForTesting();
+      await ActiveKingdomService.instance.setActiveKingdomForTesting(700);
       repo = LocalCoordinatorArmyRepository();
+    });
+
+    tearDown(() {
+      ActiveKingdomService.resetForTesting();
     });
 
     test(
@@ -196,8 +203,14 @@ void main() {
   });
 
   group('CoordinatorArmyScreen Widget Tests (الدفعة 1.1)', () {
-    setUp(() {
+    setUp(() async {
       SharedPreferences.setMockInitialValues({});
+      ActiveKingdomService.resetForTesting();
+      await ActiveKingdomService.instance.setActiveKingdomForTesting(700);
+    });
+
+    tearDown(() {
+      ActiveKingdomService.resetForTesting();
     });
 
     testWidgets('عرض شاشة متابعة الجيش وجدول القلاع وتثبيت UID واسم القلعة', (

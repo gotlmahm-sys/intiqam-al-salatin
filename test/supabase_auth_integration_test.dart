@@ -22,55 +22,64 @@ void main() {
       SharedPreferences.setMockInitialValues({});
     });
 
-    test('1. SupabaseConfig holds exact designated project ID and owner email', () {
-      expect(SupabaseConfig.projectId, 'ojvavmvpddswjbjxhjzh');
-      expect(
-        SupabaseConfig.projectUrl,
-        'https://ojvavmvpddswjbjxhjzh.supabase.co',
-      );
-      expect(SupabaseConfig.ownerEmail, 'abdallahadid2001@icloud.com');
-      // التحقق من تهيئة المفتاح العام للمشروع والجاهزية السحابية
-      expect(SupabaseConfig.anonKey.isNotEmpty, isTrue);
-      expect(SupabaseConfig.isConfigured, isTrue);
-    });
+    test(
+      '1. SupabaseConfig holds exact designated project ID and owner email',
+      () {
+        expect(SupabaseConfig.projectId, 'ojvavmvpddswjbjxhjzh');
+        expect(
+          SupabaseConfig.projectUrl,
+          'https://ojvavmvpddswjbjxhjzh.supabase.co',
+        );
+        expect(SupabaseConfig.ownerEmail, 'abdallahadid2001@icloud.com');
+        // التحقق من تهيئة المفتاح العام للمشروع والجاهزية السحابية
+        expect(SupabaseConfig.anonKey.isNotEmpty, isTrue);
+        expect(SupabaseConfig.isConfigured, isTrue);
+      },
+    );
 
-    test('2. SupabaseService safe initialize does not crash in offline mode', () async {
-      // يجب أن تنتهي الدالة بسلاسة دون رمي أي استثناء
-      await SupabaseService.initialize();
-      expect(SupabaseService.isInitialized, isTrue);
-      expect(SupabaseService.client, isNotNull);
-    });
+    test(
+      '2. SupabaseService safe initialize does not crash in offline mode',
+      () async {
+        // يجب أن تنتهي الدالة بسلاسة دون رمي أي استثناء
+        await SupabaseService.initialize();
+        expect(SupabaseService.isInitialized, isTrue);
+        expect(SupabaseService.client, isNotNull);
+      },
+    );
 
-    test('3. UserSessionState correctly identifies verified owner email and role', () {
-      const ownerSession = UserSessionState(
-        userId: 'owner_user_uuid',
-        email: 'abdallahadid2001@icloud.com',
-        displayName: 'مالك النظام',
-        accountStatus: AccountStatus.active,
-        rawRoles: ['owner'],
-        primaryRole: AppRole.owner,
-        isOwner: true,
-      );
+    test(
+      '3. UserSessionState correctly identifies verified owner email and role',
+      () {
+        const ownerSession = UserSessionState(
+          userId: 'owner_user_uuid',
+          email: 'abdallahadid2001@icloud.com',
+          displayName: 'مالك النظام',
+          accountStatus: AccountStatus.active,
+          rawRoles: ['owner'],
+          primaryRole: AppRole.owner,
+          isOwner: true,
+        );
 
-      expect(ownerSession.isOwner, isTrue);
-      expect(ownerSession.primaryRole, AppRole.owner);
-      expect(ownerSession.accountStatus, AccountStatus.active);
+        expect(ownerSession.isOwner, isTrue);
+        expect(ownerSession.primaryRole, AppRole.owner);
+        expect(ownerSession.accountStatus, AccountStatus.active);
 
-      // مستخدم عادي جديد: لا يحصل على Owner أبداً
-      const guestSession = UserSessionState(
-        userId: 'guest_user_uuid',
-        email: 'attacker@example.com',
-        displayName: 'مستخدم عادي',
-        accountStatus: AccountStatus.pendingApproval,
-        rawRoles: [],
-        primaryRole: AppRole.player,
-        isOwner: false,
-      );
+        // مستخدم عادي جديد: لا يحصل على Owner أبداً
+        const guestSession = UserSessionState(
+          userId: 'guest_user_uuid',
+          email: 'attacker@example.com',
+          displayName: 'مستخدم عادي',
+          accountStatus: AccountStatus.pendingApproval,
+          rawRoles: [],
+          primaryRole: AppRole.player,
+          isOwner: false,
+        );
 
-      expect(guestSession.isOwner, isFalse);
-      expect(guestSession.primaryRole, AppRole.player);
-      expect(guestSession.accountStatus, AccountStatus.pendingApproval);
-    });
+        expect(guestSession.isOwner, isFalse);
+        expect(guestSession.primaryRole, AppRole.player);
+        expect(guestSession.accountStatus, AccountStatus.pendingApproval);
+      },
+    );
 
     test('4. Anti-Spoofing: Unconfirmed owner target email does NOT receive Owner role', () {
       // حالة مستخدم يملك نفس البريد لكن حسابه قيد الاعتماد ولم يثبت الخادم دوره
@@ -101,20 +110,23 @@ void main() {
       expect(rawList.first.contains('سجل تدريب محلي'), isTrue);
     });
 
-    test('6. Comprehensive AppRole mapping for all system and kingdom roles', () {
-      // التحقق من توافق أدوار النظام مع نموذج الجلسة
-      final roles = [
-        AppRole.owner,
-        AppRole.kingdomOwner,
-        AppRole.coordinator,
-        AppRole.assistantCoordinator,
-        AppRole.player,
-        AppRole.temporaryPlayer,
-        AppRole.externalPlayer,
-        AppRole.temporaryExternal,
-      ];
-      expect(roles.length, 8);
-    });
+    test(
+      '6. Comprehensive AppRole mapping for all system and kingdom roles',
+      () {
+        // التحقق من توافق أدوار النظام مع نموذج الجلسة
+        final roles = [
+          AppRole.owner,
+          AppRole.kingdomOwner,
+          AppRole.coordinator,
+          AppRole.assistantCoordinator,
+          AppRole.player,
+          AppRole.temporaryPlayer,
+          AppRole.externalPlayer,
+          AppRole.temporaryExternal,
+        ];
+        expect(roles.length, 8);
+      },
+    );
   });
 
   group('SupabaseAuthScreen Widget Tests', () {
@@ -122,99 +134,106 @@ void main() {
       SharedPreferences.setMockInitialValues({});
     });
 
-    testWidgets('7. SupabaseAuthScreen renders project ID target and auth tabs', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SupabaseAuthScreen(
-            onToggleTheme: () {},
-            isDarkMode: true,
+    testWidgets(
+      '7. SupabaseAuthScreen renders project ID target and auth tabs',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: SupabaseAuthScreen(onToggleTheme: () {}, isDarkMode: true),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // التحقق من ظهور عنوان الواجهة ومعرف المشروع المستهدف
-      expect(find.text('المصادقة والحساب السحابي'), findsOneWidget);
-      expect(find.text('ojvavmvpddswjbjxhjzh'), findsOneWidget);
-      expect(find.text('مشروع Supabase المعتمد:'), findsOneWidget);
+        // التحقق من ظهور عنوان الواجهة ومعرف المشروع المستهدف
+        expect(find.text('المصادقة والحساب السحابي'), findsOneWidget);
+        expect(find.text('ojvavmvpddswjbjxhjzh'), findsOneWidget);
+        expect(find.text('مشروع Supabase المعتمد:'), findsOneWidget);
 
-      // التحقق من وجود تبويبي الدخول وإنشاء الحساب
-      expect(find.text('تسجيل الدخول'), findsWidgets);
-      expect(find.text('إنشاء حساب جديد'), findsOneWidget);
+        // التحقق من وجود تبويبي الدخول وإنشاء الحساب
+        expect(find.text('تسجيل الدخول'), findsWidgets);
+        expect(find.text('إنشاء حساب جديد'), findsOneWidget);
 
-      // محاولة تسجيل الدخول بحقول فارغة
-      final loginBtn = find.widgetWithText(ElevatedButton, 'تسجيل الدخول');
-      expect(loginBtn, findsOneWidget);
-      await tester.tap(loginBtn);
-      await tester.pumpAndSettle();
+        // محاولة تسجيل الدخول بحقول فارغة
+        final loginBtn = find.widgetWithText(ElevatedButton, 'تسجيل الدخول');
+        expect(loginBtn, findsOneWidget);
+        await tester.tap(loginBtn);
+        await tester.pumpAndSettle();
 
-      expect(
-        find.text('يرجى إدخال البريد الإلكتروني وكلمة المرور'),
-        findsOneWidget,
-      );
+        expect(
+          find.text('يرجى إدخال البريد الإلكتروني وكلمة المرور'),
+          findsOneWidget,
+        );
 
-      // التبديل لتبويب إنشاء حساب جديد
-      await tester.tap(find.text('إنشاء حساب جديد'));
-      await tester.pumpAndSettle();
+        // التبديل لتبويب إنشاء حساب جديد
+        await tester.tap(find.text('إنشاء حساب جديد'));
+        await tester.pumpAndSettle();
 
-      // التحقق من ظهور التنبيه الأمني لاعتماد الحسابات
-      expect(
-        find.textContaining('إنشاء حساب جديد يتطلب اعتماد المنسق'),
-        findsOneWidget,
-      );
-      expect(find.text('الاسم المعروض (اختياري)'), findsOneWidget);
-    });
+        // التحقق من ظهور التنبيه الأمني لاعتماد الحسابات
+        expect(
+          find.textContaining('إنشاء حساب جديد يتطلب اعتماد المنسق'),
+          findsOneWidget,
+        );
+        expect(find.text('الاسم المعروض (اختياري)'), findsOneWidget);
+      },
+    );
 
-    testWidgets('8. HomeScreen includes quick navigation to SupabaseAuthScreen', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: HomeScreen(
-            onToggleTheme: () {},
-            isDarkMode: true,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
+    testWidgets(
+      '8. HomeScreen includes quick navigation to SupabaseAuthScreen',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(home: HomeScreen(onToggleTheme: () {}, isDarkMode: true)),
+        );
+        await tester.pumpAndSettle();
 
-      // التحقق من وجود زر المصادقة السحابية
-      final openAuthBtn = find.byKey(const Key('open_supabase_auth_btn'));
-      expect(openAuthBtn, findsOneWidget);
-      expect(find.textContaining('المصادقة والحساب السحابي'), findsOneWidget);
-      expect(find.textContaining('ojvavmvpddswjbjxhjzh'), findsOneWidget);
+        // التحقق من وجود زر المصادقة السحابية
+        final openAuthBtn = find.byKey(const Key('open_supabase_auth_btn'));
+        expect(openAuthBtn, findsOneWidget);
+        expect(find.textContaining('المصادقة والحساب السحابي'), findsOneWidget);
+        expect(find.textContaining('ojvavmvpddswjbjxhjzh'), findsOneWidget);
 
-      // فتح الشاشة
-      await tester.tap(openAuthBtn);
-      await tester.pumpAndSettle();
+        // فتح الشاشة
+        await tester.tap(openAuthBtn);
+        await tester.pumpAndSettle();
 
-      expect(find.text('المصادقة والحساب السحابي'), findsOneWidget);
-    });
+        expect(find.text('المصادقة والحساب السحابي'), findsOneWidget);
+      },
+    );
 
-    testWidgets('8b. MainNavigationShell blocks unauthorized player from coordinator army screen', (tester) async {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('local_rbac_current_role', AppRole.player.name);
+    testWidgets(
+      '8b. MainNavigationShell blocks unauthorized player from coordinator army screen',
+      (tester) async {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('local_rbac_current_role', AppRole.player.name);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Directionality(
-            textDirection: TextDirection.rtl,
-            child: MainNavigationShell(
-              onToggleTheme: () {},
-              isDarkMode: true,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Directionality(
+              textDirection: TextDirection.rtl,
+              child: MainNavigationShell(
+                onToggleTheme: () {},
+                isDarkMode: true,
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // التوجه إلى بطاقة متابعة جيش المملكة
-      final coordCard = find.byKey(const Key('coordinator_army_card'));
-      expect(coordCard, findsOneWidget);
-      await tester.tap(coordCard);
-      await tester.pumpAndSettle();
+        // التوجه إلى قسم الحاسبات وبطاقة متابعة جيش المملكة
+        await tester.tap(find.text('حاسبات التطوير').first);
+        await tester.pumpAndSettle();
 
-      // التحقق من ظهور رسالة منع الوصول غير المصرح به
-      expect(find.textContaining('هذه الشاشة مخصصة لمنسقي المملكة'), findsOneWidget);
-    });
+        final coordCard = find.byKey(const Key('coordinator_army_card'));
+        expect(coordCard, findsOneWidget);
+        await tester.tap(coordCard);
+        await tester.pumpAndSettle();
+
+        // التحقق من ظهور رسالة منع الوصول غير المصرح به
+        expect(
+          find.textContaining('هذه الشاشة مخصصة لمنسقي المملكة'),
+          findsOneWidget,
+        );
+      },
+    );
   });
 
   group('SQL Migrations Security & Structure Static Verification', () {
@@ -266,7 +285,10 @@ void main() {
 
       // 7. أوامر الصلاحيات الصريحة
       expect(sql.contains('REVOKE ALL ON public.security_audit_log'), isTrue);
-      expect(sql.contains('GRANT EXECUTE ON FUNCTION public.redeem_invitation_code'), isTrue);
+      expect(
+        sql.contains('GRANT EXECUTE ON FUNCTION public.redeem_invitation_code'),
+        isTrue,
+      );
     });
   });
 
@@ -285,7 +307,10 @@ void main() {
     test('REQ-33.1: restoreSession() safely handles uninitialized/offline state without exception', () async {
       final session = await SupabaseAuthService.instance.restoreSession();
       expect(session.isAuthenticated, isFalse);
-      expect(SupabaseAuthService.instance.currentSession.isAuthenticated, isFalse);
+      expect(
+        SupabaseAuthService.instance.currentSession.isAuthenticated,
+        isFalse,
+      );
       expect(SupabaseAuthService.instance.authoritativeRole, AppRole.player);
     });
 
@@ -300,11 +325,17 @@ void main() {
         isOwner: false,
       );
 
-      await SupabaseAuthService.instance.setSessionForTesting(activeCoordinator);
+      await SupabaseAuthService.instance.setSessionForTesting(
+        activeCoordinator,
+      );
 
       expect(SupabaseAuthService.instance.isAuthenticated, isTrue);
-      expect(SupabaseAuthService.instance.authoritativeRole, AppRole.coordinator);
-      final effectiveRole = await SupabaseAuthService.instance.getEffectiveRole();
+      expect(
+        SupabaseAuthService.instance.authoritativeRole,
+        AppRole.coordinator,
+      );
+      final effectiveRole = await SupabaseAuthService.instance
+          .getEffectiveRole();
       expect(effectiveRole, AppRole.coordinator);
     });
 
@@ -321,7 +352,8 @@ void main() {
       );
 
       await SupabaseAuthService.instance.setSessionForTesting(pendingCoord);
-      final effectiveRolePending = await SupabaseAuthService.instance.getEffectiveRole();
+      final effectiveRolePending = await SupabaseAuthService.instance
+          .getEffectiveRole();
       expect(effectiveRolePending, AppRole.player);
 
       const suspendedCoord = UserSessionState(
@@ -335,7 +367,8 @@ void main() {
       );
 
       await SupabaseAuthService.instance.setSessionForTesting(suspendedCoord);
-      final effectiveRoleSuspended = await SupabaseAuthService.instance.getEffectiveRole();
+      final effectiveRoleSuspended = await SupabaseAuthService.instance
+          .getEffectiveRole();
       expect(effectiveRoleSuspended, AppRole.player);
     });
 
@@ -357,7 +390,8 @@ void main() {
 
       await SupabaseAuthService.instance.setSessionForTesting(playerSession);
 
-      final effectiveRole = await SupabaseAuthService.instance.getEffectiveRole();
+      final effectiveRole = await SupabaseAuthService.instance
+          .getEffectiveRole();
       // يجب أن يظل لاعباً ولا يتم منحه صلاحيات المالك أبداً
       expect(effectiveRole, AppRole.player);
       expect(effectiveRole, isNot(AppRole.owner));
@@ -381,81 +415,92 @@ void main() {
       await SupabaseAuthService.instance.signOut();
 
       expect(SupabaseAuthService.instance.isAuthenticated, isFalse);
-      expect(SupabaseAuthService.instance.currentSession.isAuthenticated, isFalse);
+      expect(
+        SupabaseAuthService.instance.currentSession.isAuthenticated,
+        isFalse,
+      );
       expect(SupabaseAuthService.instance.authoritativeRole, AppRole.player);
 
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('local_rbac_current_role'), AppRole.player.name);
     });
 
-    testWidgets('REQ-33.6: HomeScreen reactively displays user email and Arabic role badge', (tester) async {
-      const activeSession = UserSessionState(
-        userId: 'active_uuid',
-        email: 'coordinator@example.com',
-        displayName: 'منسق التحالف',
-        accountStatus: AccountStatus.active,
-        rawRoles: ['coordinator'],
-        primaryRole: AppRole.coordinator,
-        isOwner: false,
-      );
+    testWidgets(
+      'REQ-33.6: HomeScreen reactively displays user email and Arabic role badge',
+      (tester) async {
+        const activeSession = UserSessionState(
+          userId: 'active_uuid',
+          email: 'coordinator@example.com',
+          displayName: 'منسق التحالف',
+          accountStatus: AccountStatus.active,
+          rawRoles: ['coordinator'],
+          primaryRole: AppRole.coordinator,
+          isOwner: false,
+        );
 
-      await SupabaseAuthService.instance.setSessionForTesting(activeSession);
-      await ActiveKingdomService.instance.loadMemberships(userId: 'active_uuid');
+        await SupabaseAuthService.instance.setSessionForTesting(activeSession);
+        await ActiveKingdomService.instance.loadMemberships(
+          userId: 'active_uuid',
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: HomeScreen(
-            onToggleTheme: () {},
-            isDarkMode: true,
-          ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+        await tester.pumpWidget(
+          MaterialApp(home: HomeScreen(onToggleTheme: () {}, isDarkMode: true)),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
 
-      // التحقق من ظهور البريد الإلكتروني وشارة الدور باللغة العربية
-      expect(find.textContaining('coordinator@example.com'), findsOneWidget);
-      expect(find.text(AppRole.coordinator.titleArabic), findsOneWidget);
-      expect(find.textContaining('نشط ومفعل'), findsOneWidget);
-    });
+        // التحقق من ظهور البريد الإلكتروني وشارة الدور باللغة العربية
+        expect(find.textContaining('coordinator@example.com'), findsOneWidget);
+        expect(find.text(AppRole.coordinator.titleArabic), findsOneWidget);
+        expect(find.textContaining('نشط ومفعل'), findsOneWidget);
+      },
+    );
 
-    testWidgets('REQ-33.7: MainNavigationShell permits Coordinator Army screen when authoritative session is coordinator', (tester) async {
-      const coordSession = UserSessionState(
-        userId: 'coord_uuid',
-        email: 'coordinator@example.com',
-        displayName: 'منسق التحالف',
-        accountStatus: AccountStatus.active,
-        rawRoles: ['coordinator'],
-        primaryRole: AppRole.coordinator,
-        isOwner: false,
-      );
+    testWidgets(
+      'REQ-33.7: MainNavigationShell permits Coordinator Army screen when authoritative session is coordinator',
+      (tester) async {
+        const coordSession = UserSessionState(
+          userId: 'coord_uuid',
+          email: 'coordinator@example.com',
+          displayName: 'منسق التحالف',
+          accountStatus: AccountStatus.active,
+          rawRoles: ['coordinator'],
+          primaryRole: AppRole.coordinator,
+          isOwner: false,
+        );
 
-      await SupabaseAuthService.instance.setSessionForTesting(coordSession);
-      await ActiveKingdomService.instance.loadMemberships(userId: 'coord_uuid');
+        await SupabaseAuthService.instance.setSessionForTesting(coordSession);
+        await ActiveKingdomService.instance.loadMemberships(
+          userId: 'coord_uuid',
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Directionality(
-            textDirection: TextDirection.rtl,
-            child: MainNavigationShell(
-              onToggleTheme: () {},
-              isDarkMode: true,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Directionality(
+              textDirection: TextDirection.rtl,
+              child: MainNavigationShell(
+                onToggleTheme: () {},
+                isDarkMode: true,
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+        );
+        // التوجه إلى قسم الحاسبات وبطاقة متابعة جيش المملكة
+        await tester.tap(find.text('حاسبات التطوير').first);
+        await tester.pumpAndSettle();
 
-      final coordCard = find.byKey(const Key('coordinator_army_card'));
-      expect(coordCard, findsOneWidget);
-      await tester.tap(coordCard);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+        final coordCard = find.byKey(const Key('coordinator_army_card'));
+        expect(coordCard, findsOneWidget);
+        await tester.tap(coordCard);
+        await tester.pumpAndSettle();
 
-      // بما أن الدور موثق كمنسق، لا تظهر رسالة المنع ويتم فتح شاشة المنسق
-      expect(find.textContaining('هذه الشاشة مخصصة لمنسقي المملكة'), findsNothing);
-      expect(find.byType(CoordinatorArmyScreen), findsOneWidget);
-    });
+        // بما أن الدور موثق كمنسق، لا تظهر رسالة المنع ويتم فتح شاشة المنسق
+        expect(
+          find.textContaining('هذه الشاشة مخصصة لمنسقي المملكة'),
+          findsNothing,
+        );
+        expect(find.byType(CoordinatorArmyScreen), findsOneWidget);
+      },
+    );
   });
 }

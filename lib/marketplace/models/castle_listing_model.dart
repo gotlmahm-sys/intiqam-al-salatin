@@ -57,20 +57,20 @@ class CastleListing {
       status == ListingStatus.inEscrow;
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'sellerUserId': sellerUserId,
-        'kingdomNumber': kingdomNumber,
-        'castleLevel': castleLevel,
-        'totalTroopPower': totalTroopPower,
-        'askingPriceUsd': askingPriceUsd,
-        'titleArabic': titleArabic,
-        'descriptionArabic': descriptionArabic,
-        'status': status.name,
-        'verificationStatus': verificationStatus.name,
-        'isServerVerified': isServerVerified,
-        'escrowTransactionId': escrowTransactionId,
-        'createdAt': createdAt.toIso8601String(),
-      };
+    'id': id,
+    'sellerUserId': sellerUserId,
+    'kingdomNumber': kingdomNumber,
+    'castleLevel': castleLevel,
+    'totalTroopPower': totalTroopPower,
+    'askingPriceUsd': askingPriceUsd,
+    'titleArabic': titleArabic,
+    'descriptionArabic': descriptionArabic,
+    'status': status.name,
+    'verificationStatus': verificationStatus.name,
+    'isServerVerified': isServerVerified,
+    'escrowTransactionId': escrowTransactionId,
+    'createdAt': createdAt.toIso8601String(),
+  };
 
   factory CastleListing.fromMap(Map<String, dynamic> map) {
     return CastleListing(
@@ -92,7 +92,8 @@ class CastleListing {
       ),
       isServerVerified: map['isServerVerified'] == true,
       escrowTransactionId: map['escrowTransactionId']?.toString(),
-      createdAt: DateTime.tryParse(map['createdAt']?.toString() ?? '') ??
+      createdAt:
+          DateTime.tryParse(map['createdAt']?.toString() ?? '') ??
           DateTime.now().toUtc(),
     );
   }

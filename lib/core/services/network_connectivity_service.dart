@@ -18,7 +18,7 @@ class SimpleNetworkConnectivityMonitor implements NetworkConnectivityMonitor {
   final StreamController<bool> _controller = StreamController<bool>.broadcast();
 
   SimpleNetworkConnectivityMonitor({bool initialConnected = true})
-      : _isConnected = initialConnected;
+    : _isConnected = initialConnected;
 
   @override
   Stream<bool> get onConnectivityChanged => _controller.stream;

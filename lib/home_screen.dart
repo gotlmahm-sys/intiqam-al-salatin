@@ -4,7 +4,8 @@ import 'auth/screens/supabase_auth_screen.dart';
 import 'auth/widgets/account_switcher_dialog.dart';
 import 'core/services/supabase_auth_service.dart';
 import 'core/widgets/app_logout_dialog.dart';
-import 'kingdom/widgets/kingdom_selector_widget.dart';
+import 'core/widgets/platform_top_header.dart';
+import 'notifications/screens/notification_center_screen.dart';
 import 'owner/screens/owner_dashboard_screen.dart';
 import 'rbac/models/rbac_models.dart';
 import 'rbac/screens/local_rbac_screen.dart';
@@ -13,15 +14,17 @@ import 'war/screens/assistant_war_matrix_screen.dart';
 
 /// الشاشة الرئيسية الأولية لمشروع «انتقام السلاطين»
 /// تم تصميمها بأسلوب هادئ وواضح، مع إتاحة تبديل الوضع (داكن/فاتح)
-/// وعرض معلومات الهوية ومؤشرات الحالة العامة للمشروع.
+/// وعرض معلومات الهوية ومؤشرات الحالة العامة للمشروع والبحث الموحد.
 class HomeScreen extends StatelessWidget {
   final VoidCallback onToggleTheme;
   final bool isDarkMode;
+  final ValueChanged<int>? onNavigateTab;
 
   const HomeScreen({
     super.key,
     required this.onToggleTheme,
     required this.isDarkMode,
+    this.onNavigateTab,
   });
 
   @override
@@ -36,10 +39,28 @@ class HomeScreen extends StatelessWidget {
         : const Color(0xFF64748B);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('انتقام السلاطين'),
-        actions: [
-          const KingdomSelectorWidget(),
+      appBar: PlatformTopHeader(
+        title: 'انتقام السلاطين • الرئيسية',
+        onToggleTheme: onToggleTheme,
+        isDarkMode: isDarkMode,
+        onGlobalHome: () => onNavigateTab?.call(2),
+
+        extraActions: [
+          IconButton(
+            key: const Key('home_notifications_btn'),
+            tooltip: 'مركز الإشعارات والتنبيهات',
+            icon: const Icon(Icons.notifications_none_outlined, size: 22),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => NotificationCenterScreen(
+                    onToggleTheme: onToggleTheme,
+                    isDarkMode: isDarkMode,
+                  ),
+                ),
+              );
+            },
+          ),
           IconButton(
             key: const Key('account_switcher_btn'),
             tooltip: 'إدارة وتبديل الحسابات المحفوظة',
@@ -54,19 +75,8 @@ class HomeScreen extends StatelessWidget {
               );
             },
           ),
-          IconButton(
-            tooltip: isDark
-                ? 'التبديل إلى الوضع الفاتح'
-                : 'التبديل إلى الوضع الداكن',
-            icon: Icon(
-              isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-              size: 20,
-            ),
-            onPressed: onToggleTheme,
-          ),
-          const AppLogoutButton(buttonKey: Key('home_logout_btn')),
-          const SizedBox(width: 8),
         ],
+        logoutButtonKey: const Key('home_logout_btn'),
       ),
       body: SafeArea(
         child: Center(
@@ -110,12 +120,248 @@ class HomeScreen extends StatelessWidget {
                 const SizedBox(height: 6),
                 Center(
                   child: Text(
-                    'الإصدار التأسيسي • Flutter',
+                    'الرئيسية والبحث • منصة اللاعب التكتيكية',
                     style: TextStyle(color: textMuted, fontSize: 13),
                   ),
                 ),
 
-                const SizedBox(height: 28),
+                const SizedBox(height: 20),
+
+                // شريط البحث الموحد السريع
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cardBg,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: borderColor),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.search,
+                        color: AppColors.primaryBronze,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          key: const Key('home_quick_search_input'),
+                          decoration: const InputDecoration(
+                            hintText:
+                                'البحث السريع (حاسبات، حروب، قلعة، إعدادات)...',
+                            border: InputBorder.none,
+                            isDense: true,
+                            hintStyle: TextStyle(fontSize: 12),
+                          ),
+                          onSubmitted: (query) {
+                            if (query.trim().isEmpty) return;
+                            final q = query.trim().toLowerCase();
+                            if (q.contains('حرب') || q.contains('معرك')) {
+                               onNavigateTab?.call(0);
+                            } else if (q.contains('تطوير') || q.contains('حاسب') || q.contains('تدريب') || q.contains('علاج') || q.contains('مكتب') || q.contains('معرف') || q.contains('تايتن')) {
+                               onNavigateTab?.call(1);
+                            } else if (q.contains('قلع') || q.contains('جيش') || q.contains('مورد') || q.contains('تسريع') || q.contains('بيان')) {
+                               onNavigateTab?.call(3);
+                            } else if (q.contains('إعداد') ||
+                                q.contains('حساب') ||
+                                q.contains('نسخ')) {
+                              onNavigateTab?.call(4);
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 16),
+
+                // بطاقات الانتقال السريع للأقسام الرئيسية (2x2 grid)
+                if (onNavigateTab != null) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          key: const Key('home_war_jump_card'),
+                          onTap: () => onNavigateTab!(0),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: cardBg,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: borderColor),
+                            ),
+                            child: Column(
+                              children: [
+                                const Icon(
+                                  Icons.shield_outlined,
+                                  color: AppColors.primaryBronze,
+                                  size: 24,
+                                ),
+                                const SizedBox(height: 6),
+                                const Text(
+                                  'الحرب',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  'المعارك والفترات',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: InkWell(
+                          key: const Key('home_profile_jump_card'),
+                          onTap: () => onNavigateTab!(3),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: cardBg,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: borderColor),
+                            ),
+                            child: Column(
+                              children: [
+                                const Icon(
+                                  Icons.person_outline,
+                                  color: AppColors.secondaryNavy,
+                                  size: 24,
+                                ),
+                                const SizedBox(height: 6),
+                                const Text(
+                                  'بيانات اللاعب',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  'القلعة والجيش',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          key: const Key('home_calculators_jump_card'),
+                          onTap: () => onNavigateTab!(1),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: cardBg,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: borderColor),
+                            ),
+                            child: Column(
+                              children: [
+                                const Icon(
+                                  Icons.calculate_outlined,
+                                  color: AppColors.primaryGold,
+                                  size: 24,
+                                ),
+                                const SizedBox(height: 6),
+                                const Text(
+                                  'تطوير القلعة',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  'الجداول والحاسبات والمعرفة',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: InkWell(
+                          key: const Key('home_settings_jump_card'),
+                          onTap: () => onNavigateTab!(4),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: cardBg,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: borderColor),
+                            ),
+                            child: Column(
+                              children: [
+                                const Icon(
+                                  Icons.settings_outlined,
+                                  color: Colors.teal,
+                                  size: 24,
+                                ),
+                                const SizedBox(height: 6),
+                                const Text(
+                                  'الإعدادات',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  'الحساب والمنظومة',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                ],
 
                 // شريط حالة الجاهزية
                 Container(
@@ -153,7 +399,7 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
 
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
 
                 // زر تسجيل الدخول والمصادقة السحابية (Supabase Auth)
                 ValueListenableBuilder<UserSessionState>(
@@ -208,13 +454,14 @@ class HomeScreen extends StatelessWidget {
                                 children: [
                                   Row(
                                     children: [
-                                      Text(
-                                        isLoggedIn
-                                            ? 'الحساب السحابي الموثق'
-                                            : 'المصادقة والحساب السحابي (Supabase)',
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
+                                      Flexible(
+                                        child: Text(
+                                          isLoggedIn ? 'الحساب السحابي الموثق' : 'المصادقة والحساب السحابي (Supabase)',
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                         ),
                                       ),
                                       if (isLoggedIn) ...[
@@ -227,8 +474,9 @@ class HomeScreen extends StatelessWidget {
                                           decoration: BoxDecoration(
                                             color: AppColors.primaryBronze
                                                 .withValues(alpha: 0.15),
-                                            borderRadius:
-                                                BorderRadius.circular(4),
+                                            borderRadius: BorderRadius.circular(
+                                              4,
+                                            ),
                                           ),
                                           child: Text(
                                             roleLabel,
@@ -271,7 +519,9 @@ class HomeScreen extends StatelessWidget {
                         children: [
                           accountTile,
                           const SizedBox(height: 6),
-                          const AppLogoutListTile(tileKey: Key('home_logout_tile')),
+                          const AppLogoutListTile(
+                            tileKey: Key('home_logout_tile'),
+                          ),
                           const SizedBox(height: 6),
                         ],
                       );
@@ -284,7 +534,8 @@ class HomeScreen extends StatelessWidget {
                 ValueListenableBuilder<UserSessionState>(
                   valueListenable: SupabaseAuthService.instance.sessionNotifier,
                   builder: (context, session, _) {
-                    final isAuthorizedOwner = session.isAuthenticated &&
+                    final isAuthorizedOwner =
+                        session.isAuthenticated &&
                         session.accountStatus == AccountStatus.active &&
                         session.primaryRole == AppRole.owner;
 
@@ -367,7 +618,8 @@ class HomeScreen extends StatelessWidget {
                 ValueListenableBuilder<UserSessionState>(
                   valueListenable: SupabaseAuthService.instance.sessionNotifier,
                   builder: (context, session, _) {
-                    final canAccessAssistant = session.isAuthenticated &&
+                    final canAccessAssistant =
+                        session.isAuthenticated &&
                         session.accountStatus == AccountStatus.active &&
                         (session.primaryRole == AppRole.assistantCoordinator ||
                             session.primaryRole == AppRole.coordinator ||
@@ -401,7 +653,9 @@ class HomeScreen extends StatelessWidget {
                             color: cardBg,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
-                              color: AppColors.primaryBronze.withValues(alpha: 0.7),
+                              color: AppColors.primaryBronze.withValues(
+                                alpha: 0.7,
+                              ),
                             ),
                           ),
                           child: Row(

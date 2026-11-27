@@ -16,19 +16,20 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   Widget buildTestableWidget(Widget child) {
-    return MaterialApp(
-      home: child,
-      theme: ThemeData.light(),
-    );
+    return MaterialApp(home: child, theme: ThemeData.light());
   }
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
-    await SupabaseAuthService.instance.setSessionForTesting(UserSessionState.empty());
+    await SupabaseAuthService.instance.setSessionForTesting(
+      UserSessionState.empty(),
+    );
   });
 
   tearDown(() async {
-    await SupabaseAuthService.instance.setSessionForTesting(UserSessionState.empty());
+    await SupabaseAuthService.instance.setSessionForTesting(
+      UserSessionState.empty(),
+    );
   });
 
   group('RBAC Role Guard & Data Isolation Tests', () {
@@ -36,20 +37,27 @@ void main() {
     testWidgets(
       '1. Unauthenticated user cannot see OwnerDashboardScreen content and sees access denied screen',
       (tester) async {
-        await SupabaseAuthService.instance.setSessionForTesting(UserSessionState.empty());
+        await SupabaseAuthService.instance.setSessionForTesting(
+          UserSessionState.empty(),
+        );
 
         await tester.pumpWidget(
           buildTestableWidget(
-            OwnerDashboardScreen(
-              onToggleTheme: () {},
-              isDarkMode: false,
-            ),
+            OwnerDashboardScreen(onToggleTheme: () {}, isDarkMode: false),
           ),
         );
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('owner_access_denied_scaffold')), findsOneWidget);
-        expect(find.textContaining('الوصول محجوب: هذه اللوحة مخصصة لمالك النظام فقط'), findsOneWidget);
+        expect(
+          find.byKey(const Key('owner_access_denied_scaffold')),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining(
+            'الوصول محجوب: هذه اللوحة مخصصة لمالك النظام فقط',
+          ),
+          findsOneWidget,
+        );
         expect(find.text('الممالك المرخصة'), findsNothing);
         expect(find.text('مملكة المجد الأولى'), findsNothing);
       },
@@ -81,7 +89,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('owner_access_denied_scaffold')), findsOneWidget);
+        expect(
+          find.byKey(const Key('owner_access_denied_scaffold')),
+          findsOneWidget,
+        );
         expect(find.textContaining('الوصول محجوب'), findsOneWidget);
         expect(find.text('الممالك والمرخصة'), findsNothing);
       },
@@ -104,15 +115,15 @@ void main() {
 
         await tester.pumpWidget(
           buildTestableWidget(
-            OwnerDashboardScreen(
-              onToggleTheme: () {},
-              isDarkMode: false,
-            ),
+            OwnerDashboardScreen(onToggleTheme: () {}, isDarkMode: false),
           ),
         );
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('owner_access_denied_scaffold')), findsNothing);
+        expect(
+          find.byKey(const Key('owner_access_denied_scaffold')),
+          findsNothing,
+        );
         expect(find.text('لوحة مالك النظام (Owner Dashboard)'), findsOneWidget);
         expect(find.text('الممالك المرخصة'), findsOneWidget);
         expect(find.text('مملكة المجد الأولى'), findsOneWidget);
@@ -122,8 +133,14 @@ void main() {
     // 4. المساعد لا يستطيع تنفيذ عملية مخصصة للمنسق دون صلاحية صريحة
     test('4. Assistant cannot execute coordinator operation and requires explicit permission for assistant tasks', () {
       // أ) إنشاء وتجميد الحروب محصور بالمنسق وصاحب المملكة ويُحظر على المساعد
-      expect(RBACAuthorityManager.canCreateWar(AppRole.assistantCoordinator), isFalse);
-      expect(RBACAuthorityManager.canFreezeWar(AppRole.assistantCoordinator), isFalse);
+      expect(
+        RBACAuthorityManager.canCreateWar(AppRole.assistantCoordinator),
+        isFalse,
+      );
+      expect(
+        RBACAuthorityManager.canFreezeWar(AppRole.assistantCoordinator),
+        isFalse,
+      );
 
       // ب) فحص تفويض المهام: المساعد دون الصلاحية الصريحة لا يستطيع إدارة المشاركين
       expect(
@@ -240,26 +257,26 @@ void main() {
         // أ) لوحة المالك ترفض العرض فورياً
         await tester.pumpWidget(
           buildTestableWidget(
-            OwnerDashboardScreen(
-              onToggleTheme: () {},
-              isDarkMode: false,
-            ),
+            OwnerDashboardScreen(onToggleTheme: () {}, isDarkMode: false),
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('owner_access_denied_scaffold')), findsOneWidget);
+        expect(
+          find.byKey(const Key('owner_access_denied_scaffold')),
+          findsOneWidget,
+        );
 
         // ب) لوحة المساعد ترفض العرض للاعب فورياً
         await tester.pumpWidget(
           buildTestableWidget(
-            AssistantWarMatrixScreen(
-              onToggleTheme: () {},
-              isDarkMode: false,
-            ),
+            AssistantWarMatrixScreen(onToggleTheme: () {}, isDarkMode: false),
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('assistant_access_denied_scaffold')), findsOneWidget);
+        expect(
+          find.byKey(const Key('assistant_access_denied_scaffold')),
+          findsOneWidget,
+        );
       },
     );
 
@@ -268,20 +285,22 @@ void main() {
       '8. HomeScreen hides Owner and Assistant navigation cards for unauthenticated or unauthorized users',
       (tester) async {
         // حالة زائر / غير مسجل
-        await SupabaseAuthService.instance.setSessionForTesting(UserSessionState.empty());
+        await SupabaseAuthService.instance.setSessionForTesting(
+          UserSessionState.empty(),
+        );
 
         await tester.pumpWidget(
           buildTestableWidget(
-            HomeScreen(
-              onToggleTheme: () {},
-              isDarkMode: false,
-            ),
+            HomeScreen(onToggleTheme: () {}, isDarkMode: false),
           ),
         );
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('open_owner_dashboard_btn')), findsNothing);
-        expect(find.byKey(const Key('open_assistant_matrix_btn')), findsNothing);
+        expect(
+          find.byKey(const Key('open_assistant_matrix_btn')),
+          findsNothing,
+        );
 
         // تسجيل دخول مالك -> يظهر زر المالك فقط
         await SupabaseAuthService.instance.setSessionForTesting(
@@ -295,8 +314,14 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('open_owner_dashboard_btn')), findsOneWidget);
-        expect(find.byKey(const Key('open_assistant_matrix_btn')), findsNothing);
+        expect(
+          find.byKey(const Key('open_owner_dashboard_btn')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('open_assistant_matrix_btn')),
+          findsNothing,
+        );
 
         // تسجيل دخول مساعد -> يظهر زر المساعد فقط
         await SupabaseAuthService.instance.setSessionForTesting(
@@ -311,7 +336,10 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('open_owner_dashboard_btn')), findsNothing);
-        expect(find.byKey(const Key('open_assistant_matrix_btn')), findsOneWidget);
+        expect(
+          find.byKey(const Key('open_assistant_matrix_btn')),
+          findsOneWidget,
+        );
       },
     );
   });

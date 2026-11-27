@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/services/supabase_auth_service.dart';
-import '../../core/widgets/app_logout_dialog.dart';
+import '../../calculators/training_calculator_screen.dart';
+import '../../core/widgets/platform_top_header.dart';
 import '../../rbac/models/rbac_models.dart';
 import '../../rbac/services/audit_repository.dart';
 import '../../theme.dart';
@@ -82,10 +84,9 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
 
   void _initPermissions() {
     final session = SupabaseAuthService.instance.currentSession;
-    _currentRole = widget.overrideRole ??
-        (session.userId.isNotEmpty
-            ? session.primaryRole
-            : AppRole.player);
+    _currentRole =
+        widget.overrideRole ??
+        (session.userId.isNotEmpty ? session.primaryRole : AppRole.player);
 
     if (widget.overrideGrantedPermissions != null) {
       _grantedPermissionsList = widget.overrideGrantedPermissions!.toList();
@@ -333,18 +334,23 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
               ),
               onPressed: () async {
                 if (!_hasPermission(AssistantPermission.editWarMatrix)) {
-                  _showPermissionDeniedSnackBar('تعديل مصفوفة المشاركين (edit_war_matrix)');
+                  _showPermissionDeniedSnackBar(
+                    'تعديل مصفوفة المشاركين (edit_war_matrix)',
+                  );
                   return;
                 }
 
                 final name = nameController.text.trim();
                 final army = int.tryParse(armyController.text.trim()) ?? 0;
-                final budget = double.tryParse(budgetController.text.trim()) ?? 50.0;
+                final budget =
+                    double.tryParse(budgetController.text.trim()) ?? 50.0;
 
                 if (name.isEmpty || army <= 0) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
-                      content: Text('يرجى إدخال اسم صحيح وحجم جيش أكبر من الصفر.'),
+                      content: Text(
+                        'يرجى إدخال اسم صحيح وحجم جيش أكبر من الصفر.',
+                      ),
                       backgroundColor: Colors.redAccent,
                     ),
                   );
@@ -382,7 +388,9 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
 
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('تمت إضافة $name للمصفوفة بنجاح (محلياً - بانتظار المزامنة)'),
+                    content: Text(
+                      'تمت إضافة $name للمصفوفة بنجاح (محلياً - بانتظار المزامنة)',
+                    ),
                     backgroundColor: AppColors.statusSuccess,
                   ),
                 );
@@ -398,7 +406,9 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
 
   Future<void> _approveEntry(WarEntry entry) async {
     if (!_hasPermission(AssistantPermission.reviewAndApprove)) {
-      _showPermissionDeniedSnackBar('تدقيق واعتماد اللقطات (review_and_approve)');
+      _showPermissionDeniedSnackBar(
+        'تدقيق واعتماد اللقطات (review_and_approve)',
+      );
       return;
     }
 
@@ -441,14 +451,17 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
         actorRole: AppRole.assistantCoordinator,
         actionType: 'review_and_approve_entry',
         targetEntity: entry.id,
-        details: 'اعتماد وتدقيق إدخال الفترة #${entry.intervalNumber} للاعب ${entry.playerId}',
+        details:
+            'اعتماد وتدقيق إدخال الفترة #${entry.intervalNumber} للاعب ${entry.playerId}',
       ),
     );
 
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('تم تدقيق واعتماد الإدخال بنجاح (محلياً - بانتظار المزامنة)'),
+        content: Text(
+          'تم تدقيق واعتماد الإدخال بنجاح (محلياً - بانتظار المزامنة)',
+        ),
         backgroundColor: AppColors.statusSuccess,
       ),
     );
@@ -457,12 +470,15 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
 
   void _showEditOpponentDialog(WarOpponentKingdom opponent) {
     if (!_hasPermission(AssistantPermission.manageOpponentData)) {
-      _showPermissionDeniedSnackBar('إدارة بيانات الخصوم (manage_opponent_data)');
+      _showPermissionDeniedSnackBar(
+        'إدارة بيانات الخصوم (manage_opponent_data)',
+      );
       return;
     }
 
-    final notesController =
-        TextEditingController(text: opponent.coordinatorNotes);
+    final notesController = TextEditingController(
+      text: opponent.coordinatorNotes,
+    );
 
     showDialog(
       context: context,
@@ -470,8 +486,10 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
         return AlertDialog(
           title: Row(
             children: [
-              const Icon(Icons.military_tech_outlined,
-                  color: AppColors.primaryBronze),
+              const Icon(
+                Icons.military_tech_outlined,
+                color: AppColors.primaryBronze,
+              ),
               const SizedBox(width: 8),
               Text('تحديث بيانات الخصم #${opponent.kingdomNumber}'),
             ],
@@ -511,7 +529,8 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
               onPressed: () async {
                 if (!_hasPermission(AssistantPermission.manageOpponentData)) {
                   _showPermissionDeniedSnackBar(
-                      'إدارة بيانات الخصوم (manage_opponent_data)');
+                    'إدارة بيانات الخصوم (manage_opponent_data)',
+                  );
                   return;
                 }
 
@@ -545,7 +564,8 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text(
-                        'تم تحديث بيانات الخصم بنجاح (محلياً - بانتظار المزامنة)'),
+                      'تم تحديث بيانات الخصم بنجاح (محلياً - بانتظار المزامنة)',
+                    ),
                     backgroundColor: AppColors.statusSuccess,
                   ),
                 );
@@ -567,6 +587,47 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
         behavior: SnackBarBehavior.floating,
       ),
     );
+  }
+
+  Future<void> _handlePopScope(bool didPop, dynamic result) async {
+    if (didPop) return;
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+      return;
+    }
+    final shouldExit = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.exit_to_app, color: AppColors.primaryBronze),
+              SizedBox(width: 8),
+              Text('الخروج من المنصة'),
+            ],
+          ),
+          content: const Text('هل ترغب في إغلاق المنصة والخروج؟'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.statusDanger,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('تأكيد الخروج'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (shouldExit == true && mounted) {
+      SystemNavigator.pop();
+    }
   }
 
   @override
@@ -619,104 +680,118 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
         ? const Color(0xFF909BB0)
         : const Color(0xFF64748B);
 
-    return Scaffold(
-      key: const Key('assistant_matrix_screen'),
-      appBar: AppBar(
-        leading: Navigator.canPop(context)
-            ? IconButton(
-                key: const Key('assistant_matrix_back_btn'),
-                icon: const BackButtonIcon(),
-                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                onPressed: () => Navigator.of(context).pop(),
-              )
-            : const Icon(Icons.shield_outlined, color: AppColors.primaryBronze),
-        title: const Text('لوحة مصفوفة الحرب للمساعد'),
-        actions: [
-          IconButton(
-            tooltip: widget.isDarkMode ? 'الوضع الفاتح' : 'الوضع الداكن',
-            icon: Icon(
-              widget.isDarkMode
-                  ? Icons.light_mode_outlined
-                  : Icons.dark_mode_outlined,
-              size: 20,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: _handlePopScope,
+      child: Scaffold(
+        key: const Key('assistant_matrix_screen'),
+        appBar: PlatformTopHeader(
+          title: 'لوحة مصفوفة الحرب للمساعد',
+          onToggleTheme: widget.onToggleTheme,
+          isDarkMode: widget.isDarkMode,
+          showKingdomSelector: true,
+          showSyncBadge: false,
+          showLogout: true,
+          logoutButtonKey: const Key('assistant_logout_btn'),
+          onBackStep: Navigator.canPop(context)
+              ? () => Navigator.of(context).pop()
+              : null,
+          extraActions: [
+            IconButton(
+              key: const Key('assistant_open_calculators_btn'),
+              tooltip: 'حاسبات المعركة والتطوير',
+              icon: const Icon(Icons.calculate_outlined),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const TrainingCalculatorScreen(),
+                  ),
+                );
+              },
             ),
-            onPressed: widget.onToggleTheme,
-          ),
-          IconButton(
-            tooltip: 'تحديث البيانات',
-            icon: const Icon(Icons.refresh),
-            onPressed: _loadWarData,
-          ),
-          const AppLogoutButton(buttonKey: Key('assistant_logout_btn')),
-          const SizedBox(width: 8),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: AppColors.primaryBronze,
-          labelColor: AppColors.primaryBronze,
-          unselectedLabelColor: textMuted,
-          tabs: [
-            Tab(
-              icon: const Icon(Icons.groups_outlined),
-              text: 'مصفوفة المشاركين (${_participants.length})',
-            ),
-            Tab(
-              icon: const Icon(Icons.fact_check_outlined),
-              text: 'تدقيق الإدخالات (${_entries.length})',
-            ),
-            Tab(
-              icon: const Icon(Icons.military_tech_outlined),
-              text: 'الخصوم والمسيرات (${_opponents.length})',
+            IconButton(
+              tooltip: 'تحديث البيانات',
+              icon: const Icon(Icons.refresh),
+              onPressed: _loadWarData,
             ),
           ],
+          bottom: TabBar(
+            controller: _tabController,
+            indicatorColor: AppColors.primaryBronze,
+            labelColor: AppColors.primaryBronze,
+            unselectedLabelColor: textMuted,
+            tabs: [
+              Tab(
+                icon: const Icon(Icons.groups_outlined),
+                text: 'مصفوفة المشاركين (${_participants.length})',
+              ),
+              Tab(
+                icon: const Icon(Icons.fact_check_outlined),
+                text: 'تدقيق الإدخالات (${_entries.length})',
+              ),
+              Tab(
+                icon: const Icon(Icons.military_tech_outlined),
+                text: 'الخصوم والمسيرات (${_opponents.length})',
+              ),
+            ],
+          ),
         ),
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                // 1. شريط حراسة دور المساعد الصارم (Assistant Role Guard Banner)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  color: Colors.blueGrey.withValues(alpha: 0.12),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.gavel, color: AppColors.primaryBronze, size: 18),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'حراسة دور مساعد المنسق (PROJECT_SPEC.md: §1.4): العمليات محصورة بالمهام المفوضة لك فقط. إنشاء الحروب أو تجميدها محظور برمجياً.',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: isDark ? Colors.blueGrey.shade200 : Colors.blueGrey.shade800,
+        body: _isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : Column(
+                children: [
+                  // 1. شريط حراسة دور المساعد الصارم (Assistant Role Guard Banner)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    color: Colors.blueGrey.withValues(alpha: 0.12),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.gavel,
+                          color: AppColors.primaryBronze,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'حراسة دور مساعد المنسق (PROJECT_SPEC.md: §1.4): العمليات محصورة بالمهام المفوضة لك فقط. إنشاء الحروب أو تجميدها محظور برمجياً.',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: isDark
+                                  ? Colors.blueGrey.shade200
+                                  : Colors.blueGrey.shade800,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
 
-                // 2. شريط الصلاحيات المفوضة للمساعد (Assistant Permissions Bar)
-                _buildPermissionsBar(cardBg, textMuted),
+                  // 2. شريط الصلاحيات المفوضة للمساعد (Assistant Permissions Bar)
+                  _buildPermissionsBar(cardBg, textMuted),
 
-                // 3. محدد الحرب النشطة
-                if (_selectedWar != null) _buildWarSelectorHeader(cardBg),
+                  // 3. محدد الحرب النشطة
+                  if (_selectedWar != null) _buildWarSelectorHeader(cardBg),
 
-                // 4. محتوى التبويبات الثلاثة
-                Expanded(
-                  child: TabBarView(
-                    controller: _tabController,
-                    children: [
-                      _buildParticipantsMatrixTab(cardBg, textMuted),
-                      _buildEntriesReviewTab(cardBg, textMuted),
-                      _buildOpponentsTab(cardBg, textMuted),
-                    ],
+                  // 4. محتوى التبويبات الثلاثة
+                  Expanded(
+                    child: TabBarView(
+                      controller: _tabController,
+                      children: [
+                        _buildParticipantsMatrixTab(cardBg, textMuted),
+                        _buildEntriesReviewTab(cardBg, textMuted),
+                        _buildOpponentsTab(cardBg, textMuted),
+                      ],
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
+      ),
     );
   }
 
@@ -772,7 +847,10 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
                 return Container(
                   key: Key('perm_chip_${perm.name}'),
                   margin: const EdgeInsets.only(left: 6),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: chipColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(6),
@@ -815,7 +893,11 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
       color: AppColors.primaryBronze.withValues(alpha: 0.08),
       child: Row(
         children: [
-          const Icon(Icons.military_tech, color: AppColors.primaryBronze, size: 22),
+          const Icon(
+            Icons.military_tech,
+            color: AppColors.primaryBronze,
+            size: 22,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -823,11 +905,17 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
               children: [
                 Text(
                   _selectedWar!.title,
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 Text(
                   'الحالة: ${_selectedWar!.status.label} | الخصم: مملكة #${_selectedWar!.opponentKingdomNumber}',
-                  style: const TextStyle(fontSize: 11, color: AppColors.primaryBronze),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.primaryBronze,
+                  ),
                 ),
               ],
             ),
@@ -856,14 +944,12 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
             ),
             ElevatedButton.icon(
               key: const Key('add_participant_matrix_btn'),
-              icon: Icon(
-                canEdit ? Icons.add : Icons.lock,
-                size: 16,
-              ),
+              icon: Icon(canEdit ? Icons.add : Icons.lock, size: 16),
               label: const Text('إضافة مشارك للمصفوفة'),
               style: ElevatedButton.styleFrom(
-                backgroundColor:
-                    canEdit ? AppColors.primaryBronze : Colors.grey.shade600,
+                backgroundColor: canEdit
+                    ? AppColors.primaryBronze
+                    : Colors.grey.shade600,
                 foregroundColor: Colors.white,
               ),
               onPressed: canEdit ? _showAddParticipantDialog : null,
@@ -892,8 +978,14 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
             child: Row(
               children: [
                 CircleAvatar(
-                  backgroundColor: AppColors.primaryBronze.withValues(alpha: 0.15),
-                  child: const Icon(Icons.person, color: AppColors.primaryBronze, size: 20),
+                  backgroundColor: AppColors.primaryBronze.withValues(
+                    alpha: 0.15,
+                  ),
+                  child: const Icon(
+                    Icons.person,
+                    color: AppColors.primaryBronze,
+                    size: 20,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -902,7 +994,10 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
                     children: [
                       Text(
                         p.playerName,
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -991,10 +1086,16 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
                   children: [
                     Text(
                       'إدخال الفترة #${e.intervalNumber} — اللاعب: ${e.playerId}',
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: isApproved
                             ? AppColors.statusSuccess.withValues(alpha: 0.15)
@@ -1006,7 +1107,9 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
-                          color: isApproved ? AppColors.statusSuccess : Colors.amber.shade800,
+                          color: isApproved
+                              ? AppColors.statusSuccess
+                              : Colors.amber.shade800,
                         ),
                       ),
                     ),
@@ -1021,7 +1124,10 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
                   const SizedBox(height: 4),
                   Text(
                     'ملاحظة: ${e.overrideReason}',
-                    style: TextStyle(fontSize: 11, color: isApproved ? AppColors.statusSuccess : textMuted),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: isApproved ? AppColors.statusSuccess : textMuted,
+                    ),
                   ),
                 ],
                 const SizedBox(height: 10),
@@ -1030,18 +1136,29 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
                   child: ElevatedButton.icon(
                     key: Key('approve_entry_btn_${e.id}'),
                     icon: Icon(
-                      isApproved ? Icons.check : (canReview ? Icons.done_all : Icons.lock),
+                      isApproved
+                          ? Icons.check
+                          : (canReview ? Icons.done_all : Icons.lock),
                       size: 16,
                     ),
-                    label: Text(isApproved ? 'تم التدقيق' : 'تدقيق واعتماد اللقطة'),
+                    label: Text(
+                      isApproved ? 'تم التدقيق' : 'تدقيق واعتماد اللقطة',
+                    ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: isApproved
                           ? Colors.grey.shade400
-                          : (canReview ? AppColors.statusSuccess : Colors.grey.shade600),
+                          : (canReview
+                                ? AppColors.statusSuccess
+                                : Colors.grey.shade600),
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
                     ),
-                    onPressed: (!isApproved && canReview) ? () => _approveEntry(e) : null,
+                    onPressed: (!isApproved && canReview)
+                        ? () => _approveEntry(e)
+                        : null,
                   ),
                 ),
               ],
@@ -1106,17 +1223,27 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
                   children: [
                     Text(
                       'مملكة #${o.kingdomNumber} (${o.leaderName})',
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.red.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: Text(
                         o.marchStatus.label,
-                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.red),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.red,
+                        ),
                       ),
                     ),
                   ],
@@ -1153,7 +1280,9 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
                         vertical: 8,
                       ),
                     ),
-                    onPressed: canManage ? () => _showEditOpponentDialog(o) : null,
+                    onPressed: canManage
+                        ? () => _showEditOpponentDialog(o)
+                        : null,
                   ),
                 ),
               ],

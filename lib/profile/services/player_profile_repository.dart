@@ -13,16 +13,55 @@ import 'speedup_consumption_repository.dart';
 /// واجهة تجريد لمستودع ملف ومخزون اللاعب (Repository Pattern) مع دعم التقسيم بهوية المستخدم والمملكة النشطة
 abstract class PlayerProfileRepository {
   Future<PlayerProfile> getProfile({String? userId, int? kingdomNumber});
-  Future<void> saveProfile(PlayerProfile profile, {String? userId, int? kingdomNumber});
-  Future<void> updateResources(CastleResourceInventory resources, {String? userId, int? kingdomNumber});
-  Future<void> updateSpeedups(CastleSpeedupInventory speedups, {String? userId, int? kingdomNumber});
-  Future<void> updateTroops(CastleTroopInventory troops, {String? userId, int? kingdomNumber});
-  Future<CoordinatorLevelBounds> getLevelBounds({String? userId, int? kingdomNumber});
-  Future<void> saveLevelBounds(CoordinatorLevelBounds bounds, {String? userId, int? kingdomNumber});
-  Future<DetailedResourceBoxes> getDetailedBoxes({String? userId, int? kingdomNumber});
-  Future<void> saveDetailedBoxes(DetailedResourceBoxes boxes, {String? userId, int? kingdomNumber});
-  Future<DetailedSpeedupStock> getDetailedSpeedupStock({String? userId, int? kingdomNumber});
-  Future<void> saveDetailedSpeedupStock(DetailedSpeedupStock stock, {String? userId, int? kingdomNumber});
+  Future<bool> hasProfile({String? userId, int? kingdomNumber});
+  Future<void> deleteProfile({String? userId, int? kingdomNumber});
+  Future<void> saveProfile(
+    PlayerProfile profile, {
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<void> updateResources(
+    CastleResourceInventory resources, {
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<void> updateSpeedups(
+    CastleSpeedupInventory speedups, {
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<void> updateTroops(
+    CastleTroopInventory troops, {
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<CoordinatorLevelBounds> getLevelBounds({
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<void> saveLevelBounds(
+    CoordinatorLevelBounds bounds, {
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<DetailedResourceBoxes> getDetailedBoxes({
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<void> saveDetailedBoxes(
+    DetailedResourceBoxes boxes, {
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<DetailedSpeedupStock> getDetailedSpeedupStock({
+    String? userId,
+    int? kingdomNumber,
+  });
+  Future<void> saveDetailedSpeedupStock(
+    DetailedSpeedupStock stock, {
+    String? userId,
+    int? kingdomNumber,
+  });
 
   // سجل استهلاك التسريعات لآخر 90 يوماً (REQ-17)
   Future<List<SpeedupConsumptionRecord>> getSpeedupConsumptionRecords({
@@ -66,22 +105,87 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
     SupabaseAuthService? authService,
     ActiveKingdomService? kingdomService,
     SpeedupConsumptionRepository? speedupConsumptionRepo,
-  })  : _kingdomService = kingdomService ?? ActiveKingdomService.instance,
-        _scopeResolver = scopeResolver ??
-            StorageScopeResolver(
-              fixedUserId: scopedUserId,
-              authService: authService,
-            ),
-        _speedupConsumptionRepo = speedupConsumptionRepo ??
-            LocalSpeedupConsumptionRepository(
-              scopeResolver: scopeResolver,
-              scopedUserId: scopedUserId,
-              authService: authService,
-              kingdomService: kingdomService,
-            );
+  }) : _kingdomService = kingdomService ?? ActiveKingdomService.instance,
+       _scopeResolver =
+           scopeResolver ??
+           StorageScopeResolver(
+             fixedUserId: scopedUserId,
+             authService: authService,
+           ),
+       _speedupConsumptionRepo =
+           speedupConsumptionRepo ??
+           LocalSpeedupConsumptionRepository(
+             scopeResolver: scopeResolver,
+             scopedUserId: scopedUserId,
+             authService: authService,
+             kingdomService: kingdomService,
+           );
 
-  int? _resolveKingdom(int? kingdomNumber) {
-    return kingdomNumber ?? _kingdomService.activeKingdomNumber;
+  int _resolveKingdom(int? kingdomNumber) {
+    return kingdomNumber ?? _kingdomService.activeKingdomNumber ?? 1205;
+  }
+
+  @override
+  Future<bool> hasProfile({String? userId, int? kingdomNumber}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = await _scopeResolver.readScopedKingdomString(
+      prefs,
+      _profileBaseKey,
+      kingdomNumber: kingdomNumber,
+      overrideUserId: userId,
+      legacyKey: _legacyProfileKey,
+    );
+    if (raw != null && raw.trim().isNotEmpty) {
+      try {
+        final map = jsonDecode(raw) as Map<String, dynamic>;
+        // Sanitize old legacy dummy data
+        if (map['player_name'] == 'سلطان المجد' &&
+            map['player_uid'] == '77889900' &&
+            !map.containsKey('is_initialized')) {
+          return false;
+        }
+        return map['is_initialized'] as bool? ?? true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    // إذا لم تُحدد المملكة صراحة، نبحث عن أي ملف مهيأ للمستخدم في أي مملكة
+    if (kingdomNumber == null) {
+      final scope = _scopeResolver.resolveScope(userId);
+      final prefix = 'intiqam_${scope}_';
+      final suffix = '_$_profileBaseKey';
+      for (final key in prefs.getKeys()) {
+        if (key.startsWith(prefix) && key.endsWith(suffix)) {
+          final val = prefs.getString(key);
+          if (val != null && val.trim().isNotEmpty) {
+            try {
+              final map = jsonDecode(val) as Map<String, dynamic>;
+              if (map['player_name'] == 'سلطان المجد' &&
+                  map['player_uid'] == '77889900' &&
+                  !map.containsKey('is_initialized')) {
+                continue;
+              }
+              if (map['is_initialized'] as bool? ?? true) return true;
+            } catch (_) {}
+          }
+        }
+      }
+    }
+
+    return false;
+  }
+
+  @override
+  Future<void> deleteProfile({String? userId, int? kingdomNumber}) async {
+    final effectiveKingdom = _resolveKingdom(kingdomNumber);
+    final prefs = await SharedPreferences.getInstance();
+    await _scopeResolver.removeScopedKingdomKey(
+      prefs,
+      _profileBaseKey,
+      kingdomNumber: effectiveKingdom,
+      overrideUserId: userId,
+    );
   }
 
   @override
@@ -91,76 +195,53 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
     final raw = await _scopeResolver.readScopedKingdomString(
       prefs,
       _profileBaseKey,
-      kingdomNumber: effectiveKingdom,
+      kingdomNumber: kingdomNumber,
       overrideUserId: userId,
       legacyKey: _legacyProfileKey,
     );
 
     if (raw == null || raw.isEmpty) {
-      final kdNum = effectiveKingdom ?? 700;
-      return PlayerProfile(
-        id: 'player_local_${DateTime.now().millisecondsSinceEpoch}',
-        playerUid: '77889900',
-        playerName: 'سلطان المجد',
-        castleName: 'قلعة الأمير',
-        kingdomNumber: kdNum,
-        kingdomName: 'مملكة #$kdNum',
-        coordinatorName: 'صقر القادسية',
-        allianceTag: 'VIP',
-        castleLevel: 30,
-        princeLevel: 45,
-        gloryLevel: 1,
-        combatPower: 50000000,
-        oldTitanLevel: 25,
-        newTitanLevel: 20,
-        glandLevel: 10,
-        starLevel: 3,
-        eagleLevel: 15,
-        eagleRank: 4,
-        cardsCount: const {'ذهبية': 12, 'حمراء': 8, 'أرجوانية': 25},
-        redMarchSpeed: 15.5,
-        blueMarchSpeed: 10.0,
-        superEnergy: 4500.0,
-        updatedAt: DateTime.now(),
-        resources: const CastleResourceInventory(
-          wheat: ResourceBalance(direct: 1000000, bag: 5000000, boxes: 2000000),
-          wood: ResourceBalance(direct: 800000, bag: 4000000, boxes: 1500000),
-          iron: ResourceBalance(direct: 300000, bag: 1500000, boxes: 500000),
-          silver: ResourceBalance(direct: 80000, bag: 400000, boxes: 100000),
-        ),
-        speedups: const CastleSpeedupInventory(
-          m5: 100,
-          m15: 50,
-          h1: 40,
-          h2: 25,
-          h8: 10,
-          boxes2h: 50,
-        ),
+      return PlayerProfile.empty(
+        id: 'player_${userId ?? "local"}_$effectiveKingdom',
+        kingdomNumber: effectiveKingdom,
       );
     }
 
     try {
       final map = jsonDecode(raw) as Map<String, dynamic>;
       final profile = PlayerProfile.fromMap(map);
-      if (effectiveKingdom != null && profile.kingdomNumber != effectiveKingdom) {
-        return profile.copyWith(kingdomNumber: effectiveKingdom);
+      // Clean up old default dummy "سلطان المجد" if found without explicit initialization
+      if (profile.playerName == 'سلطان المجد' &&
+          profile.playerUid == '77889900' &&
+          !map.containsKey('is_initialized')) {
+        return PlayerProfile.empty(
+          id: profile.id,
+          kingdomNumber: effectiveKingdom,
+        );
+      }
+      if (kingdomNumber != null && profile.kingdomNumber != kingdomNumber) {
+        return profile.copyWith(kingdomNumber: kingdomNumber);
       }
       return profile;
     } catch (_) {
-      return PlayerProfile(
-        id: 'player_fallback',
-        kingdomNumber: effectiveKingdom ?? 700,
-        updatedAt: DateTime.now(),
+      return PlayerProfile.empty(
+        id: 'player_fallback_$effectiveKingdom',
+        kingdomNumber: effectiveKingdom,
       );
     }
   }
 
   @override
-  Future<void> saveProfile(PlayerProfile profile, {String? userId, int? kingdomNumber}) async {
-    final effectiveKingdom = _resolveKingdom(kingdomNumber);
+  Future<void> saveProfile(
+    PlayerProfile profile, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    final effectiveKingdom = kingdomNumber ?? (profile.kingdomNumber > 0 ? profile.kingdomNumber : _resolveKingdom(null));
     final prefs = await SharedPreferences.getInstance();
     final toSave = profile.copyWith(
-      kingdomNumber: effectiveKingdom ?? profile.kingdomNumber,
+      isInitialized: true,
+      kingdomNumber: effectiveKingdom,
       updatedAt: DateTime.now(),
     );
     await _scopeResolver.writeScopedKingdomString(
@@ -170,11 +251,24 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
       kingdomNumber: effectiveKingdom,
       overrideUserId: userId,
     );
+    await _scopeResolver.writeScopedString(
+      prefs,
+      _profileBaseKey,
+      toSave.toJson(),
+      overrideUserId: userId,
+    );
   }
 
   @override
-  Future<void> updateResources(CastleResourceInventory resources, {String? userId, int? kingdomNumber}) async {
-    final current = await getProfile(userId: userId, kingdomNumber: kingdomNumber);
+  Future<void> updateResources(
+    CastleResourceInventory resources, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    final current = await getProfile(
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
     final updated = current.copyWith(
       resources: resources,
       updatedAt: DateTime.now(),
@@ -183,8 +277,15 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
   }
 
   @override
-  Future<void> updateSpeedups(CastleSpeedupInventory speedups, {String? userId, int? kingdomNumber}) async {
-    final current = await getProfile(userId: userId, kingdomNumber: kingdomNumber);
+  Future<void> updateSpeedups(
+    CastleSpeedupInventory speedups, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    final current = await getProfile(
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
     final updated = current.copyWith(
       speedups: speedups,
       updatedAt: DateTime.now(),
@@ -193,14 +294,24 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
   }
 
   @override
-  Future<void> updateTroops(CastleTroopInventory troops, {String? userId, int? kingdomNumber}) async {
-    final current = await getProfile(userId: userId, kingdomNumber: kingdomNumber);
+  Future<void> updateTroops(
+    CastleTroopInventory troops, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    final current = await getProfile(
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
     final updated = current.copyWith(troops: troops, updatedAt: DateTime.now());
     await saveProfile(updated, userId: userId, kingdomNumber: kingdomNumber);
   }
 
   @override
-  Future<CoordinatorLevelBounds> getLevelBounds({String? userId, int? kingdomNumber}) async {
+  Future<CoordinatorLevelBounds> getLevelBounds({
+    String? userId,
+    int? kingdomNumber,
+  }) async {
     final effectiveKingdom = _resolveKingdom(kingdomNumber);
     final prefs = await SharedPreferences.getInstance();
     final raw = await _scopeResolver.readScopedKingdomString(
@@ -222,7 +333,11 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
   }
 
   @override
-  Future<void> saveLevelBounds(CoordinatorLevelBounds bounds, {String? userId, int? kingdomNumber}) async {
+  Future<void> saveLevelBounds(
+    CoordinatorLevelBounds bounds, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
     final effectiveKingdom = _resolveKingdom(kingdomNumber);
     final prefs = await SharedPreferences.getInstance();
     await _scopeResolver.writeScopedKingdomString(
@@ -235,7 +350,10 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
   }
 
   @override
-  Future<DetailedResourceBoxes> getDetailedBoxes({String? userId, int? kingdomNumber}) async {
+  Future<DetailedResourceBoxes> getDetailedBoxes({
+    String? userId,
+    int? kingdomNumber,
+  }) async {
     final effectiveKingdom = _resolveKingdom(kingdomNumber);
     final prefs = await SharedPreferences.getInstance();
     final raw = await _scopeResolver.readScopedKingdomString(
@@ -265,7 +383,11 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
   }
 
   @override
-  Future<void> saveDetailedBoxes(DetailedResourceBoxes boxes, {String? userId, int? kingdomNumber}) async {
+  Future<void> saveDetailedBoxes(
+    DetailedResourceBoxes boxes, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
     final effectiveKingdom = _resolveKingdom(kingdomNumber);
     final prefs = await SharedPreferences.getInstance();
     await _scopeResolver.writeScopedKingdomString(
@@ -278,7 +400,10 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
   }
 
   @override
-  Future<DetailedSpeedupStock> getDetailedSpeedupStock({String? userId, int? kingdomNumber}) async {
+  Future<DetailedSpeedupStock> getDetailedSpeedupStock({
+    String? userId,
+    int? kingdomNumber,
+  }) async {
     final effectiveKingdom = _resolveKingdom(kingdomNumber);
     final prefs = await SharedPreferences.getInstance();
     final raw = await _scopeResolver.readScopedKingdomString(
@@ -305,7 +430,11 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
   }
 
   @override
-  Future<void> saveDetailedSpeedupStock(DetailedSpeedupStock stock, {String? userId, int? kingdomNumber}) async {
+  Future<void> saveDetailedSpeedupStock(
+    DetailedSpeedupStock stock, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
     final effectiveKingdom = _resolveKingdom(kingdomNumber);
     final prefs = await SharedPreferences.getInstance();
     await _scopeResolver.writeScopedKingdomString(

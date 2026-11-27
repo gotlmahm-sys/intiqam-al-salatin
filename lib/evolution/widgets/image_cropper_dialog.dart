@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+
 import '../../theme.dart';
 
 /// نتيجة عملية قص الصورة
@@ -43,10 +45,8 @@ class ImageCropperDialog extends StatefulWidget {
     return showDialog<ImageCropResult>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => ImageCropperDialog(
-        imageBytes: imageBytes,
-        fileName: fileName,
-      ),
+      builder: (ctx) =>
+          ImageCropperDialog(imageBytes: imageBytes, fileName: fileName),
     );
   }
 
@@ -76,7 +76,9 @@ class ImageCropperDialog extends StatefulWidget {
 
     final picture = recorder.endRecording();
     final croppedImg = await picture.toImage(srcW.toInt(), srcH.toInt());
-    final byteData = await croppedImg.toByteData(format: ui.ImageByteFormat.png);
+    final byteData = await croppedImg.toByteData(
+      format: ui.ImageByteFormat.png,
+    );
 
     return byteData!.buffer.asUint8List();
   }
@@ -133,7 +135,12 @@ class _ImageCropperDialogState extends State<ImageCropperDialog> {
     setState(() => _isProcessingCrop = true);
 
     try {
-      final cropRatio = Rect.fromLTRB(_cropLeft, _cropTop, _cropRight, _cropBottom);
+      final cropRatio = Rect.fromLTRB(
+        _cropLeft,
+        _cropTop,
+        _cropRight,
+        _cropBottom,
+      );
       final croppedBytes = await ImageCropperDialog.cropBytes(
         bytes: widget.imageBytes,
         cropRectRatio: cropRatio,
@@ -160,7 +167,10 @@ class _ImageCropperDialogState extends State<ImageCropperDialog> {
       if (mounted) {
         setState(() => _isProcessingCrop = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('فشل قص الصورة: $e'), backgroundColor: Colors.redAccent),
+          SnackBar(
+            content: Text('فشل قص الصورة: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
         );
       }
     }
@@ -209,22 +219,37 @@ class _ImageCropperDialogState extends State<ImageCropperDialog> {
                       children: [
                         OutlinedButton.icon(
                           icon: const Icon(Icons.fullscreen, size: 14),
-                          label: const Text('كامل الصورة (100%)', style: TextStyle(fontSize: 11)),
+                          label: const Text(
+                            'كامل الصورة (100%)',
+                            style: TextStyle(fontSize: 11),
+                          ),
                           onPressed: () => _applyPreset(0.0, 0.0, 1.0, 1.0),
                         ),
                         OutlinedButton.icon(
                           icon: const Icon(Icons.crop_square, size: 14),
-                          label: const Text('استبعاد الحواف (10%)', style: TextStyle(fontSize: 11)),
+                          label: const Text(
+                            'استبعاد الحواف (10%)',
+                            style: TextStyle(fontSize: 11),
+                          ),
                           onPressed: () => _applyPreset(0.05, 0.05, 0.95, 0.95),
                         ),
                         OutlinedButton.icon(
-                          icon: const Icon(Icons.vertical_align_center, size: 14),
-                          label: const Text('وسط الصورة (الجدول المركزي)', style: TextStyle(fontSize: 11)),
+                          icon: const Icon(
+                            Icons.vertical_align_center,
+                            size: 14,
+                          ),
+                          label: const Text(
+                            'وسط الصورة (الجدول المركزي)',
+                            style: TextStyle(fontSize: 11),
+                          ),
                           onPressed: () => _applyPreset(0.05, 0.20, 0.95, 0.85),
                         ),
                         OutlinedButton.icon(
                           icon: const Icon(Icons.arrow_downward, size: 14),
-                          label: const Text('النصف السفلي', style: TextStyle(fontSize: 11)),
+                          label: const Text(
+                            'النصف السفلي',
+                            style: TextStyle(fontSize: 11),
+                          ),
                           onPressed: () => _applyPreset(0.0, 0.40, 1.0, 1.0),
                         ),
                       ],
@@ -278,63 +303,107 @@ class _ImageCropperDialogState extends State<ImageCropperDialog> {
                         children: [
                           const Text(
                             'ضبط حدود القص يدوياً:',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primaryGold),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.primaryGold,
+                            ),
                           ),
                           const SizedBox(height: 6),
                           Row(
                             children: [
-                              const SizedBox(width: 70, child: Text('من الأعلى:', style: TextStyle(fontSize: 11))),
+                              const SizedBox(
+                                width: 70,
+                                child: Text(
+                                  'من الأعلى:',
+                                  style: TextStyle(fontSize: 11),
+                                ),
+                              ),
                               Expanded(
                                 child: Slider(
                                   value: _cropTop,
                                   min: 0.0,
                                   max: (_cropBottom - 0.05).clamp(0.0, 0.95),
-                                  onChanged: (v) => setState(() => _cropTop = v),
+                                  onChanged: (v) =>
+                                      setState(() => _cropTop = v),
                                 ),
                               ),
-                              Text('${(_cropTop * 100).toInt()}%', style: const TextStyle(fontSize: 11)),
+                              Text(
+                                '${(_cropTop * 100).toInt()}%',
+                                style: const TextStyle(fontSize: 11),
+                              ),
                             ],
                           ),
                           Row(
                             children: [
-                              const SizedBox(width: 70, child: Text('من الأسفل:', style: TextStyle(fontSize: 11))),
+                              const SizedBox(
+                                width: 70,
+                                child: Text(
+                                  'من الأسفل:',
+                                  style: TextStyle(fontSize: 11),
+                                ),
+                              ),
                               Expanded(
                                 child: Slider(
                                   value: _cropBottom,
                                   min: (_cropTop + 0.05).clamp(0.05, 1.0),
                                   max: 1.0,
-                                  onChanged: (v) => setState(() => _cropBottom = v),
+                                  onChanged: (v) =>
+                                      setState(() => _cropBottom = v),
                                 ),
                               ),
-                              Text('${(_cropBottom * 100).toInt()}%', style: const TextStyle(fontSize: 11)),
+                              Text(
+                                '${(_cropBottom * 100).toInt()}%',
+                                style: const TextStyle(fontSize: 11),
+                              ),
                             ],
                           ),
                           Row(
                             children: [
-                              const SizedBox(width: 70, child: Text('من اليمين:', style: TextStyle(fontSize: 11))),
+                              const SizedBox(
+                                width: 70,
+                                child: Text(
+                                  'من اليمين:',
+                                  style: TextStyle(fontSize: 11),
+                                ),
+                              ),
                               Expanded(
                                 child: Slider(
                                   value: _cropRight,
                                   min: (_cropLeft + 0.05).clamp(0.05, 1.0),
                                   max: 1.0,
-                                  onChanged: (v) => setState(() => _cropRight = v),
+                                  onChanged: (v) =>
+                                      setState(() => _cropRight = v),
                                 ),
                               ),
-                              Text('${(_cropRight * 100).toInt()}%', style: const TextStyle(fontSize: 11)),
+                              Text(
+                                '${(_cropRight * 100).toInt()}%',
+                                style: const TextStyle(fontSize: 11),
+                              ),
                             ],
                           ),
                           Row(
                             children: [
-                              const SizedBox(width: 70, child: Text('من اليسار:', style: TextStyle(fontSize: 11))),
+                              const SizedBox(
+                                width: 70,
+                                child: Text(
+                                  'من اليسار:',
+                                  style: TextStyle(fontSize: 11),
+                                ),
+                              ),
                               Expanded(
                                 child: Slider(
                                   value: _cropLeft,
                                   min: 0.0,
                                   max: (_cropRight - 0.05).clamp(0.0, 0.95),
-                                  onChanged: (v) => setState(() => _cropLeft = v),
+                                  onChanged: (v) =>
+                                      setState(() => _cropLeft = v),
                                 ),
                               ),
-                              Text('${(_cropLeft * 100).toInt()}%', style: const TextStyle(fontSize: 11)),
+                              Text(
+                                '${(_cropLeft * 100).toInt()}%',
+                                style: const TextStyle(fontSize: 11),
+                              ),
                             ],
                           ),
                         ],
@@ -346,7 +415,9 @@ class _ImageCropperDialogState extends State<ImageCropperDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: _isProcessingCrop ? null : () => Navigator.of(context).pop(),
+          onPressed: _isProcessingCrop
+              ? null
+              : () => Navigator.of(context).pop(),
           child: const Text('إلغاء'),
         ),
         ElevatedButton.icon(
@@ -355,7 +426,10 @@ class _ImageCropperDialogState extends State<ImageCropperDialog> {
               ? const SizedBox(
                   width: 14,
                   height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
                 )
               : const Icon(Icons.check, size: 16),
           label: const Text('اعتماد القص واستخراج الجدول'),
@@ -402,9 +476,18 @@ class _CropOverlayPainter extends CustomPainter {
 
     // تظليل 4 مناطق حول مستطيل القص
     canvas.drawRect(Rect.fromLTRB(0, 0, w, cropRect.top), dimPaint); // Top
-    canvas.drawRect(Rect.fromLTRB(0, cropRect.bottom, w, h), dimPaint); // Bottom
-    canvas.drawRect(Rect.fromLTRB(0, cropRect.top, cropRect.left, cropRect.bottom), dimPaint); // Left
-    canvas.drawRect(Rect.fromLTRB(cropRect.right, cropRect.top, w, cropRect.bottom), dimPaint); // Right
+    canvas.drawRect(
+      Rect.fromLTRB(0, cropRect.bottom, w, h),
+      dimPaint,
+    ); // Bottom
+    canvas.drawRect(
+      Rect.fromLTRB(0, cropRect.top, cropRect.left, cropRect.bottom),
+      dimPaint,
+    ); // Left
+    canvas.drawRect(
+      Rect.fromLTRB(cropRect.right, cropRect.top, w, cropRect.bottom),
+      dimPaint,
+    ); // Right
 
     // إطار مستطيل القص المحدد
     final borderPaint = Paint()
@@ -421,20 +504,52 @@ class _CropOverlayPainter extends CustomPainter {
     const cornerLen = 12.0;
 
     // Top-Left
-    canvas.drawLine(cropRect.topLeft, cropRect.topLeft + const Offset(cornerLen, 0), cornerPaint);
-    canvas.drawLine(cropRect.topLeft, cropRect.topLeft + const Offset(0, cornerLen), cornerPaint);
+    canvas.drawLine(
+      cropRect.topLeft,
+      cropRect.topLeft + const Offset(cornerLen, 0),
+      cornerPaint,
+    );
+    canvas.drawLine(
+      cropRect.topLeft,
+      cropRect.topLeft + const Offset(0, cornerLen),
+      cornerPaint,
+    );
 
     // Top-Right
-    canvas.drawLine(cropRect.topRight, cropRect.topRight + const Offset(-cornerLen, 0), cornerPaint);
-    canvas.drawLine(cropRect.topRight, cropRect.topRight + const Offset(0, cornerLen), cornerPaint);
+    canvas.drawLine(
+      cropRect.topRight,
+      cropRect.topRight + const Offset(-cornerLen, 0),
+      cornerPaint,
+    );
+    canvas.drawLine(
+      cropRect.topRight,
+      cropRect.topRight + const Offset(0, cornerLen),
+      cornerPaint,
+    );
 
     // Bottom-Left
-    canvas.drawLine(cropRect.bottomLeft, cropRect.bottomLeft + const Offset(cornerLen, 0), cornerPaint);
-    canvas.drawLine(cropRect.bottomLeft, cropRect.bottomLeft + const Offset(0, -cornerLen), cornerPaint);
+    canvas.drawLine(
+      cropRect.bottomLeft,
+      cropRect.bottomLeft + const Offset(cornerLen, 0),
+      cornerPaint,
+    );
+    canvas.drawLine(
+      cropRect.bottomLeft,
+      cropRect.bottomLeft + const Offset(0, -cornerLen),
+      cornerPaint,
+    );
 
     // Bottom-Right
-    canvas.drawLine(cropRect.bottomRight, cropRect.bottomRight + const Offset(-cornerLen, 0), cornerPaint);
-    canvas.drawLine(cropRect.bottomRight, cropRect.bottomRight + const Offset(0, -cornerLen), cornerPaint);
+    canvas.drawLine(
+      cropRect.bottomRight,
+      cropRect.bottomRight + const Offset(-cornerLen, 0),
+      cornerPaint,
+    );
+    canvas.drawLine(
+      cropRect.bottomRight,
+      cropRect.bottomRight + const Offset(0, -cornerLen),
+      cornerPaint,
+    );
   }
 
   @override

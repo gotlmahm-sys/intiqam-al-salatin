@@ -40,11 +40,12 @@ class ActiveKingdomService extends ChangeNotifier {
   ActiveKingdomService._internal({
     StorageScopeResolver? scopeResolver,
     SupabaseAuthService? authService,
-  })  : _authService = authService ?? SupabaseAuthService.instance,
-        _scopeResolver = scopeResolver ??
-            StorageScopeResolver(
-              authService: authService ?? SupabaseAuthService.instance,
-            ) {
+  }) : _authService = authService ?? SupabaseAuthService.instance,
+       _scopeResolver =
+           scopeResolver ??
+           StorageScopeResolver(
+             authService: authService ?? SupabaseAuthService.instance,
+           ) {
     _initAuthListener();
   }
 
@@ -122,19 +123,22 @@ class ActiveKingdomService extends ChangeNotifier {
 
   /// التحقق من صلاحية دور المنسق في المملكة النشطة
   bool get canCoordinateInActiveKingdom {
-    if (_currentMembership == null || !_currentMembership!.isActive) return false;
+    if (_currentMembership == null || !_currentMembership!.isActive)
+      return false;
     return _currentMembership!.isCoordinator;
   }
 
   /// التحقق من صلاحية دور المساعد أو المنسق في المملكة النشطة
   bool get canAssistInActiveKingdom {
-    if (_currentMembership == null || !_currentMembership!.isActive) return false;
+    if (_currentMembership == null || !_currentMembership!.isActive)
+      return false;
     return _currentMembership!.isCoordinator || _currentMembership!.isAssistant;
   }
 
   /// التحقق من صلاحية تفصيلية محددة للمساعد في المملكة النشطة
   bool hasAssistantPermission(AssistantPermission permission) {
-    if (_currentMembership == null || !_currentMembership!.isActive) return false;
+    if (_currentMembership == null || !_currentMembership!.isActive)
+      return false;
     if (_currentMembership!.isCoordinator) return true;
     if (_currentMembership!.isAssistant) {
       return _currentMembership!.grantedPermissions.contains(permission);
@@ -177,7 +181,8 @@ class ActiveKingdomService extends ChangeNotifier {
 
   /// تحميل عضويات المستخدم الحالية واستعادة المملكة النشطة المحفوظة
   Future<void> loadMemberships({String? userId}) async {
-    final effectiveUserId = userId ??
+    final effectiveUserId =
+        userId ??
         (_authService.isAuthenticated
             ? _authService.currentSession.userId
             : null);
@@ -221,8 +226,9 @@ class ActiveKingdomService extends ChangeNotifier {
         'active_kingdom_number_v1',
         overrideUserId: effectiveUserId,
       );
-      final savedActiveNum =
-          savedActiveNumStr != null ? int.tryParse(savedActiveNumStr) : null;
+      final savedActiveNum = savedActiveNumStr != null
+          ? int.tryParse(savedActiveNumStr)
+          : null;
 
       KingdomMembership? target;
       if (savedActiveNum != null) {
@@ -255,7 +261,8 @@ class ActiveKingdomService extends ChangeNotifier {
 
   /// التبديل السلس إلى مملكة أخرى مصرح للمستخدم بالدخول إليها
   Future<bool> switchActiveKingdom(int kingdomNumber, {String? userId}) async {
-    final effectiveUserId = userId ??
+    final effectiveUserId =
+        userId ??
         (_authService.isAuthenticated
             ? _authService.currentSession.userId
             : null);
@@ -318,7 +325,8 @@ class ActiveKingdomService extends ChangeNotifier {
     KingdomMembership membership, {
     String? userId,
   }) async {
-    final effectiveUserId = userId ??
+    final effectiveUserId =
+        userId ??
         (_authService.isAuthenticated
             ? _authService.currentSession.userId
             : null);
@@ -376,8 +384,9 @@ class ActiveKingdomService extends ChangeNotifier {
     required String userId,
     required KingdomMembership membership,
   }) async {
-    final effectiveUserId =
-        userId.isNotEmpty ? userId : _authService.currentSession.userId;
+    final effectiveUserId = userId.isNotEmpty
+        ? userId
+        : _authService.currentSession.userId;
     if (effectiveUserId.isEmpty) return;
 
     final prefs = await SharedPreferences.getInstance();
@@ -410,11 +419,9 @@ class ActiveKingdomService extends ChangeNotifier {
   }
 
   /// إلغاء أو حذف عضوية
-  Future<void> removeMembership(
-    int kingdomNumber, {
-    String? userId,
-  }) async {
-    final effectiveUserId = userId ??
+  Future<void> removeMembership(int kingdomNumber, {String? userId}) async {
+    final effectiveUserId =
+        userId ??
         (_authService.isAuthenticated
             ? _authService.currentSession.userId
             : null);
@@ -458,6 +465,25 @@ class ActiveKingdomService extends ChangeNotifier {
   }
 
   /// إعداد بيانات اختبارية سريعة
+  @visibleForTesting
+  Future<void> setActiveKingdomForTesting(
+    int kingdomNumber, {
+    AppRole role = AppRole.coordinator,
+  }) async {
+    final m = KingdomMembership(
+      id: 'mem_test_$kingdomNumber',
+      kingdomId: 'kd_$kingdomNumber',
+      userId: _authService.currentSession.userId.isNotEmpty
+          ? _authService.currentSession.userId
+          : 'test_user',
+      kingdomNumber: kingdomNumber,
+      kingdomName: 'مملكة $kingdomNumber',
+      roleInKingdom: role,
+      joinedAt: DateTime.now(),
+    );
+    await setMembershipsForTesting([m], activeKingdomNumber: kingdomNumber);
+  }
+
   @visibleForTesting
   Future<void> setMembershipsForTesting(
     List<KingdomMembership> memberships, {

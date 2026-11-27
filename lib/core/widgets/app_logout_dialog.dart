@@ -50,7 +50,10 @@ Future<void> showAppLogoutConfirmationDialog(BuildContext context) async {
 
     // 2. إغلاق أي شاشات فرعية مفتوحة في مكدس التنقل والعودة إلى الجذر بأمان
     if (context.mounted) {
-      Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst);
+      Navigator.of(
+        context,
+        rootNavigator: true,
+      ).popUntil((route) => route.isFirst);
     }
   }
 }
@@ -87,10 +90,7 @@ class AppLogoutButton extends StatelessWidget {
 class AppLogoutListTile extends StatelessWidget {
   final Key? tileKey;
 
-  const AppLogoutListTile({
-    super.key,
-    this.tileKey,
-  });
+  const AppLogoutListTile({super.key, this.tileKey});
 
   @override
   Widget build(BuildContext context) {

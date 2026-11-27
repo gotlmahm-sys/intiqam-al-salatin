@@ -54,8 +54,14 @@ void main() {
 
     test('9. Sanitize numeric input (removing non-digits)', () {
       expect(InputUtils.sanitizeNumericInput('السعر: ١٢٥٠ ريال'), '1250');
-      expect(InputUtils.sanitizeNumericInput('نسبة: ١٢.٥%', allowDecimal: true), '12.5');
-      expect(InputUtils.sanitizeNumericInput('نسبة: ١٢.٥%', allowDecimal: false), '125');
+      expect(
+        InputUtils.sanitizeNumericInput('نسبة: ١٢.٥%', allowDecimal: true),
+        '12.5',
+      );
+      expect(
+        InputUtils.sanitizeNumericInput('نسبة: ١٢.٥%', allowDecimal: false),
+        '125',
+      );
     });
   });
 }

@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intiqam_flutter/calculators/models/evolution_models.dart';
@@ -16,7 +17,9 @@ void main() {
     });
 
     test('1. Extracts candidate evolution data from image bytes with confidence score', () async {
-      final mockImageBytes = Uint8List.fromList(List.generate(1024 * 20, (i) => i % 256));
+      final mockImageBytes = Uint8List.fromList(
+        List.generate(1024 * 20, (i) => i % 256),
+      );
       final candidate = await lookupService.extractDataFromImage(
         imageBytes: mockImageBytes,
         fileName: 'evolution_cavalry_lvl_6.png',
@@ -32,27 +35,32 @@ void main() {
       expect(candidate.isHighConfidence, isTrue);
     });
 
-    test('2. Owner publishes verified record and stores it in lookup table', () async {
-      final published = await lookupService.publishVerifiedRecord(
-        type: EvolutionType.cavalryAttack,
-        stageLevel: 6,
-        woodCost: 950000,
-        stoneCost: 800000,
-        ironCost: 550000,
-        goldCost: 180000,
-        timeSeconds: 3600 * 24, // 24 hours
-        bonusPercent: 12.5,
-        verifiedBy: 'system-owner-99',
-        sourceImageDescription: 'screenshot_lvl_6.png',
-      );
+    test(
+      '2. Owner publishes verified record and stores it in lookup table',
+      () async {
+        final published = await lookupService.publishVerifiedRecord(
+          type: EvolutionType.cavalryAttack,
+          stageLevel: 6,
+          woodCost: 950000,
+          stoneCost: 800000,
+          ironCost: 550000,
+          goldCost: 180000,
+          timeSeconds: 3600 * 24, // 24 hours
+          bonusPercent: 12.5,
+          verifiedBy: 'system-owner-99',
+          sourceImageDescription: 'screenshot_lvl_6.png',
+        );
 
-      expect(published.isVerified, isTrue);
-      expect(published.verifiedBy, 'system-owner-99');
-      expect(published.woodCost, 950000);
+        expect(published.isVerified, isTrue);
+        expect(published.verifiedBy, 'system-owner-99');
+        expect(published.woodCost, 950000);
 
-      final stages = await lookupService.getStagesForType(EvolutionType.cavalryAttack);
-      expect(stages.any((s) => s.stageLevel == 6 && s.isVerified), isTrue);
-    });
+        final stages = await lookupService.getStagesForType(
+          EvolutionType.cavalryAttack,
+        );
+        expect(stages.any((s) => s.stageLevel == 6 && s.isVerified), isTrue);
+      },
+    );
 
     test('3. Player calculator computes accumulated resources and duration across verified levels', () async {
       // المستويات 1-5 مهيأة افتراضياً
@@ -86,22 +94,25 @@ void main() {
       expect(result.missingLevels.contains(8), isTrue);
     });
 
-    test('5. Equal or inverse level requests return zero totals safely', () async {
-      final resEqual = await lookupService.calculateCost(
-        type: EvolutionType.infantryAttack,
-        fromLevel: 5,
-        toLevel: 5,
-      );
-      expect(resEqual.totalWood, 0);
-      expect(resEqual.totalTimeSeconds, 0);
+    test(
+      '5. Equal or inverse level requests return zero totals safely',
+      () async {
+        final resEqual = await lookupService.calculateCost(
+          type: EvolutionType.infantryAttack,
+          fromLevel: 5,
+          toLevel: 5,
+        );
+        expect(resEqual.totalWood, 0);
+        expect(resEqual.totalTimeSeconds, 0);
 
-      final resInverse = await lookupService.calculateCost(
-        type: EvolutionType.infantryAttack,
-        fromLevel: 5,
-        toLevel: 2,
-      );
-      expect(resInverse.totalWood, 0);
-      expect(resInverse.hasMissingData, isFalse);
-    });
+        final resInverse = await lookupService.calculateCost(
+          type: EvolutionType.infantryAttack,
+          fromLevel: 5,
+          toLevel: 2,
+        );
+        expect(resInverse.totalWood, 0);
+        expect(resInverse.hasMissingData, isFalse);
+      },
+    );
   });
 }

@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../coordinator/services/coordinator_army_repository.dart';
 import '../../kingdom/services/active_kingdom_service.dart';
+import '../../profile/models/player_profile.dart';
 import '../../profile/services/player_profile_repository.dart';
 import '../../war/models/war_models.dart';
 import '../../war/services/offline_first_war_repository.dart';
@@ -13,14 +15,10 @@ import '../../war/services/war_repository.dart';
 import '../services/network_connectivity_service.dart';
 import '../services/supabase_auth_service.dart';
 import '../services/supabase_service.dart';
+import 'data_ownership_service.dart';
 
 /// أنواع العمليات المعلقة في طابور المزامنة التلقائية (REQ-45)
-enum PendingSyncType {
-  playerProfile,
-  wars,
-  coordinatorArmy,
-  full,
-}
+enum PendingSyncType { playerProfile, wars, coordinatorArmy, full }
 
 /// مهمة معلقة في طابور المزامنة دون اتصال (Pending Sync Task / §3.1) مع حراسة نطاق المستخدم والمملكة
 class PendingSyncTask {
@@ -42,13 +40,7 @@ class PendingSyncTask {
 }
 
 /// حالة نتيجة مزامنة البيانات بين الجهاز والسحابة
-enum SyncStatus {
-  idle,
-  syncing,
-  synced,
-  offlineFallback,
-  error,
-}
+enum SyncStatus { idle, syncing, synced, offlineFallback, error }
 
 /// نتيجة تفصيلية لعملية المزامنة السحابية
 class CloudSyncResult {
@@ -69,10 +61,10 @@ class CloudSyncResult {
   });
 
   factory CloudSyncResult.offline() => CloudSyncResult(
-        success: true,
-        message: 'التطبيق يعمل في وضع التخزين المحلي الآمن (Offline-First).',
-        timestamp: DateTime.now(),
-      );
+    success: true,
+    message: 'التطبيق يعمل في وضع التخزين المحلي الآمن (Offline-First).',
+    timestamp: DateTime.now(),
+  );
 }
 
 /// خدمة المزامنة السحابية والتخزين الفعلي مع العزل الصارم بين الحسابات وسياق الممالك
@@ -112,23 +104,27 @@ class CloudDataSyncService {
     ActiveKingdomService? kingdomService,
     this.initialRetryDelay = const Duration(milliseconds: 300),
     this.maxRetryAttempts = 3,
-  })  : _client = client ?? SupabaseService.client,
-        _kingdomService = kingdomService ?? ActiveKingdomService.instance,
-        _profileRepo = profileRepo ??
-            LocalPlayerProfileRepository(
-              kingdomService: kingdomService ?? ActiveKingdomService.instance,
-            ),
-        _warRepo = warRepo ??
-            LocalWarRepository(
-              kingdomService: kingdomService ?? ActiveKingdomService.instance,
-            ),
-        _armyRepo = armyRepo ??
-            LocalCoordinatorArmyRepository(
-              kingdomService: kingdomService ?? ActiveKingdomService.instance,
-            ),
-        _connectivityMonitor = connectivityMonitor ?? SimpleNetworkConnectivityMonitor(),
-        _authService = authService ?? SupabaseAuthService.instance,
-        _ownsMonitor = connectivityMonitor == null {
+  }) : _client = client ?? SupabaseService.client,
+       _kingdomService = kingdomService ?? ActiveKingdomService.instance,
+       _profileRepo =
+           profileRepo ??
+           LocalPlayerProfileRepository(
+             kingdomService: kingdomService ?? ActiveKingdomService.instance,
+           ),
+       _warRepo =
+           warRepo ??
+           LocalWarRepository(
+             kingdomService: kingdomService ?? ActiveKingdomService.instance,
+           ),
+       _armyRepo =
+           armyRepo ??
+           LocalCoordinatorArmyRepository(
+             kingdomService: kingdomService ?? ActiveKingdomService.instance,
+           ),
+       _connectivityMonitor =
+           connectivityMonitor ?? SimpleNetworkConnectivityMonitor(),
+       _authService = authService ?? SupabaseAuthService.instance,
+       _ownsMonitor = connectivityMonitor == null {
     _initAutoSyncListener();
   }
 
@@ -166,15 +162,18 @@ class CloudDataSyncService {
 
     // الاستماع لعودة الاتصال بالإنترنت مع إلغاء الاشتراك السابق إن وجد
     _connectivitySubscription?.cancel();
-    _connectivitySubscription = _connectivityMonitor.onConnectivityChanged.listen((isConnected) {
-      if (isConnected && !_isDisposed) {
-        triggerAutoSyncOnReconnect();
-      }
-    });
+    _connectivitySubscription = _connectivityMonitor.onConnectivityChanged
+        .listen((isConnected) {
+          if (isConnected && !_isDisposed) {
+            triggerAutoSyncOnReconnect();
+          }
+        });
   }
 
   void _handleAccountSwitch(String newUserId) {
-    debugPrint('ℹ️ [CloudSync] تم تغيير المستخدم النشط من ($_currentSyncedUserId) إلى ($newUserId). إلغاء المهام وعزل البيانات.');
+    debugPrint(
+      'ℹ️ [CloudSync] تم تغيير المستخدم النشط من ($_currentSyncedUserId) إلى ($newUserId). إلغاء المهام وعزل البيانات.',
+    );
     _activeExecutingSyncUserId = null;
     _isSyncInProgress = false;
     _reconnectRetryTimer?.cancel();
@@ -185,10 +184,14 @@ class CloudDataSyncService {
   }
 
   void _handleKingdomSwitch(int? newKingdom) {
-    debugPrint('ℹ️ [CloudSync] تم تغيير المملكة النشطة من ($_currentActiveKingdomNumber) إلى ($newKingdom). عزل المهام المعلقة.');
+    debugPrint(
+      'ℹ️ [CloudSync] تم تغيير المملكة النشطة من ($_currentActiveKingdomNumber) إلى ($newKingdom). عزل المهام المعلقة.',
+    );
     _currentActiveKingdomNumber = newKingdom;
     // إلغاء المهام المعلقة المرتبطة بمملكة سابقة لا تطابق المملكة الجديدة
-    _pendingTasks.removeWhere((t) => t.kingdomNumber != null && t.kingdomNumber != newKingdom);
+    _pendingTasks.removeWhere(
+      (t) => t.kingdomNumber != null && t.kingdomNumber != newKingdom,
+    );
   }
 
   bool _isSessionValidForUser(String? targetUserId) {
@@ -215,12 +218,17 @@ class CloudDataSyncService {
   void enqueuePendingTask(PendingSyncTask task) {
     // رفض مهام لحسابات غير مطابقة للجلسة النشطة
     if (task.userId != _authService.currentSession.userId) {
-      debugPrint('⚠️ [CloudSync] تم رفض إدراج مهمة معلقة: هوية المهمة (${task.userId}) لا تطابق الحساب النشط.');
+      debugPrint(
+        '⚠️ [CloudSync] تم رفض إدراج مهمة معلقة: هوية المهمة (${task.userId}) لا تطابق الحساب النشط.',
+      );
       return;
     }
     // رفض مهام لممالك غير مطابقة للمملكة النشطة
-    if (task.kingdomNumber != null && task.kingdomNumber != _kingdomService.activeKingdomNumber) {
-      debugPrint('⚠️ [CloudSync] تم رفض إدراج مهمة معلقة: المملكة (#${task.kingdomNumber}) لا تطابق المملكة النشطة.');
+    if (task.kingdomNumber != null &&
+        task.kingdomNumber != _kingdomService.activeKingdomNumber) {
+      debugPrint(
+        '⚠️ [CloudSync] تم رفض إدراج مهمة معلقة: المملكة (#${task.kingdomNumber}) لا تطابق المملكة النشطة.',
+      );
       return;
     }
     if (!_pendingTasks.any((t) => t.id == task.id)) {
@@ -239,14 +247,18 @@ class CloudDataSyncService {
 
     // حراسة التزامن
     if (_isSyncInProgress) {
-      debugPrint('ℹ️ [CloudSync] عملية مزامنة قيد التنفيذ بالفعل. تم تفادي التكرار المزدوج.');
+      debugPrint(
+        'ℹ️ [CloudSync] عملية مزامنة قيد التنفيذ بالفعل. تم تفادي التكرار المزدوج.',
+      );
       return null;
     }
 
     // التحقق الصارم من المصادقة: عدم مزامنة حساب غير مسجل أو بعد تسجيل الخروج
     final session = _authService.currentSession;
     if (!session.isAuthenticated || session.userId.isEmpty) {
-      debugPrint('ℹ️ [CloudSync] لا توجد جلسة دخول صالحة. تم تخطي المزامنة التلقائية.');
+      debugPrint(
+        'ℹ️ [CloudSync] لا توجد جلسة دخول صالحة. تم تخطي المزامنة التلقائية.',
+      );
       return null;
     }
 
@@ -284,19 +296,26 @@ class CloudDataSyncService {
     if (_isDisposed) return;
     if (!_authService.isAuthenticated) return;
     if (_reconnectAttempts >= maxRetryAttempts) {
-      debugPrint('⚠️ [CloudSync] تم بلوغ الحد الأقصى لمحاولات إعادة المزامنة ($maxRetryAttempts). توقف التراجع الأسي.');
+      debugPrint(
+        '⚠️ [CloudSync] تم بلوغ الحد الأقصى لمحاولات إعادة المزامنة ($maxRetryAttempts). توقف التراجع الأسي.',
+      );
       return;
     }
 
-    final delayMillis = initialRetryDelay.inMilliseconds * pow(2, _reconnectAttempts).toInt();
+    final delayMillis =
+        initialRetryDelay.inMilliseconds * pow(2, _reconnectAttempts).toInt();
     final delay = Duration(milliseconds: delayMillis);
     _reconnectAttempts++;
 
-    debugPrint('⏳ [CloudSync] جدولة إعادة المزامنة (المحاولة $_reconnectAttempts من $maxRetryAttempts) بعد ${delay.inMilliseconds}ms');
+    debugPrint(
+      '⏳ [CloudSync] جدولة إعادة المزامنة (المحاولة $_reconnectAttempts من $maxRetryAttempts) بعد ${delay.inMilliseconds}ms',
+    );
 
     _reconnectRetryTimer?.cancel();
     _reconnectRetryTimer = Timer(delay, () {
-      if (!_isDisposed && _connectivityMonitor.isConnected && _authService.isAuthenticated) {
+      if (!_isDisposed &&
+          _connectivityMonitor.isConnected &&
+          _authService.isAuthenticated) {
         triggerAutoSyncOnReconnect();
       }
     });
@@ -339,18 +358,170 @@ class CloudDataSyncService {
     }
   }
 
+  static const String _cloudSyncPrefBaseKey = 'cloud_profile_sync_enabled_v1';
+
+  /// هل المزامنة السحابية للبيانات الشخصية مفعلة لهذا الحساب؟ (افتراضياً: false لأن التخزين المحلي هو الافتراضي للبيانات الشخصية)
+  Future<bool> isCloudSyncEnabled({String? userId}) async {
+    final session = _authService.currentSession;
+    final targetId =
+        userId ?? (session.isAuthenticated ? session.userId : null);
+    if (targetId == null || targetId.isEmpty) return false;
+    final prefs = await SharedPreferences.getInstance();
+    final key = 'intiqam_usr_${targetId}_$_cloudSyncPrefBaseKey';
+    return prefs.getBool(key) ?? false;
+  }
+
+  /// تفعيل أو تعطيل المزامنة السحابية للبيانات الشخصية للحساب
+  Future<void> setCloudSyncEnabled(bool enabled, {String? userId}) async {
+    final session = _authService.currentSession;
+    final targetId =
+        userId ?? (session.isAuthenticated ? session.userId : null);
+    if (targetId == null || targetId.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    final key = 'intiqam_usr_${targetId}_$_cloudSyncPrefBaseKey';
+    await prefs.setBool(key, enabled);
+  }
+
+  /// طلب حذف النسخة السحابية لملف القلعة عند إيقاف المزامنة
+  Future<bool> deleteCloudProfile({
+    String? targetUserId,
+    int? targetKingdomNumber,
+  }) async {
+    final session = _authService.currentSession;
+    final initiatingUserId =
+        targetUserId ?? (session.isAuthenticated ? session.userId : null);
+    final initiatingKingdom =
+        targetKingdomNumber ?? _kingdomService.activeKingdomNumber ?? 700;
+
+    if (initiatingUserId == null || initiatingUserId.isEmpty) return true;
+
+    return DataOwnershipService.instance.deleteCloudBackup(
+      userId: initiatingUserId,
+      kingdomNumber: initiatingKingdom,
+    );
+  }
+
+  /// استعادة ملف اللاعب من السحابة إذا كان موجوداً، مع مراعاة طابع الوقت لحل التعارضات
+  Future<bool> restorePlayerProfileFromCloud({
+    String? targetUserId,
+    int? targetKingdomNumber,
+  }) async {
+    final session = _authService.currentSession;
+    final initiatingUserId =
+        targetUserId ?? (session.isAuthenticated ? session.userId : null);
+    final initiatingKingdom =
+        targetKingdomNumber ?? _kingdomService.activeKingdomNumber;
+
+    if (initiatingUserId == null ||
+        !session.isAuthenticated ||
+        initiatingUserId != session.userId) {
+      return false;
+    }
+    final client = _client;
+    if (client == null || !isCloudAvailable) return false;
+
+    try {
+      final response = await client
+          .from('player_castles')
+          .select()
+          .eq('user_id', initiatingUserId)
+          .eq('kingdom_number', initiatingKingdom ?? 0)
+          .maybeSingle();
+
+      if (response == null) return false;
+
+      final cloudUpdatedAtStr = response['updated_at'] as String?;
+      final cloudUpdatedAt = cloudUpdatedAtStr != null
+          ? DateTime.tryParse(cloudUpdatedAtStr)
+          : null;
+
+      final localProfile = await _profileRepo.getProfile(
+        userId: initiatingUserId,
+        kingdomNumber: initiatingKingdom,
+      );
+
+      // إذا كانت البيانات المحلية مهيأة ولها وقت تحديث أحدث من السحابة، نحافظ على البيانات المحلية
+      if (localProfile.isInitialized &&
+          cloudUpdatedAt != null &&
+          localProfile.updatedAt.isAfter(cloudUpdatedAt)) {
+        debugPrint(
+          'ℹ️ [CloudSync] البيانات المحلية أحدث من السحابة، تم الحفاظ على النسخة المحلية.',
+        );
+        return true;
+      }
+
+      // بناء الملف واستعادته محلياً
+      final restoredProfile = PlayerProfile(
+        id: localProfile.id.isNotEmpty
+            ? localProfile.id
+            : 'player_${initiatingUserId}_${initiatingKingdom ?? 700}',
+        playerUid: response['player_uid'] as String? ?? '',
+        playerName: response['player_name'] as String? ?? '',
+        castleName: response['castle_name'] as String? ?? '',
+        kingdomNumber:
+            response['kingdom_number'] as int? ?? (initiatingKingdom ?? 700),
+        allianceTag: response['alliance_tag'] as String? ?? '',
+        combatPower: (response['combat_power'] as num?)?.toDouble() ?? 0.0,
+        castleLevel: (response['castle_level'] as num?)?.toInt() ?? 0,
+        princeLevel: (response['prince_level'] as num?)?.toInt() ?? 0,
+        gloryLevel: (response['glory_level'] as num?)?.toInt() ?? 0,
+        oldTitanLevel: (response['old_titan_level'] as num?)?.toInt() ?? 0,
+        newTitanLevel: (response['new_titan_level'] as num?)?.toInt() ?? 0,
+        glandLevel: (response['gland_level'] as num?)?.toInt() ?? 0,
+        starLevel: (response['star_level'] as num?)?.toInt() ?? 0,
+        eagleLevel: (response['eagle_level'] as num?)?.toInt() ?? 0,
+        eagleRank: (response['eagle_rank'] as num?)?.toInt() ?? 0,
+        cardsCount:
+            (response['cards_count'] as Map?)?.cast<String, int>() ?? const {},
+        isPrivacyEnabled: response['is_privacy_enabled'] as bool? ?? false,
+        troops: response['troops'] is Map
+            ? CastleTroopInventory.fromMap(
+                response['troops'] as Map<String, dynamic>,
+              )
+            : const CastleTroopInventory(),
+        resources: response['resources'] is Map
+            ? CastleResourceInventory.fromMap(
+                response['resources'] as Map<String, dynamic>,
+              )
+            : const CastleResourceInventory(),
+        speedups: response['speedups'] is Map
+            ? CastleSpeedupInventory.fromMap(
+                response['speedups'] as Map<String, dynamic>,
+              )
+            : const CastleSpeedupInventory(),
+        updatedAt: cloudUpdatedAt ?? DateTime.now(),
+        isInitialized: true,
+      );
+
+      await _profileRepo.saveProfile(
+        restoredProfile,
+        userId: initiatingUserId,
+        kingdomNumber: initiatingKingdom,
+      );
+      debugPrint('✅ [CloudSync] تمت استعادة ملف اللاعب من السحابة بنجاح.');
+      return true;
+    } catch (e) {
+      debugPrint('⚠️ [CloudSync] فشلت استعادة الملف السحابي: $e');
+      return false;
+    }
+  }
+
   /// 1. مزامنة ملف اللاعب الحالي ومخزون القلعة مع عزل نطاق المستخدم وسياق المملكة
   Future<bool> syncCurrentPlayerProfile({
     String? targetUserId,
     int? targetKingdomNumber,
   }) async {
     final session = _authService.currentSession;
-    final initiatingUserId = targetUserId ?? (session.isAuthenticated ? session.userId : null);
-    final initiatingKingdom = targetKingdomNumber ?? _kingdomService.activeKingdomNumber;
+    final initiatingUserId =
+        targetUserId ?? (session.isAuthenticated ? session.userId : null);
+    final initiatingKingdom =
+        targetKingdomNumber ?? _kingdomService.activeKingdomNumber;
     final initiatingEpoch = _kingdomService.activeEpoch;
 
     if (initiatingUserId != null && initiatingUserId != session.userId) {
-      debugPrint('⚠️ [CloudSync] رفض المزامنة: تعارض بين هوية العملية ($initiatingUserId) وجلسة المستخدم الحالية (${session.userId}).');
+      debugPrint(
+        '⚠️ [CloudSync] رفض المزامنة: تعارض بين هوية العملية ($initiatingUserId) وجلسة المستخدم الحالية (${session.userId}).',
+      );
       return false;
     }
 
@@ -360,12 +531,32 @@ class CloudDataSyncService {
       kingdomNumber: initiatingKingdom,
     );
 
+    // إذا لم يكن الملف مهيأ بعد (حساب جديد/فارغ)، لا نرفع أي بيانات وهمية
+    if (!localProfile.isInitialized) {
+      debugPrint(
+        'ℹ️ [CloudSync] تم تخطي المزامنة: ملف اللاعب غير مهيأ بعد (حساب جديد/فارغ).',
+      );
+      return true;
+    }
+
     // التحقق مجدداً بعد العملية غير المتزامنة من عدم تبديل الحساب أو المملكة
-    if ((initiatingUserId != null && !_isSessionValidForUser(initiatingUserId)) ||
+    if ((initiatingUserId != null &&
+            !_isSessionValidForUser(initiatingUserId)) ||
         _kingdomService.isEpochStale(initiatingEpoch) ||
         !_isKingdomValid(initiatingKingdom)) {
-      debugPrint('⚠️ [CloudSync] تم إلغاء مزامنة الملف: تغيرت جلسة المستخدم أو المملكة النشطة أثناء القراءة المحلية.');
+      debugPrint(
+        '⚠️ [CloudSync] تم إلغاء مزامنة الملف: تغيرت جلسة المستخدم أو المملكة النشطة أثناء القراءة المحلية.',
+      );
       return false;
+    }
+
+    // التحقق من تفعيل المزامنة السحابية للبيانات الشخصية للحساب (التخزين المحلي هو الافتراضي)
+    final syncEnabled = await isCloudSyncEnabled(userId: initiatingUserId);
+    if (!syncEnabled) {
+      debugPrint(
+        'ℹ️ [CloudSync] المزامنة السحابية للبيانات الشخصية غير مفعلة لهذا الحساب. تم الاكتفاء بالتخزين المحلي الآمن.',
+      );
+      return true;
     }
 
     // في وضع عدم الاتصال الحصري / غياب العميل السحابي (Offline-First)
@@ -374,8 +565,12 @@ class CloudDataSyncService {
       return true;
     }
 
-    if (initiatingUserId == null || !session.isAuthenticated || session.userId.isEmpty) {
-      debugPrint('⚠️ [CloudSync] تم رفض المزامنة: لا توجد جلسة دخول صالحة أو غياب الهوية.');
+    if (initiatingUserId == null ||
+        !session.isAuthenticated ||
+        session.userId.isEmpty) {
+      debugPrint(
+        '⚠️ [CloudSync] تم رفض المزامنة: لا توجد جلسة دخول صالحة أو غياب الهوية.',
+      );
       return false;
     }
 
@@ -385,7 +580,9 @@ class CloudDataSyncService {
 
       final user = client.auth.currentUser;
       if (user == null || user.id != initiatingUserId) {
-        debugPrint('⚠️ [CloudSync] تعارض في هوية الجلسة السحابية: الحساب السحابي لا يطابق المستخدم المبادر.');
+        debugPrint(
+          '⚠️ [CloudSync] تعارض في هوية الجلسة السحابية: الحساب السحابي لا يطابق المستخدم المبادر.',
+        );
         return false;
       }
 
@@ -400,12 +597,39 @@ class CloudDataSyncService {
           );
         }
 
+        // فحص وجود نسخة سحابية وحل التعارضات الزمنية (Conflict Resolution)
+        final existingCloud = await client
+            .from('player_castles')
+            .select('updated_at')
+            .eq('user_id', initiatingUserId)
+            .eq(
+              'kingdom_number',
+              initiatingKingdom ?? localProfile.kingdomNumber,
+            )
+            .maybeSingle();
+
+        if (existingCloud != null && existingCloud['updated_at'] != null) {
+          final cloudUpdatedAt = DateTime.tryParse(
+            existingCloud['updated_at'] as String,
+          );
+          if (cloudUpdatedAt != null &&
+              cloudUpdatedAt.isAfter(localProfile.updatedAt)) {
+            debugPrint(
+              '⚠️ [CloudSync] السحابة تحتوي على بيانات أحدث من النسخة المحلية. تم تفادي الكتابة لمنع فقد التحديثات.',
+            );
+            return;
+          }
+        }
+
         // تحديث الملف الشخصي الأساسي
-        await client.from('profiles').update({
-          'in_game_uid': localProfile.playerUid,
-          'in_game_name': localProfile.playerName,
-          'updated_at': DateTime.now().toUtc().toIso8601String(),
-        }).eq('id', initiatingUserId);
+        await client
+            .from('profiles')
+            .update({
+              'in_game_uid': localProfile.playerUid,
+              'in_game_name': localProfile.playerName,
+              'updated_at': DateTime.now().toUtc().toIso8601String(),
+            })
+            .eq('id', initiatingUserId);
 
         // التحقق مرة ثانية قبل جدول القلعة
         if (!_isSessionValidForUser(initiatingUserId) ||
@@ -417,6 +641,15 @@ class CloudDataSyncService {
           );
         }
 
+        // فحص تفضيلات الفئات الشخصية للحساب (Category-level sync control)
+        final categoryPrefs = await DataOwnershipService.instance.getCategoryPreferences(
+          userId: initiatingUserId,
+        );
+
+        final troopsMap = categoryPrefs.syncArmy ? localProfile.troops.toMap() : const <String, dynamic>{};
+        final resourcesMap = categoryPrefs.syncResources ? localProfile.resources.toMap() : const <String, dynamic>{};
+        final speedupsMap = categoryPrefs.syncSpeedups ? localProfile.speedups.toMap() : const <String, dynamic>{};
+
         // المزامنة الفعلية لبيانات القلعة والمخزون في جدول player_castles تحت هوية المستخدم والمملكة
         await client.from('player_castles').upsert({
           'user_id': initiatingUserId,
@@ -425,26 +658,31 @@ class CloudDataSyncService {
           'castle_name': localProfile.castleName,
           'kingdom_number': initiatingKingdom ?? localProfile.kingdomNumber,
           'alliance_tag': localProfile.allianceTag,
-          'combat_power': localProfile.combatPower,
-          'castle_level': localProfile.castleLevel,
-          'prince_level': localProfile.princeLevel,
-          'glory_level': localProfile.gloryLevel,
-          'old_titan_level': localProfile.oldTitanLevel,
-          'new_titan_level': localProfile.newTitanLevel,
-          'gland_level': localProfile.glandLevel,
-          'star_level': localProfile.starLevel,
-          'eagle_level': localProfile.eagleLevel,
-          'eagle_rank': localProfile.eagleRank,
-          'cards_count': localProfile.cardsCount,
+          'combat_power': categoryPrefs.syncCastleStats ? localProfile.combatPower : 0.0,
+          'castle_level': categoryPrefs.syncCastleStats ? localProfile.castleLevel : 0,
+          'prince_level': categoryPrefs.syncCastleStats ? localProfile.princeLevel : 0,
+          'glory_level': categoryPrefs.syncCastleStats ? localProfile.gloryLevel : 0,
+          'old_titan_level': categoryPrefs.syncCastleStats ? localProfile.oldTitanLevel : 0,
+          'new_titan_level': categoryPrefs.syncCastleStats ? localProfile.newTitanLevel : 0,
+          'gland_level': categoryPrefs.syncCastleStats ? localProfile.glandLevel : 0,
+          'star_level': categoryPrefs.syncCastleStats ? localProfile.starLevel : 0,
+          'eagle_level': categoryPrefs.syncCastleStats ? localProfile.eagleLevel : 0,
+          'eagle_rank': categoryPrefs.syncCastleStats ? localProfile.eagleRank : 0,
+          'cards_count': categoryPrefs.syncCastleStats ? localProfile.cardsCount : const <String, int>{},
           'is_privacy_enabled': localProfile.isPrivacyEnabled,
-          'troops': localProfile.troops.toMap(),
-          'resources': localProfile.resources.toMap(),
-          'speedups': localProfile.speedups.toMap(),
+          'troops': troopsMap,
+          'resources': resourcesMap,
+          'speedups': speedupsMap,
           'updated_at': DateTime.now().toUtc().toIso8601String(),
         });
       });
 
-      debugPrint('✅ [CloudSync] تمت مزامنة قلعة اللاعب (${localProfile.playerUid}) للمملكة (#$initiatingKingdom) سحابياً للمستخدم ($initiatingUserId).');
+      // تسجيل طابع وقت آخر مزامنة ناجحة
+      await DataOwnershipService.instance.recordSuccessfulSyncTime(userId: initiatingUserId);
+
+      debugPrint(
+        '✅ [CloudSync] تمت مزامنة قلعة اللاعب (${localProfile.playerUid}) للمملكة (#$initiatingKingdom) سحابياً للمستخدم ($initiatingUserId).',
+      );
       return true;
     } catch (e) {
       debugPrint('⚠️ [CloudSync] فشلت مزامنة الملف الشخصي سحابياً: $e');
@@ -453,23 +691,24 @@ class CloudDataSyncService {
   }
 
   /// 2. مزامنة الحروب التكتيكية المقسمة بالمستخدم النشط والمملكة
-  Future<int> syncWars({
-    String? targetUserId,
-    int? targetKingdomNumber,
-  }) async {
+  Future<int> syncWars({String? targetUserId, int? targetKingdomNumber}) async {
     final session = _authService.currentSession;
-    final initiatingUserId = targetUserId ?? (session.isAuthenticated ? session.userId : null);
-    final initiatingKingdom = targetKingdomNumber ?? _kingdomService.activeKingdomNumber;
+    final initiatingUserId =
+        targetUserId ?? (session.isAuthenticated ? session.userId : null);
+    final initiatingKingdom =
+        targetKingdomNumber ?? _kingdomService.activeKingdomNumber;
     final initiatingEpoch = _kingdomService.activeEpoch;
 
-    if (initiatingUserId != null && initiatingUserId != session.userId) return 0;
+    if (initiatingUserId != null && initiatingUserId != session.userId)
+      return 0;
 
     final localWars = await _warRepo.getWars(
       userId: initiatingUserId,
       kingdomNumber: initiatingKingdom,
     );
 
-    if ((initiatingUserId != null && !_isSessionValidForUser(initiatingUserId)) ||
+    if ((initiatingUserId != null &&
+            !_isSessionValidForUser(initiatingUserId)) ||
         _kingdomService.isEpochStale(initiatingEpoch) ||
         !_isKingdomValid(initiatingKingdom)) {
       return 0;
@@ -489,7 +728,9 @@ class CloudDataSyncService {
     }
 
     if (!session.isAuthenticated || session.userId.isEmpty) {
-      debugPrint('⚠️ [CloudSync] رفض مزامنة الحروب سحابياً: لا توجد جلسة دخول صالحة.');
+      debugPrint(
+        '⚠️ [CloudSync] رفض مزامنة الحروب سحابياً: لا توجد جلسة دخول صالحة.',
+      );
       return localWars.length;
     }
 
@@ -509,7 +750,8 @@ class CloudDataSyncService {
           }
 
           // مزامنة الكيان الرئيسي للحرب مع سياق المملكة
-          final effectiveKingdomId = war.kingdomId ?? _kingdomService.activeKingdomId;
+          final effectiveKingdomId =
+              war.kingdomId ?? _kingdomService.activeKingdomId;
           await client.from('wars').upsert({
             'id': war.id,
             if (effectiveKingdomId != null && effectiveKingdomId.isNotEmpty)
@@ -533,7 +775,10 @@ class CloudDataSyncService {
           });
 
           // مزامنة فترات الحرب
-          final intervals = await _warRepo.getIntervals(war.id, userId: initiatingUserId);
+          final intervals = await _warRepo.getIntervals(
+            war.id,
+            userId: initiatingUserId,
+          );
           for (final itv in intervals) {
             if (!_isSessionValidForUser(initiatingUserId) ||
                 _kingdomService.isEpochStale(initiatingEpoch) ||
@@ -551,7 +796,10 @@ class CloudDataSyncService {
           }
 
           // مزامنة المشاركين
-          final participants = await _warRepo.getParticipants(war.id, userId: initiatingUserId);
+          final participants = await _warRepo.getParticipants(
+            war.id,
+            userId: initiatingUserId,
+          );
           for (final p in participants) {
             if (!_isSessionValidForUser(initiatingUserId) ||
                 _kingdomService.isEpochStale(initiatingEpoch) ||
@@ -574,7 +822,10 @@ class CloudDataSyncService {
           }
 
           // مزامنة إدخالات الفترات المعتمدة
-          final rawEntries = await _warRepo.getEntries(war.id, userId: initiatingUserId);
+          final rawEntries = await _warRepo.getEntries(
+            war.id,
+            userId: initiatingUserId,
+          );
           final entries = filterEntriesForCloudSync(rawEntries);
           for (final e in entries) {
             if (!_isSessionValidForUser(initiatingUserId) ||
@@ -603,7 +854,10 @@ class CloudDataSyncService {
           }
 
           // مزامنة الخصوم
-          final opponents = await _warRepo.getOpponents(war.id, userId: initiatingUserId);
+          final opponents = await _warRepo.getOpponents(
+            war.id,
+            userId: initiatingUserId,
+          );
           for (final opp in opponents) {
             if (!_isSessionValidForUser(initiatingUserId) ||
                 _kingdomService.isEpochStale(initiatingEpoch) ||
@@ -621,13 +875,18 @@ class CloudDataSyncService {
               'march_status': opp.marchStatus.name,
               'march_duration_seconds': opp.marchDurationSeconds,
               'march_start_time': opp.marchStartTime?.toUtc().toIso8601String(),
-              'march_arrival_time': opp.marchArrivalTime?.toUtc().toIso8601String(),
+              'march_arrival_time': opp.marchArrivalTime
+                  ?.toUtc()
+                  .toIso8601String(),
               'coordinator_notes': opp.coordinatorNotes,
             });
           }
 
           // مزامنة اللقطات المعتمدة
-          final snapshots = await _warRepo.getSnapshots(war.id, userId: initiatingUserId);
+          final snapshots = await _warRepo.getSnapshots(
+            war.id,
+            userId: initiatingUserId,
+          );
           for (final snap in snapshots) {
             if (!_isSessionValidForUser(initiatingUserId) ||
                 _kingdomService.isEpochStale(initiatingEpoch) ||
@@ -662,18 +921,22 @@ class CloudDataSyncService {
     int? targetKingdomNumber,
   }) async {
     final session = _authService.currentSession;
-    final initiatingUserId = targetUserId ?? (session.isAuthenticated ? session.userId : null);
-    final initiatingKingdom = targetKingdomNumber ?? _kingdomService.activeKingdomNumber;
+    final initiatingUserId =
+        targetUserId ?? (session.isAuthenticated ? session.userId : null);
+    final initiatingKingdom =
+        targetKingdomNumber ?? _kingdomService.activeKingdomNumber;
     final initiatingEpoch = _kingdomService.activeEpoch;
 
-    if (initiatingUserId != null && initiatingUserId != session.userId) return 0;
+    if (initiatingUserId != null && initiatingUserId != session.userId)
+      return 0;
 
     final records = await _armyRepo.getAllRecords(
       userId: initiatingUserId,
       kingdomNumber: initiatingKingdom,
     );
 
-    if ((initiatingUserId != null && !_isSessionValidForUser(initiatingUserId)) ||
+    if ((initiatingUserId != null &&
+            !_isSessionValidForUser(initiatingUserId)) ||
         _kingdomService.isEpochStale(initiatingEpoch) ||
         !_isKingdomValid(initiatingKingdom)) {
       return 0;
@@ -684,7 +947,9 @@ class CloudDataSyncService {
     }
 
     if (!session.isAuthenticated || session.userId.isEmpty) {
-      debugPrint('⚠️ [CloudSync] رفض مزامنة سجلات الجيش سحابياً: لا توجد جلسة دخول صالحة.');
+      debugPrint(
+        '⚠️ [CloudSync] رفض مزامنة سجلات الجيش سحابياً: لا توجد جلسة دخول صالحة.',
+      );
       return records.length;
     }
 
@@ -754,13 +1019,12 @@ class CloudDataSyncService {
       if (client == null) return null;
 
       final path = 'wars/$warId/$fileName';
-      await client.storage.from('war-attachments').uploadBinary(
+      await client.storage
+          .from('war-attachments')
+          .uploadBinary(
             path,
             fileBytes,
-            fileOptions: FileOptions(
-              contentType: mimeType,
-              upsert: true,
-            ),
+            fileOptions: FileOptions(contentType: mimeType, upsert: true),
           );
 
       return client.storage.from('war-attachments').getPublicUrl(path);
@@ -776,8 +1040,10 @@ class CloudDataSyncService {
     int? targetKingdomNumber,
   }) async {
     final session = _authService.currentSession;
-    final initiatingUserId = targetUserId ?? (session.isAuthenticated ? session.userId : null);
-    final initiatingKingdom = targetKingdomNumber ?? _kingdomService.activeKingdomNumber;
+    final initiatingUserId =
+        targetUserId ?? (session.isAuthenticated ? session.userId : null);
+    final initiatingKingdom =
+        targetKingdomNumber ?? _kingdomService.activeKingdomNumber;
     final initiatingEpoch = _kingdomService.activeEpoch;
 
     if (initiatingUserId != null && initiatingUserId != session.userId) {
@@ -792,7 +1058,8 @@ class CloudDataSyncService {
     // إتاحة فرصة لدورة الأحداث غير المتزامنة لفحص أي تبديل فوري للجلسة
     await Future.microtask(() {});
 
-    if ((initiatingUserId != null && !_isSessionValidForUser(initiatingUserId)) ||
+    if ((initiatingUserId != null &&
+            !_isSessionValidForUser(initiatingUserId)) ||
         _kingdomService.isEpochStale(initiatingEpoch) ||
         !_isKingdomValid(initiatingKingdom)) {
       return CloudSyncResult(
@@ -819,7 +1086,8 @@ class CloudDataSyncService {
         targetUserId: initiatingUserId,
         targetKingdomNumber: initiatingKingdom,
       );
-      if ((initiatingUserId != null && !_isSessionValidForUser(initiatingUserId)) ||
+      if ((initiatingUserId != null &&
+              !_isSessionValidForUser(initiatingUserId)) ||
           _kingdomService.isEpochStale(initiatingEpoch) ||
           !_isKingdomValid(initiatingKingdom)) {
         return CloudSyncResult(
@@ -833,7 +1101,8 @@ class CloudDataSyncService {
         targetUserId: initiatingUserId,
         targetKingdomNumber: initiatingKingdom,
       );
-      if ((initiatingUserId != null && !_isSessionValidForUser(initiatingUserId)) ||
+      if ((initiatingUserId != null &&
+              !_isSessionValidForUser(initiatingUserId)) ||
           _kingdomService.isEpochStale(initiatingEpoch) ||
           !_isKingdomValid(initiatingKingdom)) {
         return CloudSyncResult(
@@ -847,7 +1116,8 @@ class CloudDataSyncService {
         targetUserId: initiatingUserId,
         targetKingdomNumber: initiatingKingdom,
       );
-      if ((initiatingUserId != null && !_isSessionValidForUser(initiatingUserId)) ||
+      if ((initiatingUserId != null &&
+              !_isSessionValidForUser(initiatingUserId)) ||
           _kingdomService.isEpochStale(initiatingEpoch) ||
           !_isKingdomValid(initiatingKingdom)) {
         return CloudSyncResult(
@@ -880,6 +1150,8 @@ class CloudDataSyncService {
 
   /// تصفية الإدخالات قبل المزامنة السحابية: استبعاد إدخالات الفترات المغلقة (REQ-46 / §3.1)
   List<WarEntry> filterEntriesForCloudSync(List<WarEntry> entries) {
-    return entries.where((e) => e.syncStatus != EntrySyncStatus.rejectedIntervalClosed).toList();
+    return entries
+        .where((e) => e.syncStatus != EntrySyncStatus.rejectedIntervalClosed)
+        .toList();
   }
 }

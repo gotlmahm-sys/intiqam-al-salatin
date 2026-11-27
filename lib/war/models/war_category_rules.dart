@@ -160,7 +160,13 @@ class WarCategoryRuleConfig {
           allowsPalaceAttackDefense: true,
           supportsBuildings: true,
           separatePermanentArmy: true,
-          requiredFields: ['army_lost', 'army_healed', 'speedups', 'coins', 'resources'],
+          requiredFields: [
+            'army_lost',
+            'army_healed',
+            'speedups',
+            'coins',
+            'resources',
+          ],
           notes: 'حرب القصر: تقسيم اللاعبين إلى قصر هجوم وقصر دفاع ومنسقين متخصصين.',
         );
 
@@ -270,7 +276,8 @@ class WarCategoryRuleConfig {
         orElse: () => def.defaultWarType,
       ),
       allowsPalaceAttackDefense:
-          map['allows_palace_attack_defense'] as bool? ?? def.allowsPalaceAttackDefense,
+          map['allows_palace_attack_defense'] as bool? ??
+          def.allowsPalaceAttackDefense,
       supportsBuildings:
           map['supports_buildings'] as bool? ?? def.supportsBuildings,
       isFixedArmyMode:
@@ -278,7 +285,8 @@ class WarCategoryRuleConfig {
       fixedArmyCap: (map['fixed_army_cap'] as num?)?.toInt(),
       separatePermanentArmy:
           map['separate_permanent_army'] as bool? ?? def.separatePermanentArmy,
-      requiredFields: (map['required_fields'] as List<dynamic>?)
+      requiredFields:
+          (map['required_fields'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
           def.requiredFields,

@@ -117,11 +117,19 @@ class _SpeedupConverterScreenState extends State<SpeedupConverterScreen> {
         final t = stock.training[tier] ?? 0;
         final h = stock.healing[tier] ?? 0;
 
-        _categoryControllers['universal']![tier]!.text = u > 0 ? u.toString() : '';
-        _categoryControllers['training']![tier]!.text = t > 0 ? t.toString() : '';
-        _categoryControllers['healing']![tier]!.text = h > 0 ? h.toString() : '';
+        _categoryControllers['universal']![tier]!.text = u > 0
+            ? u.toString()
+            : '';
+        _categoryControllers['training']![tier]!.text = t > 0
+            ? t.toString()
+            : '';
+        _categoryControllers['healing']![tier]!.text = h > 0
+            ? h.toString()
+            : '';
       }
-      _boxes2hController.text = stock.boxes2h > 0 ? stock.boxes2h.toString() : '';
+      _boxes2hController.text = stock.boxes2h > 0
+          ? stock.boxes2h.toString()
+          : '';
       _recalculate();
     });
   }
@@ -298,15 +306,30 @@ class _SpeedupConverterScreenState extends State<SpeedupConverterScreen> {
     final isDark = theme.brightness == Brightness.dark;
     final cardBg = isDark ? AppColors.darkSurface : AppColors.lightSurface;
     final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
-    final textMuted = isDark ? const Color(0xFF909BB0) : const Color(0xFF64748B);
+    final textMuted = isDark
+        ? const Color(0xFF909BB0)
+        : const Color(0xFF64748B);
 
     return Scaffold(
       appBar: AppBar(
-        leading: Navigator.canPop(context)
-            ? const BackButton()
-            : null,
+        leading: Navigator.canPop(context) ? const BackButton() : null,
         title: const Text('محول وموزع التسريعات'),
         actions: [
+          IconButton(
+            key: const Key('speedup_pull_from_castle_btn'),
+            tooltip: 'تحديث الأرصدة من القلعة',
+            icon: const Icon(Icons.download_rounded, size: 21),
+            onPressed: () async {
+              await _loadStockFromProfile();
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('تم استرجاع أرصدة التسريعات من القلعة بنجاح.'),
+                  backgroundColor: AppColors.statusSuccess,
+                ),
+              );
+            },
+          ),
           IconButton(
             tooltip: 'مسح إدخالات الصفحة',
             icon: const Icon(Icons.refresh_outlined, size: 21),
@@ -352,12 +375,18 @@ class _SpeedupConverterScreenState extends State<SpeedupConverterScreen> {
                   children: [
                     const Text(
                       '1. إدخال المخزون الفعلي للتسريعات',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     TextButton.icon(
                       onPressed: _loadStockFromProfile,
                       icon: const Icon(Icons.download_outlined, size: 16),
-                      label: const Text('استيراد من الملف', style: TextStyle(fontSize: 12)),
+                      label: const Text(
+                        'استيراد من الملف',
+                        style: TextStyle(fontSize: 12),
+                      ),
                     ),
                   ],
                 ),
@@ -382,7 +411,10 @@ class _SpeedupConverterScreenState extends State<SpeedupConverterScreen> {
                 SegmentedButton<String>(
                   segments: const [
                     ButtonSegment(value: 'all', label: Text('شامل الكل')),
-                    ButtonSegment(value: 'universal', label: Text('التسريع الحر')),
+                    ButtonSegment(
+                      value: 'universal',
+                      label: Text('التسريع الحر'),
+                    ),
                     ButtonSegment(value: 'training', label: Text('التدريب')),
                     ButtonSegment(value: 'healing', label: Text('العلاج')),
                   ],
@@ -531,10 +563,10 @@ class _SpeedupConverterScreenState extends State<SpeedupConverterScreen> {
     final catName = _selectedCategory == 'universal'
         ? 'التسريع الحر'
         : _selectedCategory == 'training'
-            ? 'تسريع التدريب'
-            : _selectedCategory == 'healing'
-                ? 'تسريع العلاج'
-                : 'شامل الفئات';
+        ? 'تسريع التدريب'
+        : _selectedCategory == 'healing'
+        ? 'تسريع العلاج'
+        : 'شامل الفئات';
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -557,7 +589,10 @@ class _SpeedupConverterScreenState extends State<SpeedupConverterScreen> {
                   _selectedCategory == 'all'
                       ? 'إجمالي رصيد التسريع المتاح'
                       : 'إجمالي رصيد $catName المتاح',
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -647,7 +682,10 @@ class _SpeedupConverterScreenState extends State<SpeedupConverterScreen> {
                   const Expanded(
                     child: Text(
                       'صناديق الساعتين (صندوق 2س):',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                   SizedBox(
@@ -683,31 +721,31 @@ class _SpeedupConverterScreenState extends State<SpeedupConverterScreen> {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(10),
       child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: _tierOrder.map((tier) {
-            return SizedBox(
-              width: 120,
-              child: TextFormField(
-                key: Key('spd_${catKey}_$tier'),
-                controller: _categoryControllers[catKey]![tier],
-                keyboardType: TextInputType.number,
-                textAlign: TextAlign.center,
-                onChanged: (_) => _recalculate(),
-                style: const TextStyle(fontSize: 12),
-                decoration: InputDecoration(
-                  labelText: _tierLabels[tier],
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 8,
-                  ),
-                  border: const OutlineInputBorder(),
+        spacing: 8,
+        runSpacing: 8,
+        children: _tierOrder.map((tier) {
+          return SizedBox(
+            width: 120,
+            child: TextFormField(
+              key: Key('spd_${catKey}_$tier'),
+              controller: _categoryControllers[catKey]![tier],
+              keyboardType: TextInputType.number,
+              textAlign: TextAlign.center,
+              onChanged: (_) => _recalculate(),
+              style: const TextStyle(fontSize: 12),
+              decoration: InputDecoration(
+                labelText: _tierLabels[tier],
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 8,
                 ),
+                border: const OutlineInputBorder(),
               ),
-            );
-          }).toList(),
-        ),
+            ),
+          );
+        }).toList(),
+      ),
     );
   }
 
@@ -720,10 +758,13 @@ class _SpeedupConverterScreenState extends State<SpeedupConverterScreen> {
     final isMet = alloc.isTargetFullyMet;
     final targetH = _getInt(_targetHoursController);
     final targetM = _getInt(_targetMinutesController);
-    final totalTargetMin = _allocationMode == 'percentage' || _allocationMode == 'fixed_quantity'
+    final totalTargetMin =
+        _allocationMode == 'percentage' || _allocationMode == 'fixed_quantity'
         ? alloc.totalMinutesProvided
         : (targetH * 60) + targetM;
-    final remainingMin = isMet ? 0 : (totalTargetMin - alloc.totalMinutesProvided);
+    final remainingMin = isMet
+        ? 0
+        : (totalTargetMin - alloc.totalMinutesProvided);
 
     final inv = _getInventoryForCategory(_selectedCategory);
 
@@ -749,7 +790,9 @@ class _SpeedupConverterScreenState extends State<SpeedupConverterScreen> {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
-                    color: isMet ? AppColors.statusSuccess : AppColors.statusWarning,
+                    color: isMet
+                        ? AppColors.statusSuccess
+                        : AppColors.statusWarning,
                   ),
                 ),
               ),
@@ -766,7 +809,9 @@ class _SpeedupConverterScreenState extends State<SpeedupConverterScreen> {
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    color: isMet ? AppColors.statusSuccess : AppColors.statusWarning,
+                    color: isMet
+                        ? AppColors.statusSuccess
+                        : AppColors.statusWarning,
                   ),
                 ),
               ),
@@ -822,7 +867,10 @@ class _SpeedupConverterScreenState extends State<SpeedupConverterScreen> {
 
               return Container(
                 margin: const EdgeInsets.symmetric(vertical: 2),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.secondaryNavy.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(6),
@@ -832,7 +880,10 @@ class _SpeedupConverterScreenState extends State<SpeedupConverterScreen> {
                   children: [
                     Text(
                       _getTierLabel(tier),
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     Text(
                       'مستخدم: $used | متاح: $avail | متبقٍ: $remainingPieces',

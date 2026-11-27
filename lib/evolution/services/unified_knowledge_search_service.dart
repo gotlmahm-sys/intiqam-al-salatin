@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+
 import '../../core/utils/input_utils.dart';
 import '../../rbac/models/rbac_models.dart';
 import '../models/evolution_table_models.dart';
@@ -129,7 +130,11 @@ class UnifiedKnowledgeSearchService {
       v1[0] = i + 1;
       for (int j = 0; j < t.length; j++) {
         int cost = (s[i] == t[j]) ? 0 : 1;
-        v1[j + 1] = [v1[j] + 1, v0[j + 1] + 1, v0[j] + cost].reduce((a, b) => a < b ? a : b);
+        v1[j + 1] = [
+          v1[j] + 1,
+          v0[j + 1] + 1,
+          v0[j] + cost,
+        ].reduce((a, b) => a < b ? a : b);
       }
       for (int j = 0; j < v0.length; j++) {
         v0[j] = v1[j];
@@ -156,7 +161,8 @@ class UnifiedKnowledgeSearchService {
     final querySynonyms = <String>{};
     defaultSynonyms.forEach((k, syns) {
       final normK = InputUtils.normalizeArabicSearchQuery(k);
-      if (normK == query || syns.any((s) => InputUtils.normalizeArabicSearchQuery(s) == query)) {
+      if (normK == query ||
+          syns.any((s) => InputUtils.normalizeArabicSearchQuery(s) == query)) {
         querySynonyms.add(normK);
         for (final s in syns) {
           querySynonyms.add(InputUtils.normalizeArabicSearchQuery(s));
@@ -169,80 +175,96 @@ class UnifiedKnowledgeSearchService {
       // حظر المسودات لغير المالك
       if (!isOwner && !table.isPublished) continue;
 
-      final normTableName = InputUtils.normalizeArabicSearchQuery(table.tableName);
-      final normPub = InputUtils.normalizeArabicSearchQuery(table.publisherName);
-      final normSource = InputUtils.normalizeArabicSearchQuery(table.sourceUrl ?? '');
+      final normTableName = InputUtils.normalizeArabicSearchQuery(
+        table.tableName,
+      );
+      final normPub = InputUtils.normalizeArabicSearchQuery(
+        table.publisherName,
+      );
+      final normSource = InputUtils.normalizeArabicSearchQuery(
+        table.sourceUrl ?? '',
+      );
 
       // تطابق تام أو جزئي في اسم الجدول
       if (normTableName == query) {
-        results.add(UnifiedSearchResult(
-          id: table.id,
-          title: table.tableName,
-          publisherName: table.publisherName,
-          sourceUrl: table.sourceUrl,
-          categoryId: table.categoryId,
-          contentType: KnowledgeContentType.evolutionTable,
-          matchType: SearchMatchType.exact,
-          matchLocation: SearchMatchLocation.tableName,
-          matchedText: table.tableName,
-          table: table,
-          isDraft: !table.isPublished,
-          score: 1.0,
-        ));
+        results.add(
+          UnifiedSearchResult(
+            id: table.id,
+            title: table.tableName,
+            publisherName: table.publisherName,
+            sourceUrl: table.sourceUrl,
+            categoryId: table.categoryId,
+            contentType: KnowledgeContentType.evolutionTable,
+            matchType: SearchMatchType.exact,
+            matchLocation: SearchMatchLocation.tableName,
+            matchedText: table.tableName,
+            table: table,
+            isDraft: !table.isPublished,
+            score: 1.0,
+          ),
+        );
         continue;
       } else if (normTableName.contains(query)) {
-        results.add(UnifiedSearchResult(
-          id: table.id,
-          title: table.tableName,
-          publisherName: table.publisherName,
-          sourceUrl: table.sourceUrl,
-          categoryId: table.categoryId,
-          contentType: KnowledgeContentType.evolutionTable,
-          matchType: SearchMatchType.partial,
-          matchLocation: SearchMatchLocation.tableName,
-          matchedText: table.tableName,
-          table: table,
-          isDraft: !table.isPublished,
-          score: 0.9,
-        ));
+        results.add(
+          UnifiedSearchResult(
+            id: table.id,
+            title: table.tableName,
+            publisherName: table.publisherName,
+            sourceUrl: table.sourceUrl,
+            categoryId: table.categoryId,
+            contentType: KnowledgeContentType.evolutionTable,
+            matchType: SearchMatchType.partial,
+            matchLocation: SearchMatchLocation.tableName,
+            matchedText: table.tableName,
+            table: table,
+            isDraft: !table.isPublished,
+            score: 0.9,
+          ),
+        );
         continue;
       }
 
       // البحث في اسم الناشر
       if (normPub.contains(query)) {
-        results.add(UnifiedSearchResult(
-          id: table.id,
-          title: table.tableName,
-          publisherName: table.publisherName,
-          sourceUrl: table.sourceUrl,
-          categoryId: table.categoryId,
-          contentType: KnowledgeContentType.evolutionTable,
-          matchType: normPub == query ? SearchMatchType.exact : SearchMatchType.partial,
-          matchLocation: SearchMatchLocation.publisher,
-          matchedText: table.publisherName,
-          table: table,
-          isDraft: !table.isPublished,
-          score: 0.85,
-        ));
+        results.add(
+          UnifiedSearchResult(
+            id: table.id,
+            title: table.tableName,
+            publisherName: table.publisherName,
+            sourceUrl: table.sourceUrl,
+            categoryId: table.categoryId,
+            contentType: KnowledgeContentType.evolutionTable,
+            matchType: normPub == query
+                ? SearchMatchType.exact
+                : SearchMatchType.partial,
+            matchLocation: SearchMatchLocation.publisher,
+            matchedText: table.publisherName,
+            table: table,
+            isDraft: !table.isPublished,
+            score: 0.85,
+          ),
+        );
         continue;
       }
 
       // البحث في مصدر البيانات
       if (normSource.isNotEmpty && normSource.contains(query)) {
-        results.add(UnifiedSearchResult(
-          id: table.id,
-          title: table.tableName,
-          publisherName: table.publisherName,
-          sourceUrl: table.sourceUrl,
-          categoryId: table.categoryId,
-          contentType: KnowledgeContentType.evolutionTable,
-          matchType: SearchMatchType.partial,
-          matchLocation: SearchMatchLocation.source,
-          matchedText: table.sourceUrl!,
-          table: table,
-          isDraft: !table.isPublished,
-          score: 0.8,
-        ));
+        results.add(
+          UnifiedSearchResult(
+            id: table.id,
+            title: table.tableName,
+            publisherName: table.publisherName,
+            sourceUrl: table.sourceUrl,
+            categoryId: table.categoryId,
+            contentType: KnowledgeContentType.evolutionTable,
+            matchType: SearchMatchType.partial,
+            matchLocation: SearchMatchLocation.source,
+            matchedText: table.sourceUrl!,
+            table: table,
+            isDraft: !table.isPublished,
+            score: 0.8,
+          ),
+        );
         continue;
       }
 
@@ -252,47 +274,52 @@ class UnifiedKnowledgeSearchService {
         orElse: () => '',
       );
       if (matchedKw.isNotEmpty) {
-        results.add(UnifiedSearchResult(
-          id: table.id,
-          title: table.tableName,
-          publisherName: table.publisherName,
-          sourceUrl: table.sourceUrl,
-          categoryId: table.categoryId,
-          contentType: KnowledgeContentType.evolutionTable,
-          matchType: InputUtils.normalizeArabicSearchQuery(matchedKw) == query
-              ? SearchMatchType.exact
-              : SearchMatchType.partial,
-          matchLocation: SearchMatchLocation.keyword,
-          matchedText: matchedKw,
-          table: table,
-          isDraft: !table.isPublished,
-          score: 0.8,
-        ));
+        results.add(
+          UnifiedSearchResult(
+            id: table.id,
+            title: table.tableName,
+            publisherName: table.publisherName,
+            sourceUrl: table.sourceUrl,
+            categoryId: table.categoryId,
+            contentType: KnowledgeContentType.evolutionTable,
+            matchType: InputUtils.normalizeArabicSearchQuery(matchedKw) == query
+                ? SearchMatchType.exact
+                : SearchMatchType.partial,
+            matchLocation: SearchMatchLocation.keyword,
+            matchedText: matchedKw,
+            table: table,
+            isDraft: !table.isPublished,
+            score: 0.8,
+          ),
+        );
         continue;
       }
 
       // البحث في المرادفات المعرفة بالجدول أو بالنظام
       final allTableSynonyms = [...table.synonyms, ...querySynonyms];
       final matchedSyn = allTableSynonyms.firstWhere(
-        (s) => InputUtils.normalizeArabicSearchQuery(s).contains(query) ||
+        (s) =>
+            InputUtils.normalizeArabicSearchQuery(s).contains(query) ||
             normTableName.contains(InputUtils.normalizeArabicSearchQuery(s)),
         orElse: () => '',
       );
       if (matchedSyn.isNotEmpty) {
-        results.add(UnifiedSearchResult(
-          id: table.id,
-          title: table.tableName,
-          publisherName: table.publisherName,
-          sourceUrl: table.sourceUrl,
-          categoryId: table.categoryId,
-          contentType: KnowledgeContentType.evolutionTable,
-          matchType: SearchMatchType.synonym,
-          matchLocation: SearchMatchLocation.synonym,
-          matchedText: matchedSyn,
-          table: table,
-          isDraft: !table.isPublished,
-          score: 0.75,
-        ));
+        results.add(
+          UnifiedSearchResult(
+            id: table.id,
+            title: table.tableName,
+            publisherName: table.publisherName,
+            sourceUrl: table.sourceUrl,
+            categoryId: table.categoryId,
+            contentType: KnowledgeContentType.evolutionTable,
+            matchType: SearchMatchType.synonym,
+            matchLocation: SearchMatchLocation.synonym,
+            matchedText: matchedSyn,
+            table: table,
+            isDraft: !table.isPublished,
+            score: 0.75,
+          ),
+        );
         continue;
       }
 
@@ -302,22 +329,25 @@ class UnifiedKnowledgeSearchService {
         orElse: () => '',
       );
       if (matchedResource.isNotEmpty) {
-        results.add(UnifiedSearchResult(
-          id: table.id,
-          title: table.tableName,
-          publisherName: table.publisherName,
-          sourceUrl: table.sourceUrl,
-          categoryId: table.categoryId,
-          contentType: KnowledgeContentType.evolutionTable,
-          matchType: InputUtils.normalizeArabicSearchQuery(matchedResource) == query
-              ? SearchMatchType.exact
-              : SearchMatchType.partial,
-          matchLocation: SearchMatchLocation.resource,
-          matchedText: matchedResource,
-          table: table,
-          isDraft: !table.isPublished,
-          score: 0.7,
-        ));
+        results.add(
+          UnifiedSearchResult(
+            id: table.id,
+            title: table.tableName,
+            publisherName: table.publisherName,
+            sourceUrl: table.sourceUrl,
+            categoryId: table.categoryId,
+            contentType: KnowledgeContentType.evolutionTable,
+            matchType:
+                InputUtils.normalizeArabicSearchQuery(matchedResource) == query
+                ? SearchMatchType.exact
+                : SearchMatchType.partial,
+            matchLocation: SearchMatchLocation.resource,
+            matchedText: matchedResource,
+            table: table,
+            isDraft: !table.isPublished,
+            score: 0.7,
+          ),
+        );
         continue;
       }
 
@@ -327,35 +357,42 @@ class UnifiedKnowledgeSearchService {
         final row = table.rows[rIdx];
 
         // مسمى الصف
-        final rowLabelNorm = InputUtils.normalizeArabicSearchQuery(row.rowLabel ?? '');
+        final rowLabelNorm = InputUtils.normalizeArabicSearchQuery(
+          row.rowLabel ?? '',
+        );
         if (rowLabelNorm.isNotEmpty && rowLabelNorm.contains(query)) {
-          results.add(UnifiedSearchResult(
-            id: table.id,
-            title: table.tableName,
-            publisherName: table.publisherName,
-            sourceUrl: table.sourceUrl,
-            categoryId: table.categoryId,
-            contentType: KnowledgeContentType.evolutionTable,
-            matchType: SearchMatchType.partial,
-            matchLocation: SearchMatchLocation.rowLabel,
-            matchedText: row.rowLabel!,
-            matchedCell: MatchedCellDetail(
-              level: row.level,
-              rowLabel: row.rowLabel,
-              column: 'مسمى الصف',
-              value: row.rowLabel,
-              rowIndex: rIdx,
+          results.add(
+            UnifiedSearchResult(
+              id: table.id,
+              title: table.tableName,
+              publisherName: table.publisherName,
+              sourceUrl: table.sourceUrl,
+              categoryId: table.categoryId,
+              contentType: KnowledgeContentType.evolutionTable,
+              matchType: SearchMatchType.partial,
+              matchLocation: SearchMatchLocation.rowLabel,
+              matchedText: row.rowLabel!,
+              matchedCell: MatchedCellDetail(
+                level: row.level,
+                rowLabel: row.rowLabel,
+                column: 'مسمى الصف',
+                value: row.rowLabel,
+                rowIndex: rIdx,
+              ),
+              table: table,
+              isDraft: !table.isPublished,
+              score: 0.7,
             ),
-            table: table,
-            isDraft: !table.isPublished,
-            score: 0.7,
-          ));
+          );
           cellMatched = true;
           break;
         }
 
         // فحص خلايا الموارد في الصف
-        final allRowColumns = table.resources.toSet().union(row.costs.keys.toSet()).union(row.textValues.keys.toSet());
+        final allRowColumns = table.resources
+            .toSet()
+            .union(row.costs.keys.toSet())
+            .union(row.textValues.keys.toSet());
         for (final res in allRowColumns) {
           final costVal = row.costs[res];
           final textVal = row.textValues[res];
@@ -363,54 +400,60 @@ class UnifiedKnowledgeSearchService {
           if (textVal != null && textVal.isNotEmpty) {
             final normTxt = InputUtils.normalizeArabicSearchQuery(textVal);
             if (normTxt.contains(query)) {
-              results.add(UnifiedSearchResult(
-                id: table.id,
-                title: table.tableName,
-                publisherName: table.publisherName,
-                sourceUrl: table.sourceUrl,
-                categoryId: table.categoryId,
-                contentType: KnowledgeContentType.evolutionTable,
-                matchType: normTxt == query ? SearchMatchType.exact : SearchMatchType.partial,
-                matchLocation: SearchMatchLocation.cellValue,
-                matchedText: textVal,
-                matchedCell: MatchedCellDetail(
-                  level: row.level,
-                  rowLabel: row.rowLabel,
-                  column: res,
-                  value: textVal,
-                  rowIndex: rIdx,
+              results.add(
+                UnifiedSearchResult(
+                  id: table.id,
+                  title: table.tableName,
+                  publisherName: table.publisherName,
+                  sourceUrl: table.sourceUrl,
+                  categoryId: table.categoryId,
+                  contentType: KnowledgeContentType.evolutionTable,
+                  matchType: normTxt == query
+                      ? SearchMatchType.exact
+                      : SearchMatchType.partial,
+                  matchLocation: SearchMatchLocation.cellValue,
+                  matchedText: textVal,
+                  matchedCell: MatchedCellDetail(
+                    level: row.level,
+                    rowLabel: row.rowLabel,
+                    column: res,
+                    value: textVal,
+                    rowIndex: rIdx,
+                  ),
+                  table: table,
+                  isDraft: !table.isPublished,
+                  score: 0.65,
                 ),
-                table: table,
-                isDraft: !table.isPublished,
-                score: 0.65,
-              ));
+              );
               cellMatched = true;
               break;
             }
           }
 
           if (costVal != null && costVal.toString() == query) {
-            results.add(UnifiedSearchResult(
-              id: table.id,
-              title: table.tableName,
-              publisherName: table.publisherName,
-              sourceUrl: table.sourceUrl,
-              categoryId: table.categoryId,
-              contentType: KnowledgeContentType.evolutionTable,
-              matchType: SearchMatchType.exact,
-              matchLocation: SearchMatchLocation.cellValue,
-              matchedText: costVal.toString(),
-              matchedCell: MatchedCellDetail(
-                level: row.level,
-                rowLabel: row.rowLabel,
-                column: res,
-                value: costVal,
-                rowIndex: rIdx,
+            results.add(
+              UnifiedSearchResult(
+                id: table.id,
+                title: table.tableName,
+                publisherName: table.publisherName,
+                sourceUrl: table.sourceUrl,
+                categoryId: table.categoryId,
+                contentType: KnowledgeContentType.evolutionTable,
+                matchType: SearchMatchType.exact,
+                matchLocation: SearchMatchLocation.cellValue,
+                matchedText: costVal.toString(),
+                matchedCell: MatchedCellDetail(
+                  level: row.level,
+                  rowLabel: row.rowLabel,
+                  column: res,
+                  value: costVal,
+                  rowIndex: rIdx,
+                ),
+                table: table,
+                isDraft: !table.isPublished,
+                score: 0.65,
               ),
-              table: table,
-              isDraft: !table.isPublished,
-              score: 0.65,
-            ));
+            );
             cellMatched = true;
             break;
           }
@@ -423,20 +466,22 @@ class UnifiedKnowledgeSearchService {
       if (query.length >= 4) {
         final dist = levenshteinDistance(normTableName, query);
         if (dist <= 2) {
-          results.add(UnifiedSearchResult(
-            id: table.id,
-            title: table.tableName,
-            publisherName: table.publisherName,
-            sourceUrl: table.sourceUrl,
-            categoryId: table.categoryId,
-            contentType: KnowledgeContentType.evolutionTable,
-            matchType: SearchMatchType.fuzzy,
-            matchLocation: SearchMatchLocation.tableName,
-            matchedText: table.tableName,
-            table: table,
-            isDraft: !table.isPublished,
-            score: 0.5,
-          ));
+          results.add(
+            UnifiedSearchResult(
+              id: table.id,
+              title: table.tableName,
+              publisherName: table.publisherName,
+              sourceUrl: table.sourceUrl,
+              categoryId: table.categoryId,
+              contentType: KnowledgeContentType.evolutionTable,
+              matchType: SearchMatchType.fuzzy,
+              matchLocation: SearchMatchLocation.tableName,
+              matchedText: table.tableName,
+              table: table,
+              isDraft: !table.isPublished,
+              score: 0.5,
+            ),
+          );
         }
       }
     }
@@ -444,7 +489,9 @@ class UnifiedKnowledgeSearchService {
     // 2. البحث في منشورات المعرفة المقترنة
     for (final post in posts) {
       if (!isOwner && !post.isPublished) continue;
-      if (!isOwner && activeKingdom != null && !post.canViewForKingdom(activeKingdom, isOwner: false)) {
+      if (!isOwner &&
+          activeKingdom != null &&
+          !post.canViewForKingdom(activeKingdom, isOwner: false)) {
         continue;
       }
 
@@ -455,20 +502,28 @@ class UnifiedKnowledgeSearchService {
       final normDesc = InputUtils.normalizeArabicSearchQuery(post.description);
       final normPub = InputUtils.normalizeArabicSearchQuery(post.publisherName);
 
-      if (normTitle.contains(query) || normDesc.contains(query) || normPub.contains(query)) {
-        results.add(UnifiedSearchResult(
-          id: post.id,
-          title: post.title,
-          publisherName: post.publisherName,
-          categoryId: post.categoryId,
-          contentType: post.contentType,
-          matchType: normTitle == query ? SearchMatchType.exact : SearchMatchType.partial,
-          matchLocation: normTitle.contains(query) ? SearchMatchLocation.tableName : SearchMatchLocation.postContent,
-          matchedText: post.title,
-          post: post,
-          isDraft: !post.isPublished,
-          score: 0.7,
-        ));
+      if (normTitle.contains(query) ||
+          normDesc.contains(query) ||
+          normPub.contains(query)) {
+        results.add(
+          UnifiedSearchResult(
+            id: post.id,
+            title: post.title,
+            publisherName: post.publisherName,
+            categoryId: post.categoryId,
+            contentType: post.contentType,
+            matchType: normTitle == query
+                ? SearchMatchType.exact
+                : SearchMatchType.partial,
+            matchLocation: normTitle.contains(query)
+                ? SearchMatchLocation.tableName
+                : SearchMatchLocation.postContent,
+            matchedText: post.title,
+            post: post,
+            isDraft: !post.isPublished,
+            score: 0.7,
+          ),
+        );
       }
     }
 

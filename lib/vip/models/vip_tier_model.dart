@@ -77,8 +77,7 @@ extension VipTierExt on VipTier {
   bool get canAccessTacticalAuctions => this != VipTier.standard;
 
   /// الوصول لمساعد الذكاء الاصطناعي التكتيكي
-  bool get canAccessAiAdvisor =>
-      this == VipTier.gold || this == VipTier.royal;
+  bool get canAccessAiAdvisor => this == VipTier.gold || this == VipTier.royal;
 }
 
 /// استثناء تجاوز حدود باقة VIP

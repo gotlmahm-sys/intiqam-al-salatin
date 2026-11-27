@@ -9,9 +9,16 @@ import '../models/calculation_record.dart';
 /// واجهة تجريد لمستودع سجلات الحسابات (Repository Pattern)
 /// تفصل الحفظ المحلي عن الحفظ السحابي تماماً لمنع أي اعتمادية مباشرة
 abstract class CalculationRecordRepository {
-  Future<List<CalculationRecord>> getRecords({String? calculatorType, String? userId});
+  Future<List<CalculationRecord>> getRecords({
+    String? calculatorType,
+    String? userId,
+  });
   Future<void> saveRecord(CalculationRecord record, {String? userId});
-  Future<void> deleteRecord(String id, {String? calculatorType, String? userId});
+  Future<void> deleteRecord(
+    String id, {
+    String? calculatorType,
+    String? userId,
+  });
   Future<void> clearAll({String? calculatorType, String? userId});
 }
 
@@ -26,11 +33,12 @@ class LocalCalculationRecordRepository implements CalculationRecordRepository {
     StorageScopeResolver? scopeResolver,
     String? scopedUserId,
     SupabaseAuthService? authService,
-  }) : _scopeResolver = scopeResolver ??
-            StorageScopeResolver(
-              fixedUserId: scopedUserId,
-              authService: authService ?? SupabaseAuthService.instance,
-            );
+  }) : _scopeResolver =
+           scopeResolver ??
+           StorageScopeResolver(
+             fixedUserId: scopedUserId,
+             authService: authService ?? SupabaseAuthService.instance,
+           );
 
   String _getBaseKey(String? calculatorType) {
     if (calculatorType == null || calculatorType.isEmpty) {
@@ -55,12 +63,14 @@ class LocalCalculationRecordRepository implements CalculationRecordRepository {
     final baseKey = _getBaseKey(calculatorType);
     final legacyKey = _getLegacyKey(calculatorType);
 
-    final rawJsonList = await _scopeResolver.readScopedStringList(
-      prefs,
-      baseKey,
-      overrideUserId: userId,
-      legacyKey: legacyKey,
-    ) ?? [];
+    final rawJsonList =
+        await _scopeResolver.readScopedStringList(
+          prefs,
+          baseKey,
+          overrideUserId: userId,
+          legacyKey: legacyKey,
+        ) ??
+        [];
 
     final records = <CalculationRecord>[];
     for (final raw in rawJsonList) {

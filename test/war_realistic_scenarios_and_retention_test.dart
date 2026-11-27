@@ -17,7 +17,6 @@ void main() {
   });
 
   group('اختبارات واقعية شاملة لدورة حياة الحرب وحفظ السجلات ومنع التكرار (Realistic War Scenarios)', () {
-    
     // =========================================================================
     // السيناريو A: المنسق (Coordinator Lifecycle)
     // =========================================================================
@@ -41,7 +40,8 @@ void main() {
         requiredFields: const ['army_lost', 'army_healed', 'speedups'],
         optionalFields: const ['resources'],
         submissionFrequency: WarSubmissionFrequency.perInterval,
-        coordinatorInstructions: 'الالتزام بتسجيل كل فترة خلال 15 دقيقة من نهايتها',
+        coordinatorInstructions:
+            'الالتزام بتسجيل كل فترة خلال 15 دقيقة من نهايتها',
       );
 
       await repository.saveWar(war, callerRole: AppRole.coordinator);
@@ -113,7 +113,9 @@ void main() {
         callerRole: AppRole.coordinator,
       );
 
-      final authoritativeList = await repository.getAuthoritativeEntries(war.id);
+      final authoritativeList = await repository.getAuthoritativeEntries(
+        war.id,
+      );
       expect(authoritativeList.length, 1);
       final approvedEntry = authoritativeList.first;
       expect(approvedEntry.isApproved, isTrue);
@@ -195,13 +197,21 @@ void main() {
 
       // ج) التحقق الحاسم: كلا السجلين محفوظان بالكامل في قاعدة البيانات ولم يُحذف السجل الأول
       final allEntries = await repository.getEntries(war.id);
-      expect(allEntries.length, 2, reason: 'يجب الاحتفاظ بجميع السجلات التاريخية طوال مدة الحرب');
+      expect(
+        allEntries.length,
+        2,
+        reason: 'يجب الاحتفاظ بجميع السجلات التاريخية طوال مدة الحرب',
+      );
       expect(allEntries.any((e) => e.id == 'entry_44_rev1'), isTrue);
       expect(allEntries.any((e) => e.id == 'entry_44_rev2'), isTrue);
 
       // د) التحقق من عدم احتساب الاستهلاك مرتين في الإحصائيات الرسمية
       final authoritative = await repository.getAuthoritativeEntries(war.id);
-      expect(authoritative.length, 1, reason: 'يجب تجميع النسخة الرسمية لكل لاعب وفترة دون تكرار');
+      expect(
+        authoritative.length,
+        1,
+        reason: 'يجب تجميع النسخة الرسمية لكل لاعب وفترة دون تكرار',
+      );
       expect(authoritative.first.id, 'entry_44_rev2');
       expect(authoritative.first.armyLost, 60000);
       expect(authoritative.first.speedupsUsed, 14.0);
@@ -217,7 +227,8 @@ void main() {
         armyLost: -500,
       );
       expect(
-        () async => await repository.saveEntry(negativeEntry, interval: interval),
+        () async =>
+            await repository.saveEntry(negativeEntry, interval: interval),
         throwsA(isA<ArgumentError>()),
       );
 
@@ -275,7 +286,9 @@ void main() {
         intervalNumber: 1,
         openTime: nowUtc.subtract(const Duration(hours: 3)),
         closeTime: nowUtc.subtract(const Duration(hours: 2)),
-        graceCloseTime: nowUtc.subtract(const Duration(hours: 1)), // منتهية قبل ساعة
+        graceCloseTime: nowUtc.subtract(
+          const Duration(hours: 1),
+        ), // منتهية قبل ساعة
       );
 
       final lateEntry = WarEntry(
@@ -297,7 +310,9 @@ void main() {
       );
 
       final entriesAfterLate = await repository.getEntries(war.id);
-      final storedLate = entriesAfterLate.firstWhere((e) => e.id == 'entry_very_late');
+      final storedLate = entriesAfterLate.firstWhere(
+        (e) => e.id == 'entry_very_late',
+      );
       expect(storedLate.syncStatus, EntrySyncStatus.rejectedIntervalClosed);
 
       // 3. أولوية المنسق وحفظ سجل التعارض الحبيبي
@@ -330,7 +345,9 @@ void main() {
       await repository.saveEntry(incomingEntry);
 
       final allContested = await repository.getEntries(war.id);
-      final currentContested = allContested.firstWhere((e) => e.id == 'entry_override_target');
+      final currentContested = allContested.firstWhere(
+        (e) => e.id == 'entry_override_target',
+      );
       expect(currentContested.armyLost, 55000);
       expect(currentContested.revisionVersion, 2);
     });

@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../../calculators/training_calculator_screen.dart';
 import '../../core/services/cloud_data_sync_service.dart';
 import '../../core/services/supabase_auth_service.dart';
-import '../../core/widgets/app_logout_dialog.dart';
+import '../../core/widgets/platform_top_header.dart';
 import '../../profile/models/player_profile.dart';
+import '../../profile/services/player_coordinator_sharing_service.dart';
+import '../../profile/widgets/coordinator_player_detail_sheet.dart';
 import '../../rbac/models/rbac_models.dart';
 import '../../theme.dart';
 import '../../war/screens/war_management_screen.dart';
 import '../models/coordinator_army_models.dart';
 import '../services/coordinator_army_repository.dart';
 import 'coordinator_admin_panel.dart';
+import 'coordinator_data_requests_screen.dart';
 
 /// شاشة متابعة جيش المملكة للمنسق (Coordinator Army Screen)
 /// تدعم:
@@ -108,9 +113,11 @@ class _CoordinatorArmyScreenState extends State<CoordinatorArmyScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(_syncService.isCloudAvailable
-                ? 'تمت مزامنة $count سجلاً للجيش مع السحابة بنجاح.'
-                : 'تم حفظ $count سجلاً محلياً (وضع عدم الاتصال).'),
+            content: Text(
+              _syncService.isCloudAvailable
+                  ? 'تمت مزامنة $count سجلاً للجيش مع السحابة بنجاح.'
+                  : 'تم حفظ $count سجلاً محلياً (وضع عدم الاتصال).',
+            ),
             backgroundColor: AppColors.statusSuccess,
           ),
         );
@@ -134,11 +141,53 @@ class _CoordinatorArmyScreenState extends State<CoordinatorArmyScreen> {
         '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
   }
 
+  Future<void> _handlePopScope(bool didPop, dynamic result) async {
+    if (didPop) return;
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+      return;
+    }
+    final shouldExit = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.exit_to_app, color: AppColors.primaryBronze),
+              SizedBox(width: 8),
+              Text('الخروج من المنصة'),
+            ],
+          ),
+          content: const Text('هل ترغب في إغلاق المنصة والخروج؟'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.statusDanger,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('تأكيد الخروج'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (shouldExit == true && mounted) {
+      SystemNavigator.pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = SupabaseAuthService.instance.currentSession;
     final effectiveRole = widget.overrideRole ?? session.primaryRole;
-    final isExplicitlyDenied = (widget.overrideRole != null &&
+    final isExplicitlyDenied =
+        (widget.overrideRole != null &&
             (widget.overrideRole == AppRole.player ||
                 widget.overrideRole == AppRole.temporaryPlayer ||
                 widget.overrideRole == AppRole.externalPlayer ||
@@ -163,115 +212,323 @@ class _CoordinatorArmyScreenState extends State<CoordinatorArmyScreen> {
         ? const Color(0xFF909BB0)
         : const Color(0xFF64748B);
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: Navigator.canPop(context)
-            ? IconButton(
-                key: const Key('coordinator_army_back_btn'),
-                icon: const BackButtonIcon(),
-                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                onPressed: () => Navigator.of(context).pop(),
-              )
-            : null,
-        title: const Text('متابعة جيوش المملكة (المنسق)'),
-        actions: [
-          IconButton(
-            key: const Key('coordinator_cloud_sync_btn'),
-            tooltip: 'مزامنة سجلات الجيش مع السحابة',
-            icon: _isSyncing
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.cloud_sync_outlined),
-            onPressed: _isSyncing ? null : _syncArmyWithCloud,
-          ),
-          IconButton(
-            key: const Key('coordinator_admin_panel_btn'),
-            tooltip: 'إدارة الطاقم والدعوات',
-            icon: const Icon(Icons.admin_panel_settings_outlined),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => CoordinatorAdminPanel(
-                    onToggleTheme: widget.onToggleTheme,
-                    isDarkMode: widget.isDarkMode,
-                  ),
-                ),
-              );
-            },
-          ),
-          IconButton(
-            key: const Key('coordinator_open_wars_btn'),
-            tooltip: 'إدارة الحروب',
-            icon: const Icon(Icons.shield_outlined),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => WarManagementScreen(
-                    onToggleTheme: widget.onToggleTheme,
-                    isDarkMode: widget.isDarkMode,
-                  ),
-                ),
-              );
-            },
-          ),
-          IconButton(
-            key: const Key('column_customizer_btn'),
-            tooltip: 'تخصيص الأعمدة',
-            icon: const Icon(Icons.view_column_outlined),
-            onPressed: _showColumnCustomizerDialog,
-          ),
-          IconButton(
-            tooltip: 'تحديث البيانات',
-            icon: const Icon(Icons.refresh),
-            onPressed: _loadAll,
-          ),
-          IconButton(
-            tooltip: widget.isDarkMode ? 'الوضع الفاتح' : 'الوضع الداكن',
-            icon: Icon(
-              widget.isDarkMode
-                  ? Icons.light_mode_outlined
-                  : Icons.dark_mode_outlined,
-              size: 20,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: _handlePopScope,
+      child: Scaffold(
+        appBar: PlatformTopHeader(
+          title: 'متابعة جيوش المملكة (المنسق)',
+          onToggleTheme: widget.onToggleTheme,
+          isDarkMode: widget.isDarkMode,
+          showKingdomSelector: true,
+          showSyncBadge: true,
+          showLogout: true,
+          logoutButtonKey: const Key('coordinator_logout_btn'),
+          onBackStep: Navigator.canPop(context)
+              ? () => Navigator.of(context).pop()
+              : null,
+          extraActions: [
+            IconButton(
+              key: const Key('coordinator_cloud_sync_btn'),
+              tooltip: 'مزامنة سجلات الجيش مع السحابة',
+              icon: _isSyncing
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.cloud_sync_outlined),
+              onPressed: _isSyncing ? null : _syncArmyWithCloud,
             ),
-            onPressed: widget.onToggleTheme,
-          ),
-          const AppLogoutButton(buttonKey: Key('coordinator_logout_btn')),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : SafeArea(
-              child: RefreshIndicator(
-                onRefresh: _loadAll,
-                child: ListView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 16,
+            IconButton(
+              key: const Key('coordinator_data_requests_btn'),
+              tooltip: 'طلبات البيانات الميدانية',
+              icon: const Icon(Icons.assignment_outlined),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => CoordinatorDataRequestsScreen(
+                      onToggleTheme: widget.onToggleTheme,
+                      isDarkMode: widget.isDarkMode,
+                    ),
                   ),
-                  children: [
-                    // كروت إحصائيات المملكة
-                    _buildKingdomStatsSection(cardBg, borderColor, textMuted),
-                    const SizedBox(height: 16),
+                );
+              },
+            ),
+            IconButton(
+              key: const Key('coordinator_admin_panel_btn'),
+              tooltip: 'إدارة الطاقم والدعوات',
+              icon: const Icon(Icons.admin_panel_settings_outlined),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => CoordinatorAdminPanel(
+                      onToggleTheme: widget.onToggleTheme,
+                      isDarkMode: widget.isDarkMode,
+                    ),
+                  ),
+                );
+              },
+            ),
+            IconButton(
+              key: const Key('coordinator_open_wars_btn'),
+              tooltip: 'إدارة الحروب',
+              icon: const Icon(Icons.shield_outlined),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => WarManagementScreen(
+                      onToggleTheme: widget.onToggleTheme,
+                      isDarkMode: widget.isDarkMode,
+                    ),
+                  ),
+                );
+              },
+            ),
+            IconButton(
+              key: const Key('coordinator_open_calculators_btn'),
+              tooltip: 'حاسبة التدريب والتطوير',
+              icon: const Icon(Icons.calculate_outlined),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const TrainingCalculatorScreen(),
+                  ),
+                );
+              },
+            ),
+            IconButton(
+              key: const Key('column_customizer_btn'),
+              tooltip: 'تخصيص الأعمدة',
+              icon: const Icon(Icons.view_column_outlined),
+              onPressed: _showColumnCustomizerDialog,
+            ),
+            IconButton(
+              tooltip: 'تحديث البيانات',
+              icon: const Icon(Icons.refresh),
+              onPressed: _loadAll,
+            ),
+          ],
+        ),
+        body: _isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : SafeArea(
+                child: RefreshIndicator(
+                  onRefresh: _loadAll,
+                  child: ListView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 16,
+                    ),
+                    children: [
+                      // لوحة الاختصارات والمهام اليومية للمنسق
+                      _buildCoordinatorQuickWorkflowsCard(cardBg, borderColor, textMuted),
+                      const SizedBox(height: 16),
 
-                    // شريط الفلاتر الزمنية الأربعة
-                    _buildTimeFilterBar(cardBg, borderColor, textMuted),
-                    const SizedBox(height: 16),
+                      // كروت إحصائيات المملكة
+                      _buildKingdomStatsSection(cardBg, borderColor, textMuted),
+                      const SizedBox(height: 16),
 
-                    // جدول متابعة الجيش مع تثبيت UID واسم القلعة
-                    _buildArmyTableCard(cardBg, borderColor, textMuted),
-                    const SizedBox(height: 24),
-                  ],
+                      // شريط الفلاتر الزمنية الأربعة
+                      _buildTimeFilterBar(cardBg, borderColor, textMuted),
+                      const SizedBox(height: 16),
+
+                      // جدول متابعة الجيش مع تثبيت UID واسم القلعة
+                      _buildArmyTableCard(cardBg, borderColor, textMuted),
+                      const SizedBox(height: 24),
+                    ],
+                  ),
                 ),
               ),
-            ),
+      ),
     );
   }
 
-  Widget _buildKingdomStatsSection(
+    Widget _buildCoordinatorQuickWorkflowsCard(
+    Color cardBg,
+    Color borderColor,
+    Color textMuted,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.dashboard_customize_outlined,
+                color: AppColors.primaryBronze,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'المهام والاختصارات اليومية للمنسق',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.statusSuccess.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Text(
+                  'بيانات المشتركين (محمية)',
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: AppColors.statusSuccess,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final isNarrow = constraints.maxWidth < 600;
+              final itemWidth = isNarrow ? (constraints.maxWidth - 10) / 2 : (constraints.maxWidth - 30) / 4;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  _buildWorkflowTile(
+                    width: itemWidth,
+                    key: const Key('coordinator_workflow_wars_btn'),
+                    title: 'إدارة الحروب',
+                    subtitle: 'المصفوفة والتكتيك',
+                    icon: Icons.military_tech_outlined,
+                    color: const Color(0xFFE5A93C),
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => WarManagementScreen(
+                            onToggleTheme: widget.onToggleTheme,
+                            isDarkMode: widget.isDarkMode,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  _buildWorkflowTile(
+                    width: itemWidth,
+                    key: const Key('coordinator_workflow_requests_btn'),
+                    title: 'طلبات البيانات',
+                    subtitle: 'استلام التحديثات',
+                    icon: Icons.assignment_outlined,
+                    color: Colors.blueAccent,
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => CoordinatorDataRequestsScreen(
+                            onToggleTheme: widget.onToggleTheme,
+                            isDarkMode: widget.isDarkMode,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  _buildWorkflowTile(
+                    width: itemWidth,
+                    key: const Key('coordinator_workflow_admin_btn'),
+                    title: 'إدارة الطاقم',
+                    subtitle: 'المساعدون والدعوات',
+                    icon: Icons.badge_outlined,
+                    color: Colors.purpleAccent,
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => CoordinatorAdminPanel(
+                            onToggleTheme: widget.onToggleTheme,
+                            isDarkMode: widget.isDarkMode,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  _buildWorkflowTile(
+                    width: itemWidth,
+                    key: const Key('coordinator_workflow_calc_btn'),
+                    title: 'حاسبة التدريب',
+                    subtitle: 'حسابات الجنود',
+                    icon: Icons.calculate_outlined,
+                    color: AppColors.primaryBronze,
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const TrainingCalculatorScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWorkflowTile({
+    required double width,
+    required Key key,
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    final isDark = widget.isDarkMode;
+    return InkWell(
+      key: key,
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        width: width,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: isDark ? 0.12 : 0.08),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: color.withValues(alpha: 0.3)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: color, size: 22),
+            const SizedBox(height: 8),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                color: isDark ? const Color(0xFF909BB0) : const Color(0xFF64748B),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+Widget _buildKingdomStatsSection(
     Color cardBg,
     Color borderColor,
     Color textMuted,
@@ -480,20 +737,20 @@ class _CoordinatorArmyScreenState extends State<CoordinatorArmyScreen> {
               children: [
                 _buildFilterChip(
                   key: const Key('filter_latest_chip'),
-                  label: 'أحدث لقطة لكل قلعة (latest)',
+                  label: 'أحدث لقطة لكل قلعة',
                   type: ArmyTimeFilterType.latest,
                 ),
                 const SizedBox(width: 8),
                 _buildFilterChip(
                   key: const Key('filter_last5_chip'),
-                  label: 'آخر 5 لقطات مسجلة (last5)',
+                  label: 'آخر 5 لقطات مسجلة',
                   type: ArmyTimeFilterType.last5,
                 ),
                 const SizedBox(width: 8),
                 _buildFilterChip(
                   key: const Key('filter_after_dt_chip'),
                   label: _afterDt == null
-                      ? 'بعد تاريخ محدد (after_dt)'
+                      ? 'بعد تاريخ محدد'
                       : 'بعد: ${_formatDateTime(_afterDt!)}',
                   type: ArmyTimeFilterType.afterDt,
                   onSelectExtra: _pickAfterDt,
@@ -502,7 +759,7 @@ class _CoordinatorArmyScreenState extends State<CoordinatorArmyScreen> {
                 _buildFilterChip(
                   key: const Key('filter_range_chip'),
                   label: _rangeStart == null
-                      ? 'نطاق زمني محدد (range)'
+                      ? 'نطاق زمني محدد'
                       : 'نطاق: ${_rangeStart!.month}/${_rangeStart!.day} - ${_rangeEnd?.day}',
                   type: ArmyTimeFilterType.range,
                   onSelectExtra: _pickRange,
@@ -654,7 +911,7 @@ class _CoordinatorArmyScreenState extends State<CoordinatorArmyScreen> {
   }
 
   Widget _buildStickyColumns(Color borderColor, Color textMuted) {
-    const fixedWidth = 220.0;
+    const fixedWidth = 260.0;
     return SizedBox(
       width: fixedWidth,
       child: Column(
@@ -671,7 +928,7 @@ class _CoordinatorArmyScreenState extends State<CoordinatorArmyScreen> {
             child: const Row(
               children: [
                 SizedBox(
-                  width: 80,
+                  width: 75,
                   child: Text(
                     'UID',
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
@@ -683,6 +940,7 @@ class _CoordinatorArmyScreenState extends State<CoordinatorArmyScreen> {
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
                   ),
                 ),
+                SizedBox(width: 32),
               ],
             ),
           ),
@@ -704,7 +962,7 @@ class _CoordinatorArmyScreenState extends State<CoordinatorArmyScreen> {
                 child: Row(
                   children: [
                     SizedBox(
-                      width: 80,
+                      width: 75,
                       child: Text(
                         r.playerUid.isNotEmpty ? r.playerUid : '—',
                         style: const TextStyle(
@@ -761,6 +1019,16 @@ class _CoordinatorArmyScreenState extends State<CoordinatorArmyScreen> {
                           ),
                         ],
                       ),
+                    ),
+                    IconButton(
+                      key: Key('open_player_shared_profile_${r.playerUid}'),
+                      icon: const Icon(
+                        Icons.person_search_outlined,
+                        size: 16,
+                        color: AppColors.primaryBronze,
+                      ),
+                      tooltip: 'استعراض البيانات المشتركة',
+                      onPressed: () => _openPlayerDetailSheet(r),
                     ),
                   ],
                 ),
@@ -1378,6 +1646,15 @@ class _CoordinatorArmyScreenState extends State<CoordinatorArmyScreen> {
                   ),
                 ),
                 actions: [
+                  TextButton.icon(
+                    key: const Key('view_player_shared_profile_dialog_btn'),
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      _openPlayerDetailSheet(record);
+                    },
+                    icon: const Icon(Icons.person_search_outlined, size: 16),
+                    label: const Text('البيانات المشتركة'),
+                  ),
                   TextButton(
                     onPressed: () => Navigator.of(ctx).pop(),
                     child: const Text('إغلاق'),
@@ -1386,6 +1663,24 @@ class _CoordinatorArmyScreenState extends State<CoordinatorArmyScreen> {
               ),
             );
           },
+        );
+      },
+    );
+  }
+
+  void _openPlayerDetailSheet(CoordinatorArmyRecord record) {
+    CoordinatorPlayerDetailSheet.show(
+      context,
+      record: record,
+      sharingService: PlayerCoordinatorSharingService(),
+      onRequestUpdate: () {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => CoordinatorDataRequestsScreen(
+              isDarkMode: widget.isDarkMode,
+              onToggleTheme: widget.onToggleTheme,
+            ),
+          ),
         );
       },
     );

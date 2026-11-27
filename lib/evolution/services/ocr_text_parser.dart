@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+
 import '../models/evolution_table_models.dart';
 import '../models/knowledge_base_models.dart';
 import 'evolution_image_extraction_engine.dart';
@@ -21,12 +22,11 @@ class ImageValidationResult {
   factory ImageValidationResult.valid({
     required String format,
     required int byteLength,
-  }) =>
-      ImageValidationResult(
-        isValid: true,
-        detectedFormat: format,
-        byteLength: byteLength,
-      );
+  }) => ImageValidationResult(
+    isValid: true,
+    detectedFormat: format,
+    byteLength: byteLength,
+  );
 
   factory ImageValidationResult.invalid(String error, {int byteLength = 0}) =>
       ImageValidationResult(
@@ -98,7 +98,11 @@ class OcrTextNormalizer {
     if (cleaned.isEmpty) return null;
 
     // استثناء الرموز غير العددية الصريحة
-    if (cleaned == '-' || cleaned == '—' || cleaned == 'مجاني' || cleaned == 'free' || cleaned == 'n/a') {
+    if (cleaned == '-' ||
+        cleaned == '—' ||
+        cleaned == 'مجاني' ||
+        cleaned == 'free' ||
+        cleaned == 'n/a') {
       return 0;
     }
 
@@ -127,14 +131,22 @@ class OcrTextNormalizer {
   /// فحص هل النص يمثل رمزاً غير عددي معروف
   static bool isNonNumericMarker(String raw) {
     final t = normalizePunctuation(raw).trim().toLowerCase();
-    return t == '-' || t == '—' || t == 'مجاني' || t == 'بدون' || t == 'n/a' || t == 'free';
+    return t == '-' ||
+        t == '—' ||
+        t == 'مجاني' ||
+        t == 'بدون' ||
+        t == 'n/a' ||
+        t == 'free';
   }
 
   /// استخراج نسبة التخفيض من النص إن وجدت (مثال: "تخفيض 20%" أو "-20%" أو "خصم 30%")
   static double? extractDiscountPercentage(String text) {
     final normalized = normalizePunctuation(text);
     // أنماط متعددة: 20%, -20%, تخفيض 20%, خصم 20%
-    final regExp = RegExp(r'(?:تخفيض|خصم|-)?\s*(\d+(?:\.\d+)?)\s*%', caseSensitive: false);
+    final regExp = RegExp(
+      r'(?:تخفيض|خصم|-)?\s*(\d+(?:\.\d+)?)\s*%',
+      caseSensitive: false,
+    );
     final match = regExp.firstMatch(normalized);
     if (match != null) {
       final valStr = match.group(1);
@@ -147,7 +159,10 @@ class OcrTextNormalizer {
     }
 
     // فحص نمط "لـ 350" أو أرقام بدون % مسبوقة بكلمة تخفيض
-    final textDiscountExp = RegExp(r'(?:تخفيض|خصم)\s*(?:بنسبة)?\s*(\d+(?:\.\d+)?)', caseSensitive: false);
+    final textDiscountExp = RegExp(
+      r'(?:تخفيض|خصم)\s*(?:بنسبة)?\s*(\d+(?:\.\d+)?)',
+      caseSensitive: false,
+    );
     final match2 = textDiscountExp.firstMatch(normalized);
     if (match2 != null) {
       final valStr = match2.group(1);
@@ -176,7 +191,8 @@ class ImageFormatValidator {
     }
 
     final lowerName = fileName.toLowerCase();
-    final hasValidExt = lowerName.endsWith('.png') ||
+    final hasValidExt =
+        lowerName.endsWith('.png') ||
         lowerName.endsWith('.jpg') ||
         lowerName.endsWith('.jpeg') ||
         lowerName.endsWith('.webp');
@@ -187,7 +203,10 @@ class ImageFormatValidator {
         bytes[1] == 0x50 &&
         bytes[2] == 0x4E &&
         bytes[3] == 0x47) {
-      return ImageValidationResult.valid(format: 'png', byteLength: bytes.length);
+      return ImageValidationResult.valid(
+        format: 'png',
+        byteLength: bytes.length,
+      );
     }
 
     // 2. JPEG: FF D8 FF
@@ -195,7 +214,10 @@ class ImageFormatValidator {
         bytes[0] == 0xFF &&
         bytes[1] == 0xD8 &&
         bytes[2] == 0xFF) {
-      return ImageValidationResult.valid(format: 'jpeg', byteLength: bytes.length);
+      return ImageValidationResult.valid(
+        format: 'jpeg',
+        byteLength: bytes.length,
+      );
     }
 
     // 3. WebP: RIFF ... WEBP
@@ -208,7 +230,10 @@ class ImageFormatValidator {
         bytes[9] == 0x45 &&
         bytes[10] == 0x42 &&
         bytes[11] == 0x50) {
-      return ImageValidationResult.valid(format: 'webp', byteLength: bytes.length);
+      return ImageValidationResult.valid(
+        format: 'webp',
+        byteLength: bytes.length,
+      );
     }
 
     // فحص الامتداد كاحتياط مع التحقق من وجود بايتات
@@ -254,8 +279,12 @@ class OcrTabularGridParser {
 
     // 1. استنتاج نسبة التخفيض من النص أو التلميح
     double detectedDiscount = defaultDiscount;
-    final hintDiscount = OcrTextNormalizer.extractDiscountPercentage(hintText ?? '');
-    final textDiscount = OcrTextNormalizer.extractDiscountPercentage(normalized);
+    final hintDiscount = OcrTextNormalizer.extractDiscountPercentage(
+      hintText ?? '',
+    );
+    final textDiscount = OcrTextNormalizer.extractDiscountPercentage(
+      normalized,
+    );
     if (textDiscount != null) {
       detectedDiscount = textDiscount;
     } else if (hintDiscount != null) {
@@ -296,27 +325,36 @@ class OcrTabularGridParser {
 
     for (final line in lines) {
       if (line.contains('المستوى') || line.toLowerCase().contains('level')) {
-        final headers = line.split(RegExp(r'[\t|,]')).map((h) => h.trim()).toList();
+        final headers = line
+            .split(RegExp(r'[\t|,]'))
+            .map((h) => h.trim())
+            .toList();
         for (int i = 0; i < headers.length; i++) {
           final h = headers[i];
           if (h.contains('اللهب')) {
             columnResources[i] = 'اللهب';
-            if (!detectedResources.contains('اللهب')) detectedResources.add('اللهب');
+            if (!detectedResources.contains('اللهب'))
+              detectedResources.add('اللهب');
           } else if (h.contains('الذهب')) {
             columnResources[i] = 'الذهب';
-            if (!detectedResources.contains('الذهب')) detectedResources.add('الذهب');
+            if (!detectedResources.contains('الذهب'))
+              detectedResources.add('الذهب');
           } else if (h.contains('الصلب')) {
             columnResources[i] = 'الصلب';
-            if (!detectedResources.contains('الصلب')) detectedResources.add('الصلب');
+            if (!detectedResources.contains('الصلب'))
+              detectedResources.add('الصلب');
           } else if (h.contains('الحديد')) {
             columnResources[i] = 'الحديد';
-            if (!detectedResources.contains('الحديد')) detectedResources.add('الحديد');
+            if (!detectedResources.contains('الحديد'))
+              detectedResources.add('الحديد');
           } else if (h.contains('الخشب')) {
             columnResources[i] = 'الخشب';
-            if (!detectedResources.contains('الخشب')) detectedResources.add('الخشب');
+            if (!detectedResources.contains('الخشب'))
+              detectedResources.add('الخشب');
           } else if (h.contains('شارات')) {
             columnResources[i] = 'شارات الشجاعة';
-            if (!detectedResources.contains('شارات الشجاعة')) detectedResources.add('شارات الشجاعة');
+            if (!detectedResources.contains('شارات الشجاعة'))
+              detectedResources.add('شارات الشجاعة');
           }
         }
       }
@@ -332,13 +370,15 @@ class OcrTabularGridParser {
     if (normalized.contains('الصلب') && !detectedResources.contains('الصلب')) {
       detectedResources.add('الصلب');
     }
-    if (normalized.contains('الحديد') && !detectedResources.contains('الحديد')) {
+    if (normalized.contains('الحديد') &&
+        !detectedResources.contains('الحديد')) {
       detectedResources.add('الحديد');
     }
     if (normalized.contains('الخشب') && !detectedResources.contains('الخشب')) {
       detectedResources.add('الخشب');
     }
-    if (normalized.contains('شارات') && !detectedResources.contains('شارات الشجاعة')) {
+    if (normalized.contains('شارات') &&
+        !detectedResources.contains('شارات الشجاعة')) {
       detectedResources.add('شارات الشجاعة');
     }
 
@@ -352,7 +392,9 @@ class OcrTabularGridParser {
 
     // 4. تحليل الأسطر لاستخراج الصفوف والأعمدة
     for (final line in lines) {
-      if (line == tableName || line.contains('المستوى') && (line.contains('|') || line.contains(','))) {
+      if (line == tableName ||
+          line.contains('المستوى') &&
+              (line.contains('|') || line.contains(','))) {
         continue;
       }
 
@@ -360,78 +402,95 @@ class OcrTabularGridParser {
 
       // أ) محاولة التفكيك كجدول مقسم بأعمدة (| أو , أو Tabs أو مسافات بين أرقام)
       List<String> cells = [];
-      if (normalizedLine.contains('|') || normalizedLine.contains('\t') || (normalizedLine.contains(',') && normalizedLine.contains(RegExp(r'\d+')))) {
+      if (normalizedLine.contains('|') ||
+          normalizedLine.contains('\t') ||
+          (normalizedLine.contains(',') &&
+              normalizedLine.contains(RegExp(r'\d+')))) {
         cells = normalizedLine
             .split(RegExp(r'[\t|,]'))
             .map((c) => c.trim())
             .where((c) => c.isNotEmpty)
             .toList();
       } else {
-        final spaceTokens = normalizedLine.split(RegExp(r'\s+')).where((c) => c.isNotEmpty).toList();
-        if (spaceTokens.length >= 2 && RegExp(r'^\d+$').hasMatch(spaceTokens[0])) {
+        final spaceTokens = normalizedLine
+            .split(RegExp(r'\s+'))
+            .where((c) => c.isNotEmpty)
+            .toList();
+        if (spaceTokens.length >= 2 &&
+            RegExp(r'^\d+$').hasMatch(spaceTokens[0])) {
           cells = spaceTokens;
         }
       }
 
       if (cells.length >= 2) {
-          final levelMatch = RegExp(r'^(\d+)').firstMatch(cells[0]);
-          if (levelMatch != null) {
-            final lvl = int.tryParse(levelMatch.group(1)!);
-            if (lvl != null && lvl > 0 && lvl <= 1000) {
-              if (extractedRows.any((r) => r.level == lvl)) continue;
+        final levelMatch = RegExp(r'^(\d+)').firstMatch(cells[0]);
+        if (levelMatch != null) {
+          final lvl = int.tryParse(levelMatch.group(1)!);
+          if (lvl != null && lvl > 0 && lvl <= 1000) {
+            if (extractedRows.any((r) => r.level == lvl)) continue;
 
-              final costs = <String, num>{};
-              final originalCosts = <String, num>{};
-              final textValues = <String, String>{};
-              bool isConfirmed = true;
-              String? note;
+            final costs = <String, num>{};
+            final originalCosts = <String, num>{};
+            final textValues = <String, String>{};
+            bool isConfirmed = true;
+            String? note;
 
-              for (int c = 1; c < cells.length; c++) {
-                final cellStr = cells[c];
-                final resName = columnResources[c] ??
-                    (c - 1 < detectedResources.length ? detectedResources[c - 1] : primaryResource);
+            for (int c = 1; c < cells.length; c++) {
+              final cellStr = cells[c];
+              final resName =
+                  columnResources[c] ??
+                  (c - 1 < detectedResources.length
+                      ? detectedResources[c - 1]
+                      : primaryResource);
 
-                if (OcrTextNormalizer.isNonNumericMarker(cellStr)) {
+              if (OcrTextNormalizer.isNonNumericMarker(cellStr)) {
+                textValues[resName] = cellStr;
+                isConfirmed = false;
+                unconfirmedCount++;
+                note = 'قيمة نصية تحتاج تأكيد المالك';
+              } else {
+                final numVal = OcrTextNormalizer.parseNumber(cellStr);
+                if (numVal != null) {
+                  costs[resName] = numVal;
+                  if (detectedDiscount > 0.0 && detectedDiscount < 100.0) {
+                    final originalVal =
+                        (numVal / (1.0 - (detectedDiscount / 100.0))).round();
+                    originalCosts[resName] = originalVal;
+                  }
+                } else {
                   textValues[resName] = cellStr;
                   isConfirmed = false;
                   unconfirmedCount++;
-                  note = 'قيمة نصية تحتاج تأكيد المالك';
-                } else {
-                  final numVal = OcrTextNormalizer.parseNumber(cellStr);
-                  if (numVal != null) {
-                    costs[resName] = numVal;
-                    if (detectedDiscount > 0.0 && detectedDiscount < 100.0) {
-                      final originalVal = (numVal / (1.0 - (detectedDiscount / 100.0))).round();
-                      originalCosts[resName] = originalVal;
-                    }
-                  } else {
-                    textValues[resName] = cellStr;
-                    isConfirmed = false;
-                    unconfirmedCount++;
-                  }
                 }
               }
-
-              final isMilestone = (lvl % 10 == 0) || line.contains('إجمالي') || line.contains('مجموع');
-
-              extractedRows.add(
-                EvolutionTableRow(
-                  level: lvl,
-                  costs: costs,
-                  originalCosts: originalCosts,
-                  textValues: textValues,
-                  isMilestone: isMilestone,
-                  isConfirmed: isConfirmed,
-                  notes: note,
-                ),
-              );
-              continue;
             }
+
+            final isMilestone =
+                (lvl % 10 == 0) ||
+                line.contains('إجمالي') ||
+                line.contains('مجموع');
+
+            extractedRows.add(
+              EvolutionTableRow(
+                level: lvl,
+                costs: costs,
+                originalCosts: originalCosts,
+                textValues: textValues,
+                isMilestone: isMilestone,
+                isConfirmed: isConfirmed,
+                notes: note,
+              ),
+            );
+            continue;
           }
         }
+      }
 
       // ب) النمط العادي: مستوى متبوع برقم أو علامة
-      final match = RegExp(r'(?:مستوى|Level|Lvl)?\s*(\d+)\s*[:|=|\s]\s*([0-9\.,]+|-|—|مجاني)', caseSensitive: false).firstMatch(normalizedLine);
+      final match = RegExp(
+        r'(?:مستوى|Level|Lvl)?\s*(\d+)\s*[:|=|\s]\s*([0-9\.,]+|-|—|مجاني)',
+        caseSensitive: false,
+      ).firstMatch(normalizedLine);
       if (match != null) {
         final lvl = int.tryParse(match.group(1)!);
         final valStr = match.group(2)!;
@@ -454,7 +513,8 @@ class OcrTabularGridParser {
             if (parsedNum != null) {
               costs[primaryResource] = parsedNum;
               if (detectedDiscount > 0.0 && detectedDiscount < 100.0) {
-                originalCosts[primaryResource] = (parsedNum / (1.0 - (detectedDiscount / 100.0))).round();
+                originalCosts[primaryResource] =
+                    (parsedNum / (1.0 - (detectedDiscount / 100.0))).round();
               }
             } else {
               textValues[primaryResource] = valStr;
@@ -463,7 +523,10 @@ class OcrTabularGridParser {
             }
           }
 
-          final isMilestone = (lvl % 10 == 0) || line.contains('إجمالي') || line.contains('مجموع');
+          final isMilestone =
+              (lvl % 10 == 0) ||
+              line.contains('إجمالي') ||
+              line.contains('مجموع');
 
           extractedRows.add(
             EvolutionTableRow(
@@ -488,7 +551,8 @@ class OcrTabularGridParser {
     if (extractedRows.isEmpty) {
       confidence = 0.0;
     } else {
-      final confirmedRate = (extractedRows.length - unconfirmedCount) / extractedRows.length;
+      final confirmedRate =
+          (extractedRows.length - unconfirmedCount) / extractedRows.length;
       confidence = double.parse((confirmedRate * 0.95).toStringAsFixed(2));
     }
 
@@ -539,7 +603,9 @@ class OcrTabularGridParser {
       rawOcrText: ocrText,
       hasMultiColumnLayout: columnResources.length > 1,
       errorMessage: errorMessage,
-      detectedDiscountPercentage: detectedDiscount > 0.0 ? detectedDiscount : null,
+      detectedDiscountPercentage: detectedDiscount > 0.0
+          ? detectedDiscount
+          : null,
     );
   }
 }
@@ -559,7 +625,9 @@ class OcrCardGridParser {
     // نمط البطاقة المعتمد في اللعبة:
     // ترتيب | اسم البطاقة | الخصائص | التأثير الخاص
     // مثال: 1 | قمع الحرب | 179.4% | احتمال 100% لنزع سلاح 10% من الجنود
-    final cardPattern = RegExp(r'^(\d+)\s*[|:,\t]\s*([^|:,\t]+)\s*[|:,\t]\s*([0-9\.,%]+)\s*(?:[|:,\t]\s*(.*))?$');
+    final cardPattern = RegExp(
+      r'^(\d+)\s*[|:,\t]\s*([^|:,\t]+)\s*[|:,\t]\s*([0-9\.,%]+)\s*(?:[|:,\t]\s*(.*))?$',
+    );
 
     for (final line in lines) {
       final match = cardPattern.firstMatch(line);
@@ -572,7 +640,8 @@ class OcrCardGridParser {
         final order = int.tryParse(orderStr ?? '') ?? (cards.length + 1);
 
         // تدقيق هل الخصائص أو الاسم يحتاج مراجعة
-        final isConfirmed = name.isNotEmpty && attrs.isNotEmpty && !name.contains('؟');
+        final isConfirmed =
+            name.isNotEmpty && attrs.isNotEmpty && !name.contains('؟');
 
         cards.add(
           EvolutionCardRecord(

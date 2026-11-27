@@ -47,7 +47,8 @@ Future<OcrResult> performBrowserOcr({
       final confidence = (decoded['confidence'] as num?)?.toDouble() ?? 0.0;
       return OcrResult.success(text, confidence);
     } else {
-      final err = decoded['error']?.toString() ?? 'فشل استخراج النصوص من الصورة';
+      final err =
+          decoded['error']?.toString() ?? 'فشل استخراج النصوص من الصورة';
       return OcrResult.failure(err);
     }
   } catch (e) {

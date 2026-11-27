@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+
 import 'evolution_table_models.dart';
 
 /// نوع المحتوى المستخرج من الصورة في مكتبة المعلومات
@@ -37,7 +38,8 @@ class EvolutionCardRecord {
   final int cardOrder; // ترتيب البطاقة (مثال: 1)
   final String cardName; // اسم البطاقة (مثال: «قمع الحرب»)
   final String fullAttributes; // الخصائص الكاملة (مثال: "179.4")
-  final String specialEffect; // التأثير الخاص (مثال: «احتمال 100% لنزع سلاح 10% من الجنود»)
+  final String
+  specialEffect; // التأثير الخاص (مثال: «احتمال 100% لنزع سلاح 10% من الجنود»)
   final String rawExtractedText; // النص الأصلي المستخرج
   final List<String> keywords; // الكلمات المفتاحية
   final String referenceImageId; // معرف الصورة المرجعية
@@ -84,17 +86,17 @@ class EvolutionCardRecord {
   }
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'cardOrder': cardOrder,
-        'cardName': cardName,
-        'fullAttributes': fullAttributes,
-        'specialEffect': specialEffect,
-        'rawExtractedText': rawExtractedText,
-        'keywords': keywords,
-        'referenceImageId': referenceImageId,
-        'isConfirmed': isConfirmed,
-        'extraFields': extraFields,
-      };
+    'id': id,
+    'cardOrder': cardOrder,
+    'cardName': cardName,
+    'fullAttributes': fullAttributes,
+    'specialEffect': specialEffect,
+    'rawExtractedText': rawExtractedText,
+    'keywords': keywords,
+    'referenceImageId': referenceImageId,
+    'isConfirmed': isConfirmed,
+    'extraFields': extraFields,
+  };
 
   factory EvolutionCardRecord.fromMap(Map<String, dynamic> map) {
     return EvolutionCardRecord(
@@ -104,13 +106,15 @@ class EvolutionCardRecord {
       fullAttributes: map['fullAttributes']?.toString() ?? '',
       specialEffect: map['specialEffect']?.toString() ?? '',
       rawExtractedText: map['rawExtractedText']?.toString() ?? '',
-      keywords: (map['keywords'] as List<dynamic>?)
+      keywords:
+          (map['keywords'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
           const [],
       referenceImageId: map['referenceImageId']?.toString() ?? '',
       isConfirmed: map['isConfirmed'] == true,
-      extraFields: (map['extraFields'] as Map<String, dynamic>?)?.map(
+      extraFields:
+          (map['extraFields'] as Map<String, dynamic>?)?.map(
             (k, v) => MapEntry(k, v?.toString() ?? ''),
           ) ??
           const {},
@@ -160,14 +164,14 @@ class KnowledgeQAItem {
   }
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'question': question,
-        'answer': answer,
-        'category': category,
-        'isConfirmed': isConfirmed,
-        'sourceEntityId': sourceEntityId,
-        'sourceField': sourceField,
-      };
+    'id': id,
+    'question': question,
+    'answer': answer,
+    'category': category,
+    'isConfirmed': isConfirmed,
+    'sourceEntityId': sourceEntityId,
+    'sourceField': sourceField,
+  };
 
   factory KnowledgeQAItem.fromMap(Map<String, dynamic> map) {
     return KnowledgeQAItem(
@@ -205,7 +209,8 @@ class KnowledgePost {
   final EvolutionTable? workingTable; // جدول التطوير المقترن كاملاً
   final String? associatedPersonName; // اسم الشخص المرتبط بالمحتوى (اختياري)
   final Map<String, bool> displayOptions; // خيارات ما سيظهر للاعبين قبل الحفظ
-  final List<int> targetKingdoms; // قائمة أرقام الممالك المحددة المصرح لها برؤية المحتوى
+  final List<int>
+  targetKingdoms; // قائمة أرقام الممالك المحددة المصرح لها برؤية المحتوى
   final double? originalDiscountPercentage; // نسبة الخصم الأصلية في الصورة
   final int version; // إصدار البيانات للكاش
   final DateTime createdAt;
@@ -249,10 +254,12 @@ class KnowledgePost {
 
   bool get isPublished => status == EvolutionTableStatus.published;
   bool get isApproved =>
-      status == EvolutionTableStatus.approved || status == EvolutionTableStatus.published;
+      status == EvolutionTableStatus.approved ||
+      status == EvolutionTableStatus.published;
   bool get isTargetedToKingdoms => targetKingdoms.isNotEmpty;
   bool get hasReferenceImage =>
-      (referenceImageBase64 != null && referenceImageBase64!.trim().isNotEmpty) ||
+      (referenceImageBase64 != null &&
+          referenceImageBase64!.trim().isNotEmpty) ||
       (imageUrl != null && imageUrl!.trim().isNotEmpty);
 
   /// فحص إمكانية الاطلاع للمستخدم وفق مملكته النشطة
@@ -324,37 +331,40 @@ class KnowledgePost {
   }
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'title': title,
-        'description': description,
-        'publisherName': publisherName,
-        'categoryId': categoryId,
-        'contentType': contentType.name,
-        'referenceImageBase64': referenceImageBase64,
-        'imageUrl': imageUrl,
-        'imageFileName': imageFileName,
-        'imageFingerprint': imageFingerprint,
-        'keywords': keywords,
-        'status': status.name,
-        'rawOcrText': rawOcrText,
-        'cards': cards.map((c) => c.toMap()).toList(),
-        'qaItems': qaItems.map((q) => q.toMap()).toList(),
-        'structuredText': structuredText,
-        'tableId': tableId,
-        'workingTable': workingTable?.toMap(),
-        'associatedPersonName': associatedPersonName,
-        'displayOptions': displayOptions,
-        'targetKingdoms': targetKingdoms,
-        'originalDiscountPercentage': originalDiscountPercentage,
-        'version': version,
-        'createdAt': createdAt.toIso8601String(),
-        'updatedAt': updatedAt.toIso8601String(),
-        'ownerUserId': ownerUserId,
-      };
+    'id': id,
+    'title': title,
+    'description': description,
+    'publisherName': publisherName,
+    'categoryId': categoryId,
+    'contentType': contentType.name,
+    'referenceImageBase64': referenceImageBase64,
+    'imageUrl': imageUrl,
+    'imageFileName': imageFileName,
+    'imageFingerprint': imageFingerprint,
+    'keywords': keywords,
+    'status': status.name,
+    'rawOcrText': rawOcrText,
+    'cards': cards.map((c) => c.toMap()).toList(),
+    'qaItems': qaItems.map((q) => q.toMap()).toList(),
+    'structuredText': structuredText,
+    'tableId': tableId,
+    'workingTable': workingTable?.toMap(),
+    'associatedPersonName': associatedPersonName,
+    'displayOptions': displayOptions,
+    'targetKingdoms': targetKingdoms,
+    'originalDiscountPercentage': originalDiscountPercentage,
+    'version': version,
+    'createdAt': createdAt.toIso8601String(),
+    'updatedAt': updatedAt.toIso8601String(),
+    'ownerUserId': ownerUserId,
+  };
 
   factory KnowledgePost.fromMap(Map<String, dynamic> map) {
-    final rawKingdoms = map['targetKingdoms'] ??
-        (map['displayOptions'] is Map ? map['displayOptions']['targetKingdoms'] : null);
+    final rawKingdoms =
+        map['targetKingdoms'] ??
+        (map['displayOptions'] is Map
+            ? map['displayOptions']['targetKingdoms']
+            : null);
     final List<int> parsedKingdoms = [];
     if (rawKingdoms is List) {
       for (final k in rawKingdoms) {
@@ -379,7 +389,8 @@ class KnowledgePost {
       imageUrl: map['imageUrl']?.toString(),
       imageFileName: map['imageFileName']?.toString(),
       imageFingerprint: map['imageFingerprint']?.toString(),
-      keywords: (map['keywords'] as List<dynamic>?)
+      keywords:
+          (map['keywords'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
           const [],
@@ -388,11 +399,15 @@ class KnowledgePost {
         orElse: () => EvolutionTableStatus.draft,
       ),
       rawOcrText: map['rawOcrText']?.toString() ?? '',
-      cards: (map['cards'] as List<dynamic>?)
-              ?.map((c) => EvolutionCardRecord.fromMap(c as Map<String, dynamic>))
+      cards:
+          (map['cards'] as List<dynamic>?)
+              ?.map(
+                (c) => EvolutionCardRecord.fromMap(c as Map<String, dynamic>),
+              )
               .toList() ??
           const [],
-      qaItems: (map['qaItems'] as List<dynamic>?)
+      qaItems:
+          (map['qaItems'] as List<dynamic>?)
               ?.map((q) => KnowledgeQAItem.fromMap(q as Map<String, dynamic>))
               .toList() ??
           const [],
@@ -404,7 +419,8 @@ class KnowledgePost {
             )
           : null,
       associatedPersonName: map['associatedPersonName']?.toString(),
-      displayOptions: (map['displayOptions'] as Map<String, dynamic>?)?.map(
+      displayOptions:
+          (map['displayOptions'] as Map<String, dynamic>?)?.map(
             (k, v) => MapEntry(k, v == true),
           ) ??
           const {
@@ -415,12 +431,14 @@ class KnowledgePost {
             'showQA': true,
           },
       targetKingdoms: parsedKingdoms,
-      originalDiscountPercentage:
-          (map['originalDiscountPercentage'] as num?)?.toDouble(),
+      originalDiscountPercentage: (map['originalDiscountPercentage'] as num?)
+          ?.toDouble(),
       version: (map['version'] as num?)?.toInt() ?? 1,
-      createdAt: DateTime.tryParse(map['createdAt']?.toString() ?? '') ??
+      createdAt:
+          DateTime.tryParse(map['createdAt']?.toString() ?? '') ??
           DateTime.now().toUtc(),
-      updatedAt: DateTime.tryParse(map['updatedAt']?.toString() ?? '') ??
+      updatedAt:
+          DateTime.tryParse(map['updatedAt']?.toString() ?? '') ??
           DateTime.now().toUtc(),
       ownerUserId: map['ownerUserId']?.toString() ?? '',
     );

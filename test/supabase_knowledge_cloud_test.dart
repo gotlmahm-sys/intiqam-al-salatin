@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -24,31 +25,35 @@ void main() {
 
   group('Supabase Knowledge Cloud & Multi-Owner Security Tests', () {
     test('1. KnowledgeRepositoryFactory creates Local repository when cloud is not configured', () {
-      final repo = KnowledgeRepositoryFactory.create(cacheService: cacheService, forceLocal: true);
+      final repo = KnowledgeRepositoryFactory.create(
+        cacheService: cacheService,
+        forceLocal: true,
+      );
       expect(repo, isA<KnowledgeBaseRepository>());
       expect(repo, isA<LocalKnowledgeBaseRepository>());
     });
 
-    test('2. ImageUploadResult correctly encapsulates success and error states', () {
-      final success = ImageUploadResult.success(
-        storagePath: 'user_123/post_abc.png',
-        signedUrl: 'https://example.com/signed/user_123/post_abc.png',
-      );
-      expect(success.isSuccess, isTrue);
-      expect(success.storagePath, 'user_123/post_abc.png');
-      expect(success.signedUrl, contains('signed'));
-      expect(success.errorMessage, isNull);
+    test(
+      '2. ImageUploadResult correctly encapsulates success and error states',
+      () {
+        final success = ImageUploadResult.success(
+          storagePath: 'user_123/post_abc.png',
+          signedUrl: 'https://example.com/signed/user_123/post_abc.png',
+        );
+        expect(success.isSuccess, isTrue);
+        expect(success.storagePath, 'user_123/post_abc.png');
+        expect(success.signedUrl, contains('signed'));
+        expect(success.errorMessage, isNull);
 
-      final fail = ImageUploadResult.failure('Network connection error');
-      expect(fail.isSuccess, isFalse);
-      expect(fail.storagePath, isNull);
-      expect(fail.errorMessage, 'Network connection error');
-    });
+        final fail = ImageUploadResult.failure('Network connection error');
+        expect(fail.isSuccess, isFalse);
+        expect(fail.storagePath, isNull);
+        expect(fail.errorMessage, 'Network connection error');
+      },
+    );
 
     test('3. Fallback behavior when Supabase is offline preserves full CRUD locally', () async {
-      final repo = SupabaseKnowledgeRepository(
-        cacheService: cacheService,
-      );
+      final repo = SupabaseKnowledgeRepository(cacheService: cacheService);
 
       // Create category locally
       final cat = await repo.findOrCreateCategory(
@@ -85,9 +90,7 @@ void main() {
     });
 
     test('4. RBAC: Non-owner cannot save or publish knowledge posts', () async {
-      final repo = SupabaseKnowledgeRepository(
-        cacheService: cacheService,
-      );
+      final repo = SupabaseKnowledgeRepository(cacheService: cacheService);
 
       final post = KnowledgePost(
         id: 'post_forbidden_1',
@@ -108,15 +111,16 @@ void main() {
       );
 
       expect(
-        () async => await repo.deletePost('post_forbidden_1', callerRole: AppRole.player),
+        () async => await repo.deletePost(
+          'post_forbidden_1',
+          callerRole: AppRole.player,
+        ),
         throwsA(isA<UnauthorizedOperationException>()),
       );
     });
 
     test('5. Multi-Owner Isolation: Drafts of Owner A are invisible to Owner B and Players', () async {
-      final repo = SupabaseKnowledgeRepository(
-        cacheService: cacheService,
-      );
+      final repo = SupabaseKnowledgeRepository(cacheService: cacheService);
 
       // Save Draft from Owner A
       final draftA = KnowledgePost(
@@ -175,9 +179,7 @@ void main() {
     });
 
     test('6. Flame Core (جوهر اللهب) strict separation: Data from flame core does not contaminate other posts', () async {
-      final repo = SupabaseKnowledgeRepository(
-        cacheService: cacheService,
-      );
+      final repo = SupabaseKnowledgeRepository(cacheService: cacheService);
 
       final flamePost = KnowledgePost(
         id: 'post_flame_core',
@@ -219,51 +221,57 @@ void main() {
       expect(fetchedCrystal.title, 'تطوير بلورة الصقيع');
     });
 
-    test('7. Local to Cloud migration correctly processes unmigrated posts', () async {
-      final repo = SupabaseKnowledgeRepository(
-        cacheService: cacheService,
-      );
+    test(
+      '7. Local to Cloud migration correctly processes unmigrated posts',
+      () async {
+        final repo = SupabaseKnowledgeRepository(cacheService: cacheService);
 
-      // Populate local storage with existing data
-      final localCat = {
-        'id': 'cat_local_migrated',
-        'name': 'مجموعة قديمة',
-        'description': 'وصف',
-        'publisherName': 'الناشر القديم',
-        'keywords': ['قديم'],
-        'isActive': true,
-        'createdAt': DateTime.now().toUtc().toIso8601String(),
-        'updatedAt': DateTime.now().toUtc().toIso8601String(),
-      };
-      await prefs.setString('knowledge_categories_v1', jsonEncode([localCat]));
+        // Populate local storage with existing data
+        final localCat = {
+          'id': 'cat_local_migrated',
+          'name': 'مجموعة قديمة',
+          'description': 'وصف',
+          'publisherName': 'الناشر القديم',
+          'keywords': ['قديم'],
+          'isActive': true,
+          'createdAt': DateTime.now().toUtc().toIso8601String(),
+          'updatedAt': DateTime.now().toUtc().toIso8601String(),
+        };
+        await prefs.setString(
+          'knowledge_categories_v1',
+          jsonEncode([localCat]),
+        );
 
-      final localPost = {
-        'id': 'post_local_migrated',
-        'title': 'منشور قديم محلي',
-        'description': 'وصف المنشور',
-        'publisherName': 'الناشر القديم',
-        'categoryId': 'cat_local_migrated',
-        'contentType': 'cardProperties',
-        'keywords': ['قديم'],
-        'status': 'published',
-        'rawOcrText': '',
-        'cards': [],
-        'qaItems': [],
-        'displayOptions': {'showImage': true},
-        'ownerUserId': 'owner_migration',
-        'createdAt': DateTime.now().toUtc().toIso8601String(),
-        'updatedAt': DateTime.now().toUtc().toIso8601String(),
-      };
-      await prefs.setString('knowledge_posts_v1', jsonEncode([localPost]));
+        final localPost = {
+          'id': 'post_local_migrated',
+          'title': 'منشور قديم محلي',
+          'description': 'وصف المنشور',
+          'publisherName': 'الناشر القديم',
+          'categoryId': 'cat_local_migrated',
+          'contentType': 'cardProperties',
+          'keywords': ['قديم'],
+          'status': 'published',
+          'rawOcrText': '',
+          'cards': [],
+          'qaItems': [],
+          'displayOptions': {'showImage': true},
+          'ownerUserId': 'owner_migration',
+          'createdAt': DateTime.now().toUtc().toIso8601String(),
+          'updatedAt': DateTime.now().toUtc().toIso8601String(),
+        };
+        await prefs.setString('knowledge_posts_v1', jsonEncode([localPost]));
 
-      // Verify that getPosts can read the local data
-      final postsBefore = await repo.getPosts(callerRole: AppRole.owner);
-      expect(postsBefore.any((p) => p.id == 'post_local_migrated'), isTrue);
+        // Verify that getPosts can read the local data
+        final postsBefore = await repo.getPosts(callerRole: AppRole.owner);
+        expect(postsBefore.any((p) => p.id == 'post_local_migrated'), isTrue);
 
-      // Attempt migration (when client is offline, it skips network upload gracefully)
-      final errors = await repo.migrateLocalDataToCloud(callerRole: AppRole.owner);
-      // When offline, migration logs or notices lack of cloud connection gracefully
-      expect(errors, isNotNull);
-    });
+        // Attempt migration (when client is offline, it skips network upload gracefully)
+        final errors = await repo.migrateLocalDataToCloud(
+          callerRole: AppRole.owner,
+        );
+        // When offline, migration logs or notices lack of cloud connection gracefully
+        expect(errors, isNotNull);
+      },
+    );
   });
 }

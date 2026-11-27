@@ -5,7 +5,8 @@ class SpeedupConsumptionRecord {
   final String id;
   final String? userId;
   final int? kingdomNumber;
-  final String speedupType; // 'universal', 'training', 'healing', 'building', 'boxes2h'
+  final String
+  speedupType; // 'universal', 'training', 'healing', 'building', 'boxes2h'
   final String tierKey; // 'm1', 'm5', 'm15', 'm30', 'h1', 'h2', 'h8', 'h12', 'h24', 'boxes2h'
   final int minutesPerUnit;
   final int quantity; // يجب أن تكون قيمة موجبة > 0
@@ -32,11 +33,13 @@ class SpeedupConsumptionRecord {
     bool? isSettled,
     this.settlementId,
     this.settledAt,
-  })  : minutesPerUnit = minutesPerUnit ?? _resolveMinutesFromTier(tierKey),
-        timestamp = timestamp ?? DateTime.now().toUtc(),
-        isSettled = isSettled ?? (warId == null) {
+  }) : minutesPerUnit = minutesPerUnit ?? _resolveMinutesFromTier(tierKey),
+       timestamp = timestamp ?? DateTime.now().toUtc(),
+       isSettled = isSettled ?? (warId == null) {
     if (quantity <= 0) {
-      throw ArgumentError('كمية التسريع المستهلكة يجب أن تكون أكبر من صفر (القيمة المدخلة: $quantity)');
+      throw ArgumentError(
+        'كمية التسريع المستهلكة يجب أن تكون أكبر من صفر (القيمة المدخلة: $quantity)',
+      );
     }
   }
 
@@ -140,11 +143,15 @@ class SpeedupConsumptionRecord {
 
   factory SpeedupConsumptionRecord.fromMap(Map<String, dynamic> map) {
     final rawQty = (map['quantity'] as num?)?.toInt() ?? 0;
-    final validQty = rawQty > 0 ? rawQty : 1; // حماية ضد البيانات التالفة القديمة
+    final validQty = rawQty > 0
+        ? rawQty
+        : 1; // حماية ضد البيانات التالفة القديمة
     final warIdVal = map['warId']?.toString();
     final isSettledVal = map['isSettled'] as bool? ?? (warIdVal == null);
     return SpeedupConsumptionRecord(
-      id: map['id']?.toString() ?? DateTime.now().millisecondsSinceEpoch.toString(),
+      id:
+          map['id']?.toString() ??
+          DateTime.now().millisecondsSinceEpoch.toString(),
       userId: map['userId']?.toString(),
       kingdomNumber: (map['kingdomNumber'] as num?)?.toInt(),
       speedupType: map['speedupType']?.toString() ?? 'universal',
@@ -153,7 +160,8 @@ class SpeedupConsumptionRecord {
       quantity: validQty,
       battleTitle: map['battleTitle']?.toString() ?? '',
       timestamp: map['timestamp'] != null
-          ? DateTime.tryParse(map['timestamp'].toString())?.toUtc() ?? DateTime.now().toUtc()
+          ? DateTime.tryParse(map['timestamp'].toString())?.toUtc() ??
+                DateTime.now().toUtc()
           : DateTime.now().toUtc(),
       notes: map['notes']?.toString(),
       warId: warIdVal,
@@ -168,7 +176,9 @@ class SpeedupConsumptionRecord {
   String toJson() => json.encode(toMap());
 
   factory SpeedupConsumptionRecord.fromJson(String source) =>
-      SpeedupConsumptionRecord.fromMap(json.decode(source) as Map<String, dynamic>);
+      SpeedupConsumptionRecord.fromMap(
+        json.decode(source) as Map<String, dynamic>,
+      );
 
   SpeedupConsumptionRecord copyWith({
     String? id,

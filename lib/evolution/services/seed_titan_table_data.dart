@@ -7,38 +7,40 @@ class SeedTitanTableData {
   static const String tableId = 'table_titan_discount_350';
 
   static EvolutionCategory get titanCategory => EvolutionCategory(
-        id: categoryId,
-        name: 'تطوير المارد',
-        description: 'جداول ترقيات وتكاليف المارد التكتيكي ومستويات اللهب حتى المستوى 350',
-        isActive: true,
-        createdAt: DateTime.utc(2026, 10, 25),
-        updatedAt: DateTime.utc(2026, 10, 25),
-      );
+    id: categoryId,
+    name: 'تطوير المارد',
+    description:
+        'جداول ترقيات وتكاليف المارد التكتيكي ومستويات اللهب حتى المستوى 350',
+    isActive: true,
+    createdAt: DateTime.utc(2026, 10, 25),
+    updatedAt: DateTime.utc(2026, 10, 25),
+  );
 
   static EvolutionCategory get castleCategory => EvolutionCategory(
-        id: 'cat_castle_evolution',
-        name: 'تطوير القلاع',
-        description: 'جداول ترقيات وتكاليف مباني القلعة التكتيكية والموارد الأساسية',
-        isActive: true,
-        createdAt: DateTime.utc(2026, 10, 25),
-        updatedAt: DateTime.utc(2026, 10, 25),
-      );
+    id: 'cat_castle_evolution',
+    name: 'تطوير القلاع',
+    description:
+        'جداول ترقيات وتكاليف مباني القلعة التكتيكية والموارد الأساسية',
+    isActive: true,
+    createdAt: DateTime.utc(2026, 10, 25),
+    updatedAt: DateTime.utc(2026, 10, 25),
+  );
 
   static EvolutionCategory get heroRankCategory => EvolutionCategory(
-        id: 'cat_hero_rank',
-        name: 'مقام البطل',
-        description: 'جداول ترقيات وتكاليف مقام البطل وشارات الشجاعة',
-        isActive: true,
-        createdAt: DateTime.utc(2026, 10, 25),
-        updatedAt: DateTime.utc(2026, 10, 25),
-      );
+    id: 'cat_hero_rank',
+    name: 'مقام البطل',
+    description: 'جداول ترقيات وتكاليف مقام البطل وشارات الشجاعة',
+    isActive: true,
+    createdAt: DateTime.utc(2026, 10, 25),
+    updatedAt: DateTime.utc(2026, 10, 25),
+  );
 
   static List<EvolutionCategory> get defaultCategories => [
-        titanCategory,
-        castleCategory,
-        heroRankCategory,
-        SeedTitan300TableData.ayooshCategory,
-      ];
+    titanCategory,
+    castleCategory,
+    heroRankCategory,
+    SeedTitan300TableData.ayooshCategory,
+  ];
 
   static EvolutionTable createTitanDiscount350Table({
     String ownerUserId = 'owner-admin',
@@ -542,7 +544,9 @@ class SeedTitanTableData {
             textValues: r.textValues,
             isMilestone: r.isMilestone,
             isConfirmed: true,
-            notes: r.isMilestone ? 'إجمالي بدون تخفيض للمستوى ${r.level}' : null,
+            notes: r.isMilestone
+                ? 'إجمالي بدون تخفيض للمستوى ${r.level}'
+                : null,
           ),
         );
       }
@@ -680,7 +684,8 @@ class SeedTitanTableData {
       categoryId: 'cat_hero_rank',
       tableName: 'جدول مقام البطل',
       evolutionType: 'مقام البطل',
-      description: 'جدول ترقيات مقام البطل وتكاليف الشارات واللهب والذهب حتى المستوى 10',
+      description:
+          'جدول ترقيات مقام البطل وتكاليف الشارات واللهب والذهب حتى المستوى 10',
       imageFileName: 'hero_rank_table.jpg',
       status: EvolutionTableStatus.published,
       levelMeaning: LevelCostMeaning.transitionToLevel,
@@ -703,12 +708,12 @@ class SeedTitanTableData {
 
   /// قائمة الجداول الافتراضية الجاهزة في النظام
   static List<EvolutionTable> get defaultTables => [
-        SeedTitan300TableData.createTitanDiscount1To300Table(
-          status: EvolutionTableStatus.draft,
-        ),
-        createTitanDiscount350Table(),
-        createTitanNoDiscountTable(),
-        createCastleUpgradeTable(),
-        createHeroRankTable(),
-      ];
+    SeedTitan300TableData.createTitanDiscount1To300Table(
+      status: EvolutionTableStatus.draft,
+    ),
+    createTitanDiscount350Table(),
+    createTitanNoDiscountTable(),
+    createCastleUpgradeTable(),
+    createHeroRankTable(),
+  ];
 }

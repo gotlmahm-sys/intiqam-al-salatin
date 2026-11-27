@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+
 import '../../rbac/models/rbac_models.dart';
 
 /// حالات طلب اعتماد صاحب المملكة
@@ -122,7 +123,9 @@ class KingdomOwnerApprovalRequest {
       'reviewed_at': reviewedAt?.toIso8601String(),
       'reviewed_by': reviewedBy,
       'rejection_reason': rejectionReason,
-      'notes': notes != null && notes!.length > 200 ? notes!.substring(0, 200) : notes,
+      'notes': notes != null && notes!.length > 200
+          ? notes!.substring(0, 200)
+          : notes,
       'line_id': lineId,
       'whatsapp_number': whatsappNumber,
       'qr_code_url': qrCodeUrl,
@@ -131,7 +134,8 @@ class KingdomOwnerApprovalRequest {
   }
 
   factory KingdomOwnerApprovalRequest.fromMap(Map<String, dynamic> map) {
-    final imgs = (map['attached_images'] as List?)
+    final imgs =
+        (map['attached_images'] as List?)
             ?.map((e) => e.toString())
             .take(5)
             .toList() ??
@@ -143,8 +147,12 @@ class KingdomOwnerApprovalRequest {
       userDisplayName: map['user_display_name']?.toString(),
       kingdomId: map['kingdom_id']?.toString() ?? '',
       status: ApprovalStatus.fromKey(map['status']?.toString()),
-      requestedAt: DateTime.tryParse(map['requested_at']?.toString() ?? '') ?? DateTime.now(),
-      reviewedAt: map['reviewed_at'] != null ? DateTime.tryParse(map['reviewed_at'].toString()) : null,
+      requestedAt:
+          DateTime.tryParse(map['requested_at']?.toString() ?? '') ??
+          DateTime.now(),
+      reviewedAt: map['reviewed_at'] != null
+          ? DateTime.tryParse(map['reviewed_at'].toString())
+          : null,
       reviewedBy: map['reviewed_by']?.toString(),
       rejectionReason: map['rejection_reason']?.toString(),
       notes: map['notes']?.toString(),
@@ -252,9 +260,18 @@ class KingdomJoinRequest {
       kingdomNumber: (map['kingdom_number'] as num?)?.toInt() ?? 0,
       targetCoordinatorId: map['target_coordinator_id']?.toString(),
       status: ApprovalStatus.fromKey(map['status']?.toString()),
-      assignedRole: map['assigned_role'] != null ? AppRole.values.firstWhere((r) => r.name == map['assigned_role'], orElse: () => AppRole.player) : null,
-      requestedAt: DateTime.tryParse(map['requested_at']?.toString() ?? '') ?? DateTime.now(),
-      reviewedAt: map['reviewed_at'] != null ? DateTime.tryParse(map['reviewed_at'].toString()) : null,
+      assignedRole: map['assigned_role'] != null
+          ? AppRole.values.firstWhere(
+              (r) => r.name == map['assigned_role'],
+              orElse: () => AppRole.player,
+            )
+          : null,
+      requestedAt:
+          DateTime.tryParse(map['requested_at']?.toString() ?? '') ??
+          DateTime.now(),
+      reviewedAt: map['reviewed_at'] != null
+          ? DateTime.tryParse(map['reviewed_at'].toString())
+          : null,
       reviewedBy: map['reviewed_by']?.toString(),
       rejectionReason: map['rejection_reason']?.toString(),
       notes: map['notes']?.toString(),

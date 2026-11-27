@@ -82,13 +82,20 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
     try {
       final cats = await _repo.getCategories();
       final activeKingdom = ActiveKingdomService.instance.activeKingdomNumber;
-      final cachedPosts = _cacheService.getCachedQueryResult('all_published_posts_$activeKingdom', 1);
+      final cachedPosts = _cacheService.getCachedQueryResult(
+        'all_published_posts_$activeKingdom',
+        1,
+      );
       final List<KnowledgePost> posts;
       if (cachedPosts != null) {
         posts = cachedPosts;
       } else {
         posts = await _repo.getPosts(userKingdomNumber: activeKingdom);
-        _cacheService.cacheQueryResult('all_published_posts_$activeKingdom', 1, posts);
+        _cacheService.cacheQueryResult(
+          'all_published_posts_$activeKingdom',
+          1,
+          posts,
+        );
       }
 
       setState(() {
@@ -111,7 +118,9 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
   /// التحقق من معدل الطلبات للاعب (50 طلب بالدقيقة)
   bool _checkRateLimit() {
     final session = SupabaseAuthService.instance.currentSession;
-    final playerId = session.userId.isNotEmpty ? session.userId : 'guest_player';
+    final playerId = session.userId.isNotEmpty
+        ? session.userId
+        : 'guest_player';
 
     final status = _rateLimiter.checkAndRecord(playerId);
     if (!status.isAllowed) {
@@ -152,12 +161,15 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
         // حظر المسودات والمحتوى المخفي للاعبين
         if (!isOwner && !p.isPublished) return false;
         // عزل الممالك للاعبين
-        if (!isOwner && !p.canViewForKingdom(activeKingdom, isOwner: false)) return false;
+        if (!isOwner && !p.canViewForKingdom(activeKingdom, isOwner: false))
+          return false;
 
-        if (_selectedCategoryId != null && p.categoryId != _selectedCategoryId) {
+        if (_selectedCategoryId != null &&
+            p.categoryId != _selectedCategoryId) {
           return false;
         }
-        if (_selectedPublisher != null && p.publisherName != _selectedPublisher) {
+        if (_selectedPublisher != null &&
+            p.publisherName != _selectedPublisher) {
           return false;
         }
         if (normQuery.isEmpty) return true;
@@ -165,55 +177,106 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
         final titleNorm = InputUtils.normalizeArabicSearchQuery(p.title);
         final descNorm = InputUtils.normalizeArabicSearchQuery(p.description);
         final pubNorm = InputUtils.normalizeArabicSearchQuery(p.publisherName);
-        final personNorm = InputUtils.normalizeArabicSearchQuery(p.associatedPersonName ?? '');
+        final personNorm = InputUtils.normalizeArabicSearchQuery(
+          p.associatedPersonName ?? '',
+        );
         final ocrNorm = InputUtils.normalizeArabicSearchQuery(p.rawOcrText);
 
-        final matchesBasic = titleNorm.contains(normQuery) ||
+        final matchesBasic =
+            titleNorm.contains(normQuery) ||
             descNorm.contains(normQuery) ||
             pubNorm.contains(normQuery) ||
             personNorm.contains(normQuery) ||
             ocrNorm.contains(normQuery) ||
-            p.keywords.any((k) => InputUtils.normalizeArabicSearchQuery(k).contains(normQuery));
+            p.keywords.any(
+              (k) =>
+                  InputUtils.normalizeArabicSearchQuery(k).contains(normQuery),
+            );
 
         if (matchesBasic) return true;
 
-        final categoryMatch = _categories.any((c) =>
-            c.id == p.categoryId &&
-            InputUtils.normalizeArabicSearchQuery(c.name).contains(normQuery));
+        final categoryMatch = _categories.any(
+          (c) =>
+              c.id == p.categoryId &&
+              InputUtils.normalizeArabicSearchQuery(c.name).contains(normQuery),
+        );
         if (categoryMatch) return true;
 
-        final inCards = p.cards.any((c) =>
-            InputUtils.normalizeArabicSearchQuery(c.cardName).contains(normQuery) ||
-            InputUtils.normalizeArabicSearchQuery(c.specialEffect).contains(normQuery) ||
-            InputUtils.normalizeArabicSearchQuery(c.fullAttributes).contains(normQuery) ||
-            c.keywords.any((k) => InputUtils.normalizeArabicSearchQuery(k).contains(normQuery)));
+        final inCards = p.cards.any(
+          (c) =>
+              InputUtils.normalizeArabicSearchQuery(c.cardName)
+                  .contains(normQuery) ||
+              InputUtils.normalizeArabicSearchQuery(c.specialEffect)
+                  .contains(normQuery) ||
+              InputUtils.normalizeArabicSearchQuery(c.fullAttributes)
+                  .contains(normQuery) ||
+              c.keywords.any(
+                (k) =>
+                    InputUtils.normalizeArabicSearchQuery(k)
+                        .contains(normQuery),
+              ),
+        );
         if (inCards) return true;
 
-        final inQA = p.qaItems.any((qa) =>
-            InputUtils.normalizeArabicSearchQuery(qa.question).contains(normQuery) ||
-            InputUtils.normalizeArabicSearchQuery(qa.answer).contains(normQuery));
+        final inQA = p.qaItems.any(
+          (qa) =>
+              InputUtils.normalizeArabicSearchQuery(qa.question)
+                  .contains(normQuery) ||
+              InputUtils.normalizeArabicSearchQuery(qa.answer)
+                  .contains(normQuery),
+        );
         if (inQA) return true;
 
         if (p.structuredText != null &&
-            InputUtils.normalizeArabicSearchQuery(p.structuredText!).contains(normQuery)) {
+            InputUtils.normalizeArabicSearchQuery(p.structuredText!)
+                .contains(normQuery)) {
           return true;
         }
 
         if (p.workingTable != null) {
           final t = p.workingTable!;
-          final tableMatch = InputUtils.normalizeArabicSearchQuery(t.tableName).contains(normQuery) ||
-              InputUtils.normalizeArabicSearchQuery(t.evolutionType).contains(normQuery) ||
-              (t.description != null && InputUtils.normalizeArabicSearchQuery(t.description!).contains(normQuery)) ||
-              InputUtils.normalizeArabicSearchQuery(t.publisherName).contains(normQuery) ||
-              (t.sourceUrl != null && InputUtils.normalizeArabicSearchQuery(t.sourceUrl!).contains(normQuery)) ||
-              t.synonyms.any((s) => InputUtils.normalizeArabicSearchQuery(s).contains(normQuery)) ||
-              t.keywords.any((k) => InputUtils.normalizeArabicSearchQuery(k).contains(normQuery)) ||
-              t.resources.any((r) => InputUtils.normalizeArabicSearchQuery(r).contains(normQuery)) ||
+          final tableMatch =
+              InputUtils.normalizeArabicSearchQuery(t.tableName)
+                  .contains(normQuery) ||
+              InputUtils.normalizeArabicSearchQuery(t.evolutionType)
+                  .contains(normQuery) ||
+              (t.description != null &&
+                  InputUtils.normalizeArabicSearchQuery(t.description!)
+                      .contains(normQuery)) ||
+              InputUtils.normalizeArabicSearchQuery(t.publisherName)
+                  .contains(normQuery) ||
+              (t.sourceUrl != null &&
+                  InputUtils.normalizeArabicSearchQuery(t.sourceUrl!)
+                      .contains(normQuery)) ||
+              t.synonyms.any(
+                (s) =>
+                    InputUtils.normalizeArabicSearchQuery(s)
+                        .contains(normQuery),
+              ) ||
+              t.keywords.any(
+                (k) =>
+                    InputUtils.normalizeArabicSearchQuery(k)
+                        .contains(normQuery),
+              ) ||
+              t.resources.any(
+                (r) =>
+                    InputUtils.normalizeArabicSearchQuery(r)
+                        .contains(normQuery),
+              ) ||
               t.rows.any((row) {
-                final labelMatch = row.rowLabel != null && InputUtils.normalizeArabicSearchQuery(row.rowLabel!).contains(normQuery);
+                final labelMatch =
+                    row.rowLabel != null &&
+                    InputUtils.normalizeArabicSearchQuery(row.rowLabel!)
+                        .contains(normQuery);
                 final levelMatch = row.level.toString() == normQuery;
-                final textMatch = row.textValues.values.any((tv) => InputUtils.normalizeArabicSearchQuery(tv).contains(normQuery));
-                final costMatch = row.costs.values.any((c) => c.toString() == normQuery);
+                final textMatch = row.textValues.values.any(
+                  (tv) =>
+                      InputUtils.normalizeArabicSearchQuery(tv)
+                          .contains(normQuery),
+                );
+                final costMatch = row.costs.values.any(
+                  (c) => c.toString() == normQuery,
+                );
                 return labelMatch || levelMatch || textMatch || costMatch;
               });
           if (tableMatch) return true;
@@ -224,7 +287,9 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
 
       if (_filteredPosts.isNotEmpty) {
         _selectedPost = _filteredPosts.first;
-        _selectedCard = _selectedPost!.cards.isNotEmpty ? _selectedPost!.cards.first : null;
+        _selectedCard = _selectedPost!.cards.isNotEmpty
+            ? _selectedPost!.cards.first
+            : null;
       } else {
         _selectedPost = null;
         _selectedCard = null;
@@ -246,7 +311,9 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final cardBg = isDark ? AppColors.darkSurface : AppColors.lightSurface;
-    final textMuted = isDark ? const Color(0xFF909BB0) : const Color(0xFF64748B);
+    final textMuted = isDark
+        ? const Color(0xFF909BB0)
+        : const Color(0xFF64748B);
 
     return Scaffold(
       appBar: AppBar(
@@ -255,7 +322,9 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
           IconButton(
             tooltip: widget.isDarkMode ? 'الوضع الفاتح' : 'الوضع الداكن',
             icon: Icon(
-              widget.isDarkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+              widget.isDarkMode
+                  ? Icons.light_mode_outlined
+                  : Icons.dark_mode_outlined,
             ),
             onPressed: widget.onToggleTheme,
           ),
@@ -347,7 +416,9 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
       decoration: BoxDecoration(
         color: cardBg,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.primaryBronze.withValues(alpha: 0.3)),
+        border: Border.all(
+          color: AppColors.primaryBronze.withValues(alpha: 0.3),
+        ),
       ),
       child: TextField(
         key: const Key('knowledge_search_input'),
@@ -420,7 +491,10 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                const Text('الناشر: ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                const Text(
+                  'الناشر: ',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                ),
                 ...publishers.map((pub) {
                   final isSel = _selectedPublisher == pub;
                   return Padding(
@@ -451,8 +525,10 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
     Color textMuted, {
     bool isFirstPost = false,
   }) {
-    final hasImage = post.hasReferenceImage ||
-        (post.referenceImageBase64 != null && post.referenceImageBase64!.isNotEmpty) ||
+    final hasImage =
+        post.hasReferenceImage ||
+        (post.referenceImageBase64 != null &&
+            post.referenceImageBase64!.isNotEmpty) ||
         (post.imageFingerprint != null && post.imageFingerprint!.isNotEmpty);
 
     return Container(
@@ -461,7 +537,9 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
       decoration: BoxDecoration(
         color: cardBg,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.primaryBronze.withValues(alpha: 0.4)),
+        border: Border.all(
+          color: AppColors.primaryBronze.withValues(alpha: 0.4),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -480,7 +558,9 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
                 children: [
                   Text(
                     post.title,
-                    key: isFirstPost ? const Key('knowledge_post_title') : Key('title_${post.id}'),
+                    key: isFirstPost
+                        ? const Key('knowledge_post_title')
+                        : Key('title_${post.id}'),
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
@@ -488,28 +568,41 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.primaryBronze.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(4),
-                      border: Border.all(color: AppColors.primaryBronze.withValues(alpha: 0.4)),
+                      border: Border.all(
+                        color: AppColors.primaryBronze.withValues(alpha: 0.4),
+                      ),
                     ),
                     child: Text(
                       post.contentType.labelArabic,
-                      style: const TextStyle(fontSize: 10, color: AppColors.primaryGold),
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: AppColors.primaryGold,
+                      ),
                     ),
                   ),
                 ],
               ),
               if (hasImage) ...[
                 ElevatedButton.icon(
-                  key: isFirstPost ? const Key('view_reference_image_btn') : Key('view_img_${post.id}'),
+                  key: isFirstPost
+                      ? const Key('view_reference_image_btn')
+                      : Key('view_img_${post.id}'),
                   icon: const Icon(Icons.image, size: 16),
                   label: const Text('الصورة المرجعية'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primaryBronze,
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
                   ),
                   onPressed: () => _openImageViewer(post),
                 ),
@@ -519,7 +612,9 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
           const SizedBox(height: 6),
           Text(
             'الناشر: ${post.publisherName}',
-            key: isFirstPost ? const Key('knowledge_post_publisher') : Key('publisher_${post.id}'),
+            key: isFirstPost
+                ? const Key('knowledge_post_publisher')
+                : Key('publisher_${post.id}'),
             style: TextStyle(fontSize: 12, color: textMuted),
           ),
           if (post.associatedPersonName != null &&
@@ -527,7 +622,11 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
             const SizedBox(height: 4),
             Row(
               children: [
-                const Icon(Icons.person, size: 14, color: AppColors.primaryGold),
+                const Icon(
+                  Icons.person,
+                  size: 14,
+                  color: AppColors.primaryGold,
+                ),
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text(
@@ -561,13 +660,18 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
             builder: (context, constraints) {
               final isMobile = constraints.maxWidth <= 500;
 
-              if (hasImage && post.contentType != KnowledgeContentType.imageOnly) {
+              if (hasImage &&
+                  post.contentType != KnowledgeContentType.imageOnly) {
                 if (isMobile) {
                   // عرض الهاتف: مكدس رأسياً لمنع أي تجاوز (Overflow)
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _buildThumbnailWidget(post, width: double.infinity, height: 160),
+                      _buildThumbnailWidget(
+                        post,
+                        width: double.infinity,
+                        height: 160,
+                      ),
                       const SizedBox(height: 12),
                       _buildPostContentBody(post, textMuted),
                     ],
@@ -579,9 +683,7 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
                     children: [
                       _buildThumbnailWidget(post, width: 140, height: 140),
                       const SizedBox(width: 16),
-                      Expanded(
-                        child: _buildPostContentBody(post, textMuted),
-                      ),
+                      Expanded(child: _buildPostContentBody(post, textMuted)),
                     ],
                   );
                 }
@@ -600,9 +702,11 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
   }
 
   Widget _buildPostContentBody(KnowledgePost post, Color textMuted) {
-    if (post.contentType == KnowledgeContentType.cardProperties && post.cards.isNotEmpty) {
+    if (post.contentType == KnowledgeContentType.cardProperties &&
+        post.cards.isNotEmpty) {
       return _buildCardsSection(post, textMuted);
-    } else if (post.contentType == KnowledgeContentType.questionAnswer && post.qaItems.isNotEmpty) {
+    } else if (post.contentType == KnowledgeContentType.questionAnswer &&
+        post.qaItems.isNotEmpty) {
       return _buildQASection(post, textMuted);
     } else if (post.contentType == KnowledgeContentType.evolutionTable) {
       return _buildEvolutionTableSummarySection(post, textMuted);
@@ -619,13 +723,19 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
         ),
       );
     } else if (post.description.isNotEmpty) {
-      return Text(post.description, style: const TextStyle(fontSize: 13, height: 1.4));
+      return Text(
+        post.description,
+        style: const TextStyle(fontSize: 13, height: 1.4),
+      );
     } else {
       return const Text('لا توجد بيانات معتمدة لهذه المعلومة');
     }
   }
 
-  Widget _buildEvolutionTableSummarySection(KnowledgePost post, Color textMuted) {
+  Widget _buildEvolutionTableSummarySection(
+    KnowledgePost post,
+    Color textMuted,
+  ) {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
@@ -638,19 +748,30 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
         children: [
           Row(
             children: [
-              const Icon(Icons.table_chart_rounded, size: 16, color: AppColors.primaryGold),
+              const Icon(
+                Icons.table_chart_rounded,
+                size: 16,
+                color: AppColors.primaryGold,
+              ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   'جدول رقمي: ${post.title}',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.primaryGold),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                    color: AppColors.primaryGold,
+                  ),
                 ),
               ),
             ],
           ),
           if (post.description.isNotEmpty) ...[
             const SizedBox(height: 4),
-            Text(post.description, style: TextStyle(fontSize: 12, color: textMuted)),
+            Text(
+              post.description,
+              style: TextStyle(fontSize: 12, color: textMuted),
+            ),
           ],
           if (post.cards.isNotEmpty) ...[
             const SizedBox(height: 8),
@@ -661,7 +782,11 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
     );
   }
 
-  Widget _buildThumbnailWidget(KnowledgePost post, {required double width, required double height}) {
+  Widget _buildThumbnailWidget(
+    KnowledgePost post, {
+    required double width,
+    required double height,
+  }) {
     final bytes = _safeDecodeBase64(post.referenceImageBase64);
     return InkWell(
       key: Key('post_image_thumb_${post.id}'),
@@ -673,7 +798,9 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
         decoration: BoxDecoration(
           color: Colors.black26,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppColors.primaryBronze.withValues(alpha: 0.5)),
+          border: Border.all(
+            color: AppColors.primaryBronze.withValues(alpha: 0.5),
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: Stack(
@@ -683,7 +810,8 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
               Image.memory(
                 bytes,
                 fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => _buildPlaceholderThumb(post),
+                errorBuilder: (context, error, stackTrace) =>
+                    _buildPlaceholderThumb(post),
               )
             else
               _buildPlaceholderThumb(post),
@@ -701,7 +829,10 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
                   children: [
                     Icon(Icons.zoom_in, size: 12, color: Colors.white),
                     SizedBox(width: 2),
-                    Text('معاينة', style: TextStyle(color: Colors.white, fontSize: 10)),
+                    Text(
+                      'معاينة',
+                      style: TextStyle(color: Colors.white, fontSize: 10),
+                    ),
                   ],
                 ),
               ),
@@ -717,7 +848,11 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.image_outlined, size: 28, color: AppColors.primaryBronze),
+          const Icon(
+            Icons.image_outlined,
+            size: 28,
+            color: AppColors.primaryBronze,
+          ),
           const SizedBox(height: 4),
           Text(
             post.imageFileName ?? 'صورة مرجعية',
@@ -795,7 +930,10 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
           value: _selectedQuestionKey ?? 'all_info',
           decoration: InputDecoration(
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 8,
+            ),
           ),
           items: dynamicQuestions.map((q) {
             return DropdownMenuItem<String>(
@@ -848,11 +986,19 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
     if (questionKey == 'what_name') {
       return _buildAnswerTile('اسم البطاقة', card.cardName, Icons.badge);
     } else if (questionKey == 'what_attributes') {
-      return _buildAnswerTile('الخصائص الكاملة', card.fullAttributes, Icons.bar_chart);
+      return _buildAnswerTile(
+        'الخصائص الكاملة',
+        card.fullAttributes,
+        Icons.bar_chart,
+      );
     } else if (questionKey == 'what_effect') {
       return _buildAnswerTile('التأثير الخاص', card.specialEffect, Icons.bolt);
     } else if (questionKey == 'what_order') {
-      return _buildAnswerTile('ترتيب البطاقة', 'رقم ${card.cardOrder}', Icons.format_list_numbered);
+      return _buildAnswerTile(
+        'ترتيب البطاقة',
+        'رقم ${card.cardOrder}',
+        Icons.format_list_numbered,
+      );
     }
 
     // العرض الكامل
@@ -862,7 +1008,9 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
       decoration: BoxDecoration(
         color: AppColors.primaryBronze.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.primaryBronze.withValues(alpha: 0.2)),
+        border: Border.all(
+          color: AppColors.primaryBronze.withValues(alpha: 0.2),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -885,7 +1033,10 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
                 child: Text(
                   card.cardName,
                   key: const Key('card_name_display'),
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -894,19 +1045,28 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
           const SizedBox(height: 10),
           Row(
             children: [
-              const Text('الخصائص الكاملة: ', style: TextStyle(fontWeight: FontWeight.bold)),
+              const Text(
+                'الخصائص الكاملة: ',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               Expanded(
                 child: Text(
                   card.fullAttributes,
                   key: const Key('card_attributes_display'),
-                  style: const TextStyle(color: AppColors.primaryGold, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    color: AppColors.primaryGold,
+                    fontWeight: FontWeight.bold,
+                  ),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 8),
-          const Text('التأثير الخاص:', style: TextStyle(fontWeight: FontWeight.bold)),
+          const Text(
+            'التأثير الخاص:',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
           const SizedBox(height: 2),
           Text(
             card.specialEffect,
@@ -936,11 +1096,17 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                Text(
+                  title,
+                  style: const TextStyle(fontSize: 12, color: Colors.grey),
+                ),
                 const SizedBox(height: 4),
                 Text(
                   answer,
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ],
             ),
@@ -1000,12 +1166,18 @@ class _KnowledgeLibraryScreenState extends State<KnowledgeLibraryScreen> {
             children: [
               Text(
                 'س: ${qa.question}',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
               ),
               const SizedBox(height: 4),
               Text(
                 'ج: ${qa.answer}',
-                style: const TextStyle(color: AppColors.primaryGold, fontSize: 13),
+                style: const TextStyle(
+                  color: AppColors.primaryGold,
+                  fontSize: 13,
+                ),
               ),
             ],
           ),

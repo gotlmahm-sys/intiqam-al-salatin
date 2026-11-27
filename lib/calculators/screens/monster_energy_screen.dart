@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../theme.dart';
 import '../monster_energy_calculator_engine.dart';
 
@@ -46,8 +47,10 @@ class _MonsterEnergyScreenState extends State<MonsterEnergyScreen> {
   }
 
   void _recalculate() {
-    final curStamina = int.tryParse(_currentStaminaController.text.trim()) ?? 120;
-    final reduction = int.tryParse(_staminaReductionController.text.trim()) ?? 0;
+    final curStamina =
+        int.tryParse(_currentStaminaController.text.trim()) ?? 120;
+    final reduction =
+        int.tryParse(_staminaReductionController.text.trim()) ?? 0;
     final p10 = int.tryParse(_potion10Controller.text.trim()) ?? 0;
     final p50 = int.tryParse(_potion50Controller.text.trim()) ?? 0;
     final p100 = int.tryParse(_potion100Controller.text.trim()) ?? 0;
@@ -86,7 +89,9 @@ class _MonsterEnergyScreenState extends State<MonsterEnergyScreen> {
     final isDark = widget.isDarkMode;
     final cardBg = isDark ? AppColors.darkSurface : AppColors.lightSurface;
     final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
-    final textMuted = isDark ? const Color(0xFF909BB0) : const Color(0xFF64748B);
+    final textMuted = isDark
+        ? const Color(0xFF909BB0)
+        : const Color(0xFF64748B);
 
     final res = _result;
 
@@ -102,7 +107,9 @@ class _MonsterEnergyScreenState extends State<MonsterEnergyScreen> {
           if (widget.onToggleTheme != null)
             IconButton(
               tooltip: isDark ? 'الوضع الفاتح' : 'الوضع الداكن',
-              icon: Icon(isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+              icon: Icon(
+                isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+              ),
               onPressed: widget.onToggleTheme,
             ),
         ],
@@ -131,12 +138,20 @@ class _MonsterEnergyScreenState extends State<MonsterEnergyScreen> {
                         children: [
                           const Text(
                             'مستوى الوحش المستهدف',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
                           ),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
                             decoration: BoxDecoration(
-                              color: AppColors.primaryBronze.withValues(alpha: 0.15),
+                              color: AppColors.primaryBronze.withValues(
+                                alpha: 0.15,
+                              ),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
@@ -171,7 +186,11 @@ class _MonsterEnergyScreenState extends State<MonsterEnergyScreen> {
                             ),
                             Text(
                               'الخبرة التقريبية: ${res.xpPerMonster} XP',
-                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.statusSuccess),
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.statusSuccess,
+                              ),
                             ),
                           ],
                         ),
@@ -194,7 +213,10 @@ class _MonsterEnergyScreenState extends State<MonsterEnergyScreen> {
                     children: [
                       const Text(
                         'بيانات الطاقة والخصومات',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
                       ),
                       const SizedBox(height: 10),
                       Row(
@@ -231,7 +253,10 @@ class _MonsterEnergyScreenState extends State<MonsterEnergyScreen> {
                       const SizedBox(height: 12),
                       const Text(
                         'جرعات الطاقة في الحقيبة (Stamina Potions)',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       Row(
@@ -321,22 +346,42 @@ class _MonsterEnergyScreenState extends State<MonsterEnergyScreen> {
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('إجمالي الطاقة المتاحة مع الجرعات', style: TextStyle(fontSize: 11, color: textMuted)),
+                                Text(
+                                  'إجمالي الطاقة المتاحة مع الجرعات',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: textMuted,
+                                  ),
+                                ),
                                 const SizedBox(height: 2),
                                 Text(
                                   '${res.totalStaminaAvailable} نقطة',
-                                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: AppColors.primaryBronze),
+                                  style: const TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.primaryBronze,
+                                  ),
                                 ),
                               ],
                             ),
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
-                                Text('عدد الهجمات الممكنة فوراً', style: TextStyle(fontSize: 11, color: textMuted)),
+                                Text(
+                                  'عدد الهجمات الممكنة فوراً',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: textMuted,
+                                  ),
+                                ),
                                 const SizedBox(height: 2),
                                 Text(
                                   '${res.possibleAttacks} هجمة',
-                                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: AppColors.statusSuccess),
+                                  style: const TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.statusSuccess,
+                                  ),
                                 ),
                               ],
                             ),
@@ -346,18 +391,31 @@ class _MonsterEnergyScreenState extends State<MonsterEnergyScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text('الطاقة الفائضة بعد الهجمات:', style: TextStyle(fontSize: 12, color: textMuted)),
-                            Text('${res.remainingStaminaAfterAttacks} طاقة', style: const TextStyle(fontWeight: FontWeight.bold)),
+                            Text(
+                              'الطاقة الفائضة بعد الهجمات:',
+                              style: TextStyle(fontSize: 12, color: textMuted),
+                            ),
+                            Text(
+                              '${res.remainingStaminaAfterAttacks} طاقة',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 6),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text('الوقت المتبقي حتى امتلاء الطاقة (120/120):', style: TextStyle(fontSize: 12, color: textMuted)),
+                            Text(
+                              'الوقت المتبقي حتى امتلاء الطاقة (120/120):',
+                              style: TextStyle(fontSize: 12, color: textMuted),
+                            ),
                             Text(
                               '${res.timeToFullRecovery.inHours}س ${res.timeToFullRecovery.inMinutes % 60}د',
-                              style: const TextStyle(fontWeight: FontWeight.bold),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ],
                         ),
@@ -365,22 +423,48 @@ class _MonsterEnergyScreenState extends State<MonsterEnergyScreen> {
                           const Divider(height: 20),
                           const Text(
                             'متطلبات تحقيق هدف الخبرة:',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.primaryBronze),
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                              color: AppColors.primaryBronze,
+                            ),
                           ),
                           const SizedBox(height: 6),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text('عدد الوحوش المطلوب هزيمتها:', style: TextStyle(fontSize: 12, color: textMuted)),
-                              Text('${res.attacksNeededForTargetXp} وحش', style: const TextStyle(fontWeight: FontWeight.bold)),
+                              Text(
+                                'عدد الوحوش المطلوب هزيمتها:',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: textMuted,
+                                ),
+                              ),
+                              Text(
+                                '${res.attacksNeededForTargetXp} وحش',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                             ],
                           ),
                           const SizedBox(height: 4),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text('إجمالي الطاقة المطلوبة للهدف:', style: TextStyle(fontSize: 12, color: textMuted)),
-                              Text('${res.staminaNeededForTargetXp} طاقة', style: const TextStyle(fontWeight: FontWeight.bold)),
+                              Text(
+                                'إجمالي الطاقة المطلوبة للهدف:',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: textMuted,
+                                ),
+                              ),
+                              Text(
+                                '${res.staminaNeededForTargetXp} طاقة',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                             ],
                           ),
                           if (res.additionalStaminaDeficit > 0) ...[
@@ -388,16 +472,40 @@ class _MonsterEnergyScreenState extends State<MonsterEnergyScreen> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text('عجز الطاقة:', style: TextStyle(fontSize: 12, color: AppColors.statusDanger)),
-                                Text('${res.additionalStaminaDeficit} طاقة', style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.statusDanger)),
+                                const Text(
+                                  'عجز الطاقة:',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.statusDanger,
+                                  ),
+                                ),
+                                Text(
+                                  '${res.additionalStaminaDeficit} طاقة',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.statusDanger,
+                                  ),
+                                ),
                               ],
                             ),
                             const SizedBox(height: 4),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text('الجرعات الإضافية المقدرة (50 طاقة):', style: TextStyle(fontSize: 12, color: textMuted)),
-                                Text('حوالي ${res.potionsNeeded} جرعة', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.orange)),
+                                Text(
+                                  'الجرعات الإضافية المقدرة (50 طاقة):',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: textMuted,
+                                  ),
+                                ),
+                                Text(
+                                  'حوالي ${res.potionsNeeded} جرعة',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.orange,
+                                  ),
+                                ),
                               ],
                             ),
                           ],

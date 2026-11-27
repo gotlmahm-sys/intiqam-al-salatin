@@ -34,11 +34,7 @@ class IntiqamApp extends StatefulWidget {
   final bool initialIsDark;
   final Widget? home;
 
-  const IntiqamApp({
-    super.key,
-    this.initialIsDark = true,
-    this.home,
-  });
+  const IntiqamApp({super.key, this.initialIsDark = true, this.home});
 
   @override
   State<IntiqamApp> createState() => _IntiqamAppState();
@@ -102,7 +98,8 @@ class _IntiqamAppState extends State<IntiqamApp> {
         );
         return DevicePreview.appBuilder(context, inner);
       },
-      home: widget.home ??
+      home:
+          widget.home ??
           AuthGate(
             onToggleTheme: _toggleTheme,
             isDarkMode: _themeMode == ThemeMode.dark,
@@ -110,4 +107,3 @@ class _IntiqamAppState extends State<IntiqamApp> {
     );
   }
 }
-

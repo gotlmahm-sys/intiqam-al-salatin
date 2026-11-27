@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../models/evolution_models.dart';
 
 /// نتيجة حساب تكاليف التطور للاعب
@@ -59,17 +61,27 @@ class DefaultEvolutionImageExtractor implements EvolutionImageExtractor {
 
     EvolutionType detectedType = EvolutionType.infantryDefense;
     if (hint.contains('فرسان') || hint.contains('cavalry')) {
-      detectedType = hint.contains('هجوم') ? EvolutionType.cavalryAttack : EvolutionType.cavalryDefense;
+      detectedType = hint.contains('هجوم')
+          ? EvolutionType.cavalryAttack
+          : EvolutionType.cavalryDefense;
     } else if (hint.contains('رماة') || hint.contains('archer')) {
-      detectedType = hint.contains('هجوم') ? EvolutionType.archersAttack : EvolutionType.archersDefense;
+      detectedType = hint.contains('هجوم')
+          ? EvolutionType.archersAttack
+          : EvolutionType.archersDefense;
     } else if (hint.contains('هجوم') || hint.contains('مشاة')) {
       detectedType = EvolutionType.infantryAttack;
     }
 
     // استخراج رقم المستوى من الوصف أو الاسم إن وُجد
-    final levelRegex = RegExp(r'(مستوى|level|lvl|stage)\s*[:#-]?\s*(\d+)', caseSensitive: false);
-    final match = levelRegex.firstMatch(hint) ?? levelRegex.firstMatch(fileName);
-    final detectedLevel = match != null ? (int.tryParse(match.group(2) ?? '1') ?? 1) : 1;
+    final levelRegex = RegExp(
+      r'(مستوى|level|lvl|stage)\s*[:#-]?\s*(\d+)',
+      caseSensitive: false,
+    );
+    final match =
+        levelRegex.firstMatch(hint) ?? levelRegex.firstMatch(fileName);
+    final detectedLevel = match != null
+        ? (int.tryParse(match.group(2) ?? '1') ?? 1)
+        : 1;
 
     // تقدير تكلفة تدريجية مبدئية قابلة للتعديل والمراجعة اليدوية من المالك
     final baseFactor = max(1, detectedLevel);
@@ -93,15 +105,21 @@ class DefaultEvolutionImageExtractor implements EvolutionImageExtractor {
       timeSeconds: seconds,
       bonusPercent: bonus,
       confidence: confidence,
-      detectedLabels: ['Stage $detectedLevel', detectedType.label, 'Resources Matrix'],
-      rawOcrText: 'Detected Level: $detectedLevel\nWood: $wood\nStone: $stone\nIron: $iron\nGold: $gold\nBonus: +$bonus%',
+      detectedLabels: [
+        'Stage $detectedLevel',
+        detectedType.label,
+        'Resources Matrix',
+      ],
+      rawOcrText:
+          'Detected Level: $detectedLevel\nWood: $wood\nStone: $stone\nIron: $iron\nGold: $gold\nBonus: +$bonus%',
     );
   }
 }
 
 /// خدمة جداول التطور والمعدلات ومحرك الحسابات
 class EvolutionLookupService {
-  static final EvolutionLookupService _instance = EvolutionLookupService._internal();
+  static final EvolutionLookupService _instance =
+      EvolutionLookupService._internal();
   factory EvolutionLookupService() => _instance;
   EvolutionLookupService._internal();
 
@@ -158,7 +176,8 @@ class EvolutionLookupService {
           isVerified: true,
           verifiedBy: 'system-initial-data',
           verifiedAt: DateTime.now().toUtc(),
-          sourceImageDescription: 'بيانات اللعبة الأساسية المعتمدة للمستويات 1-5',
+          sourceImageDescription:
+              'بيانات اللعبة الأساسية المعتمدة للمستويات 1-5',
         );
       }
     }
@@ -225,9 +244,13 @@ class EvolutionLookupService {
   }
 
   /// جلب جميع السجلات المعتمدة لنوع تطور معين
-  Future<List<EvolutionStageRecord>> getStagesForType(EvolutionType type) async {
+  Future<List<EvolutionStageRecord>> getStagesForType(
+    EvolutionType type,
+  ) async {
     await init();
-    final list = _verifiedTable.values.where((r) => r.evolutionType == type).toList();
+    final list = _verifiedTable.values
+        .where((r) => r.evolutionType == type)
+        .toList();
     list.sort((a, b) => a.stageLevel.compareTo(b.stageLevel));
     return list;
   }

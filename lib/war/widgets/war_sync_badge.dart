@@ -13,11 +13,7 @@ class WarSyncBadge extends StatelessWidget {
   final WarSyncStatusInfo statusInfo;
   final VoidCallback? onSyncTap;
 
-  const WarSyncBadge({
-    super.key,
-    required this.statusInfo,
-    this.onSyncTap,
-  });
+  const WarSyncBadge({super.key, required this.statusInfo, this.onSyncTap});
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +53,8 @@ class WarSyncBadge extends StatelessWidget {
             bg = Colors.amber.withValues(alpha: 0.2);
             fg = Colors.amberAccent;
             icon = Icons.cloud_upload_outlined;
-            label = 'محفوظ محلياً، بانتظار المزامنة (${statusInfo.pendingCount})';
+            label =
+                'محفوظ محلياً، بانتظار المزامنة (${statusInfo.pendingCount})';
           } else {
             bg = Colors.green.withValues(alpha: 0.2);
             fg = Colors.greenAccent;
@@ -89,10 +86,7 @@ class WarSyncBadge extends StatelessWidget {
             SizedBox(
               width: 14,
               height: 14,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: fg,
-              ),
+              child: CircularProgressIndicator(strokeWidth: 2, color: fg),
             )
           else
             Icon(icon, size: 14, color: fg),
@@ -110,10 +104,7 @@ class WarSyncBadge extends StatelessWidget {
     );
 
     if (tooltip != null && tooltip.isNotEmpty) {
-      content = Tooltip(
-        message: tooltip,
-        child: content,
-      );
+      content = Tooltip(message: tooltip, child: content);
     }
 
     if (onSyncTap != null && statusInfo.phase != WarSyncPhase.syncing) {

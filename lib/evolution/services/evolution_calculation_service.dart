@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+
 import '../models/evolution_table_models.dart';
 import '../models/knowledge_base_models.dart';
 
@@ -16,8 +17,10 @@ class EvolutionBreakdownRow {
   final int fromLevel;
   final int toLevel;
   final String stepLabel; // مثل: '1 → 2' أو 'مستوى 2'
-  final Map<String, num> costs; // تكلفة كل مورد في هذا الانتقال (بعد تطبيق الخصم الإضافي)
-  final Map<String, num> costsBeforeAdditionalDiscount; // التكلفة الأصلية المخزنة قبل الخصم الإضافي
+  final Map<String, num>
+  costs; // تكلفة كل مورد في هذا الانتقال (بعد تطبيق الخصم الإضافي)
+  final Map<String, num>
+  costsBeforeAdditionalDiscount; // التكلفة الأصلية المخزنة قبل الخصم الإضافي
   final Map<String, num> savings; // قيمة التوفير المحققة من الخصم الإضافي
   final Map<String, String> displayCosts; // للعرض (مثلاً '-' أو أرقام)
   final String? notes;
@@ -55,11 +58,14 @@ class EvolutionCalculationResult {
   final String explanationArabic;
   final int transitionsCount;
   final Map<String, num> totalCosts; // إجمالي تكلفة كل مورد (بعد الخصم الإضافي)
-  final Map<String, num> totalCostsBeforeAdditionalDiscount; // إجمالي التكاليف قبل الخصم الإضافي
+  final Map<String, num>
+  totalCostsBeforeAdditionalDiscount; // إجمالي التكاليف قبل الخصم الإضافي
   final Map<String, num> totalSavings; // إجمالي مبالغ التوفير
   final double additionalDiscountPercentage; // نسبة الخصم الإضافي المطبقة
-  final Set<String> discountedResources; // الموارد التي طُبق عليها الخصم الإضافي
-  final Map<String, num> originalTotalCosts; // التكلفة الأصلية بنسبة 100% إن كانت معروفة
+  final Set<String>
+  discountedResources; // الموارد التي طُبق عليها الخصم الإضافي
+  final Map<String, num>
+  originalTotalCosts; // التكلفة الأصلية بنسبة 100% إن كانت معروفة
   final double appliedDiscountPercentage; // نسبة الخصم المطبقة
   final String discountSource; // مصدر الخصم (من الجدول، مخصص، بدون)
   final String accuracyStatusArabic; // حالة دقة النتيجة
@@ -139,7 +145,9 @@ class EvolutionCalculationService {
           if (r.notes != null && r.notes!.isNotEmpty) notes.add(r.notes!);
         }
 
-        final effectiveLabel = list.map((r) => r.rowLabel).firstWhere(
+        final effectiveLabel = list
+            .map((r) => r.rowLabel)
+            .firstWhere(
               (lbl) => lbl != null && lbl.isNotEmpty,
               orElse: () => null,
             );
@@ -290,7 +298,9 @@ class EvolutionCalculationService {
       (r) => (r.derivedDiscountPercentage - firstPct).abs() <= 1.5,
     );
 
-    final sum = results.map((r) => r.derivedDiscountPercentage).reduce((a, b) => a + b);
+    final sum = results
+        .map((r) => r.derivedDiscountPercentage)
+        .reduce((a, b) => a + b);
     final avg = double.parse((sum / results.length).toStringAsFixed(2));
 
     final status = isConsistent
@@ -348,9 +358,18 @@ class EvolutionCalculationService {
     Set<String>? additionalDiscountResources, // الموارد المحددة للخصم الإضافي
     RoundingRule additionalDiscountRoundingRule = RoundingRule.round,
   }) {
+    // 0. التحقق من دعم الجدول لطريقة حساب تكلفة النطاق
+    if (!table.isCalculationMethodSupported(TableCalculationMethod.rangeCost)) {
+      throw const EvolutionCalculationException(
+        'طريقة حساب تكلفة النطاق (rangeCost) غير مدعومة لهذا الجدول وفق تعريفه المعتمد.',
+      );
+    }
+
     // 1. التحقق من منطقية النطاق
     if (fromLevel < 0 || toLevel < 0) {
-      throw const EvolutionCalculationException('أرقام المستويات لا يمكن أن تكون سالبة.');
+      throw const EvolutionCalculationException(
+        'أرقام المستويات لا يمكن أن تكون سالبة.',
+      );
     }
     if (fromLevel > toLevel) {
       throw EvolutionCalculationException(
@@ -383,7 +402,10 @@ class EvolutionCalculationService {
       validateAdditionalDiscount(additionalDiscountPercentage);
     }
 
-    final allTableResources = table.resources.toSet().union(table.rows.expand((r) => r.costs.keys).toSet()).toList();
+    final allTableResources = table.resources
+        .toSet()
+        .union(table.rows.expand((r) => r.costs.keys).toSet())
+        .toList();
     final resources = selectedResources ?? allTableResources;
     final balances = userCurrentBalances ?? {};
     final effectiveDiscountedResources =
@@ -406,7 +428,8 @@ class EvolutionCalculationService {
         fromLevel: fromLevel,
         toLevel: toLevel,
         levelMeaning: table.levelMeaning,
-        explanationArabic: 'مستوى البداية يساوي المستوى المستهدف ($fromLevel)، التكلفة الإضافية صفر.',
+        explanationArabic:
+            'مستوى البداية يساوي المستوى المستهدف ($fromLevel)، التكلفة الإضافية صفر.',
         transitionsCount: 0,
         totalCosts: zeroTotals,
         totalCostsBeforeAdditionalDiscount: zeroTotals,
@@ -463,9 +486,11 @@ class EvolutionCalculationService {
       effectiveDiscountPct = customDiscountPercentage;
       discountSource = 'خصم مخصص ($customDiscountPercentage%)';
       accuracyStatus = 'نتائج تقديرية بناءً على نسبة خصم مخصصة';
-    } else if (rate.rateType == EvolutionRateType.calculatedDiscount && rate.discountPercentage > 0) {
+    } else if (rate.rateType == EvolutionRateType.calculatedDiscount &&
+        rate.discountPercentage > 0) {
       // منع تطبيق الخصم إذا كان الجدول في الأصل جدولاً مخفضاً بالفعل
-      final isAlreadyDiscountedTable = table.originalDiscountPercentage != null &&
+      final isAlreadyDiscountedTable =
+          table.originalDiscountPercentage != null &&
           table.originalDiscountPercentage! > 0;
 
       if (!isAlreadyDiscountedTable) {
@@ -484,14 +509,17 @@ class EvolutionCalculationService {
       accuracyStatus = 'بيانات معتمدة من الجدول المباشر';
     }
 
-    if (additionalDiscountPercentage != null && additionalDiscountPercentage > 0) {
+    if (additionalDiscountPercentage != null &&
+        additionalDiscountPercentage > 0) {
       discountSource =
           '$discountSource + خصم إضافي ($additionalDiscountPercentage%)';
     }
 
     // 6. تجميع التكاليف وتطبيق معدل التخفيض والخصم الإضافي
     final totals = <String, num>{for (final r in resources) r: 0};
-    final totalsBeforeAdditionalDiscount = <String, num>{for (final r in resources) r: 0};
+    final totalsBeforeAdditionalDiscount = <String, num>{
+      for (final r in resources) r: 0,
+    };
     final totalSavings = <String, num>{for (final r in resources) r: 0};
     final originalTotals = <String, num>{for (final r in resources) r: 0};
 
@@ -508,7 +536,8 @@ class EvolutionCalculationService {
 
         // 1. حساب التكلفة الأصلية (100%) إن كان الجدول مخفضاً أصلاً
         num originalCost = baseNum;
-        if (table.originalDiscountPercentage != null && table.originalDiscountPercentage! > 0) {
+        if (table.originalDiscountPercentage != null &&
+            table.originalDiscountPercentage! > 0) {
           originalCost = restoreOriginalCostValue(
             visibleCost: baseNum,
             discountPercentage: table.originalDiscountPercentage!,
@@ -569,7 +598,9 @@ class EvolutionCalculationService {
         totals[resName] = (totals[resName] ?? 0) + finalEffectiveCost;
         totalSavings[resName] = (totalSavings[resName] ?? 0) + resSavings;
 
-        if (textVal != null && textVal.trim().isNotEmpty && finalEffectiveCost == 0) {
+        if (textVal != null &&
+            textVal.trim().isNotEmpty &&
+            finalEffectiveCost == 0) {
           stepDisplay[resName] = textVal;
         } else {
           stepDisplay[resName] = finalEffectiveCost.toString();
@@ -582,8 +613,12 @@ class EvolutionCalculationService {
 
       breakdown.add(
         EvolutionBreakdownRow(
-          fromLevel: table.levelMeaning == LevelCostMeaning.transitionToLevel ? lvl - 1 : lvl,
-          toLevel: table.levelMeaning == LevelCostMeaning.transitionToLevel ? lvl : lvl + 1,
+          fromLevel: table.levelMeaning == LevelCostMeaning.transitionToLevel
+              ? lvl - 1
+              : lvl,
+          toLevel: table.levelMeaning == LevelCostMeaning.transitionToLevel
+              ? lvl
+              : lvl + 1,
           stepLabel: label,
           costs: stepCosts,
           costsBeforeAdditionalDiscount: stepCostsBeforeDiscount,
@@ -652,25 +687,40 @@ class EvolutionCalculationService {
     Set<String>? additionalDiscountResources,
     RoundingRule additionalDiscountRoundingRule = RoundingRule.round,
   }) {
+    if (!table.isCalculationMethodSupported(
+      TableCalculationMethod.reachableLevel,
+    )) {
+      throw const EvolutionCalculationException(
+        'طريقة حساب أقصى مستوى ممكن (reachableLevel) غير مدعومة لهذا الجدول وفق تعريفه المعتمد.',
+      );
+    }
+
     if (currentLevel < 0) {
-      throw const EvolutionCalculationException('المستوى الحالي لا يمكن أن يكون سالباً.');
+      throw const EvolutionCalculationException(
+        'المستوى الحالي لا يمكن أن يكون سالباً.',
+      );
     }
     if (targetGoalLevel != null && targetGoalLevel < currentLevel) {
       throw EvolutionCalculationException(
         'المستوى المستهدف ($targetGoalLevel) أقل من المستوى الحالي ($currentLevel).',
       );
     }
-    if (additionalDiscountPercentage != null && additionalDiscountPercentage > 0) {
+    if (additionalDiscountPercentage != null &&
+        additionalDiscountPercentage > 0) {
       validateAdditionalDiscount(additionalDiscountPercentage);
     }
 
-    final resources = table.resources.toSet().union(table.rows.expand((r) => r.costs.keys).toSet()).toList();
+    final resources = table.resources
+        .toSet()
+        .union(table.rows.expand((r) => r.costs.keys).toSet())
+        .toList();
     final balances = Map<String, num>.from(availableBalances);
     for (final r in resources) {
       balances.putIfAbsent(r, () => 0);
     }
 
-    final effectiveDiscountedResources = additionalDiscountResources ?? resources.toSet();
+    final effectiveDiscountedResources =
+        additionalDiscountResources ?? resources.toSet();
     final mergedRowByLevel = buildMergedRowsByLevel(table, resources);
 
     int reachedLevel = currentLevel;
@@ -735,7 +785,8 @@ class EvolutionCalculationService {
         final cost = stepCosts[res]!;
         remaining[res] = (remaining[res] ?? 0) - cost;
         consumed[res] = (consumed[res] ?? 0) + cost;
-        totalBeforeDiscount[res] = (totalBeforeDiscount[res] ?? 0) + stepCostsBefore[res]!;
+        totalBeforeDiscount[res] =
+            (totalBeforeDiscount[res] ?? 0) + stepCostsBefore[res]!;
         totalAfterDiscount[res] = (totalAfterDiscount[res] ?? 0) + cost;
         totalSavings[res] = (totalSavings[res] ?? 0) + stepSavings[res]!;
       }
@@ -821,7 +872,9 @@ class EvolutionCalculationService {
         for (final res in resources) {
           final rem = remaining[res] ?? 0;
           final totalNeeded = shortageForTarget[res] ?? 0;
-          shortageForTarget[res] = (totalNeeded > rem) ? (totalNeeded - rem) : 0;
+          shortageForTarget[res] = (totalNeeded > rem)
+              ? (totalNeeded - rem)
+              : 0;
         }
       }
     }
@@ -865,7 +918,9 @@ class EvolutionCalculationService {
     RoundingRule additionalDiscountRoundingRule = RoundingRule.round,
   }) {
     if (currentLevel < 0 || targetLevel < 0) {
-      throw const EvolutionCalculationException('أرقام المستويات لا يمكن أن تكون سالبة.');
+      throw const EvolutionCalculationException(
+        'أرقام المستويات لا يمكن أن تكون سالبة.',
+      );
     }
     if (currentLevel > targetLevel) {
       throw EvolutionCalculationException(

@@ -1,11 +1,14 @@
 import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart';
+
 import '../models/opponent_report_models.dart';
 import '../models/war_models.dart';
 
 /// محرك تحليل تقارير الخصوم واقتراح أفضل تشكيلة عسكرية
 class OpponentAnalysisEngine {
-  static final OpponentAnalysisEngine _instance = OpponentAnalysisEngine._internal();
+  static final OpponentAnalysisEngine _instance =
+      OpponentAnalysisEngine._internal();
   factory OpponentAnalysisEngine() => _instance;
   OpponentAnalysisEngine._internal();
 
@@ -22,11 +25,7 @@ class OpponentAnalysisEngine {
     final leader = fallbackLeaderName ?? 'قائد العدو المجهول';
 
     // استخراج الخصائص الأساسية
-    final traits = OpponentTraits(
-      infantry: 4,
-      archers: 5,
-      cavalry: 2,
-    );
+    final traits = OpponentTraits(infantry: 4, archers: 5, cavalry: 2);
 
     final stats = <String, OpponentReportStat>{
       'infantry_attack': const OpponentReportStat(
@@ -69,7 +68,8 @@ class OpponentAnalysisEngine {
         statKey: 'temple_buff',
         label: 'بركة المعبد الجديد',
         value: null,
-        valueType: StatValueType.missingNotAvailable, // لا نفترض الصفر للقيم المفقودة
+        valueType:
+            StatValueType.missingNotAvailable, // لا نفترض الصفر للقيم المفقودة
       ),
     };
 
@@ -93,14 +93,21 @@ class OpponentAnalysisEngine {
     int? myTroopCapacity,
   }) {
     final t = report.traits;
-    final archerStat = report.stats['archers_attack']?.value ?? (t.archers * 100.0);
-    final cavalryStat = report.stats['cavalry_attack']?.value ?? (t.cavalry * 100.0);
-    final infantryStat = report.stats['infantry_attack']?.value ?? (t.infantry * 100.0);
+    final archerStat =
+        report.stats['archers_attack']?.value ?? (t.archers * 100.0);
+    final cavalryStat =
+        report.stats['cavalry_attack']?.value ?? (t.cavalry * 100.0);
+    final infantryStat =
+        report.stats['infantry_attack']?.value ?? (t.infantry * 100.0);
 
-    final bool hasMissingCriticalData = report.stats.values.any((s) => !s.isAvailable);
+    final bool hasMissingCriticalData = report.stats.values.any(
+      (s) => !s.isAvailable,
+    );
     final List<String> warnings = [];
     if (hasMissingCriticalData) {
-      warnings.add('تنبيه: بعض الخصائص المتقدمة (مثل بركات المعبد وبطاقات التعزيز) غير متوفرة في التقرير.');
+      warnings.add(
+        'تنبيه: بعض الخصائص المتقدمة (مثل بركات المعبد وبطاقات التعزيز) غير متوفرة في التقرير.',
+      );
     }
 
     final recommendations = <FormationRecommendation>[];

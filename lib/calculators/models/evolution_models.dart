@@ -84,7 +84,8 @@ class EvolutionStageRecord {
       isVerified: isVerified ?? this.isVerified,
       verifiedBy: verifiedBy ?? this.verifiedBy,
       verifiedAt: verifiedAt ?? this.verifiedAt,
-      sourceImageDescription: sourceImageDescription ?? this.sourceImageDescription,
+      sourceImageDescription:
+          sourceImageDescription ?? this.sourceImageDescription,
     );
   }
 
@@ -119,7 +120,9 @@ class EvolutionStageRecord {
       bonusPercent: (map['bonus_percent'] as num?)?.toDouble() ?? 0.0,
       isVerified: map['is_verified'] == true,
       verifiedBy: map['verified_by']?.toString(),
-      verifiedAt: map['verified_at'] != null ? DateTime.tryParse(map['verified_at'].toString()) : null,
+      verifiedAt: map['verified_at'] != null
+          ? DateTime.tryParse(map['verified_at'].toString())
+          : null,
       sourceImageDescription: map['source_image_description']?.toString(),
     );
   }

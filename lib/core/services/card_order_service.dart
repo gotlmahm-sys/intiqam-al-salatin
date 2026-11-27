@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'storage_scope_resolver.dart';
@@ -56,10 +57,8 @@ class CardOrderService {
   final StorageScopeResolver _scopeResolver;
   final SharedPreferences Function()? prefsProvider;
 
-  CardOrderService({
-    StorageScopeResolver? scopeResolver,
-    this.prefsProvider,
-  }) : _scopeResolver = scopeResolver ?? StorageScopeResolver();
+  CardOrderService({StorageScopeResolver? scopeResolver, this.prefsProvider})
+    : _scopeResolver = scopeResolver ?? StorageScopeResolver();
 
   Future<SharedPreferences> _getPrefs() async {
     final provider = prefsProvider;
@@ -83,7 +82,9 @@ class CardOrderService {
     }
 
     try {
-      final decoded = (jsonDecode(raw) as List).map((e) => e.toString()).toList();
+      final decoded = (jsonDecode(raw) as List)
+          .map((e) => e.toString())
+          .toList();
       // ضمان تضمين أي بطاقات جديدة مضافة للنظام لم تكن موجودة في الترتيب المحفوظ
       for (final defaultCard in CalculatorsHubCards.defaultOrder) {
         if (!decoded.contains(defaultCard)) {
@@ -97,7 +98,10 @@ class CardOrderService {
   }
 
   /// حفظ ترتيب البطاقات الجديد بنطاق المستخدم
-  Future<void> saveCardOrder(List<String> order, {String? overrideUserId}) async {
+  Future<void> saveCardOrder(
+    List<String> order, {
+    String? overrideUserId,
+  }) async {
     final prefs = await _getPrefs();
     final encoded = jsonEncode(order);
     await _scopeResolver.writeScopedString(

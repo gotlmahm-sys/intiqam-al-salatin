@@ -1,5 +1,7 @@
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+
 import '../../theme.dart';
 import '../models/opponent_report_models.dart';
 import '../models/war_models.dart';
@@ -19,10 +21,12 @@ class OpponentFormationAdvisorScreen extends StatefulWidget {
   });
 
   @override
-  State<OpponentFormationAdvisorScreen> createState() => _OpponentFormationAdvisorScreenState();
+  State<OpponentFormationAdvisorScreen> createState() =>
+      _OpponentFormationAdvisorScreenState();
 }
 
-class _OpponentFormationAdvisorScreenState extends State<OpponentFormationAdvisorScreen> {
+class _OpponentFormationAdvisorScreenState
+    extends State<OpponentFormationAdvisorScreen> {
   final _engine = OpponentAnalysisEngine();
   Uint8List? _reportImageBytes;
   final String _imageFileName = 'scout_report_k808.png';
@@ -40,7 +44,9 @@ class _OpponentFormationAdvisorScreenState extends State<OpponentFormationAdviso
   @override
   void initState() {
     super.initState();
-    _reportImageBytes = Uint8List.fromList(List.generate(1024 * 12, (i) => (i * 3) % 256));
+    _reportImageBytes = Uint8List.fromList(
+      List.generate(1024 * 12, (i) => (i * 3) % 256),
+    );
     _analyzeReport();
   }
 
@@ -104,14 +110,14 @@ class _OpponentFormationAdvisorScreenState extends State<OpponentFormationAdviso
 
     return Scaffold(
       appBar: AppBar(
-        leading: Navigator.canPop(context)
-            ? const BackButton()
-            : null,
+        leading: Navigator.canPop(context) ? const BackButton() : null,
         title: const Text('مستشار التشكيلات العسكرية للخصم'),
         actions: [
           IconButton(
             tooltip: isDark ? 'الوضع الفاتح' : 'الوضع الداكن',
-            icon: Icon(isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+            icon: Icon(
+              isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+            ),
             onPressed: widget.onToggleTheme,
           ),
         ],
@@ -139,11 +145,21 @@ class _OpponentFormationAdvisorScreenState extends State<OpponentFormationAdviso
                       children: [
                         const Text(
                           '1. تقرير استطلاع العدو',
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                         Chip(
-                          avatar: const Icon(Icons.verified, size: 16, color: Colors.green),
-                          label: Text(_imageFileName, style: const TextStyle(fontSize: 11)),
+                          avatar: const Icon(
+                            Icons.verified,
+                            size: 16,
+                            color: Colors.green,
+                          ),
+                          label: Text(
+                            _imageFileName,
+                            style: const TextStyle(fontSize: 11),
+                          ),
                           backgroundColor: Colors.green.withValues(alpha: 0.1),
                         ),
                       ],
@@ -156,7 +172,10 @@ class _OpponentFormationAdvisorScreenState extends State<OpponentFormationAdviso
                             key: const Key('opp_kingdom_input'),
                             controller: _kdNumberController,
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(labelText: 'مملكة الخصم', border: OutlineInputBorder()),
+                            decoration: const InputDecoration(
+                              labelText: 'مملكة الخصم',
+                              border: OutlineInputBorder(),
+                            ),
                             onChanged: (_) => _recalculate(),
                           ),
                         ),
@@ -165,14 +184,20 @@ class _OpponentFormationAdvisorScreenState extends State<OpponentFormationAdviso
                           child: TextField(
                             key: const Key('opp_leader_input'),
                             controller: _leaderController,
-                            decoration: const InputDecoration(labelText: 'اسم قائد الخصم', border: OutlineInputBorder()),
+                            decoration: const InputDecoration(
+                              labelText: 'اسم قائد الخصم',
+                              border: OutlineInputBorder(),
+                            ),
                             onChanged: (_) => _recalculate(),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 16),
-                    const Text('خصائص الخصم المستخرجة (0 إلى 5):', style: TextStyle(fontWeight: FontWeight.bold)),
+                    const Text(
+                      'خصائص الخصم المستخرجة (0 إلى 5):',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
                     const SizedBox(height: 8),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -206,19 +231,38 @@ class _OpponentFormationAdvisorScreenState extends State<OpponentFormationAdviso
               const SizedBox(height: 12),
 
               // التشكيلة الأساسية
-              _buildFormationCard(_recommendations.first, isPrimary: true, cardBg: cardBg, borderColor: borderColor),
+              _buildFormationCard(
+                _recommendations.first,
+                isPrimary: true,
+                cardBg: cardBg,
+                borderColor: borderColor,
+              ),
               const SizedBox(height: 12),
 
               // التشكيلات البديلة
               if (_recommendations.length > 1) ...[
-                const Text('تشكيلات بديلة:', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.grey)),
-                const SizedBox(height: 8),
-                ..._recommendations.skip(1).map(
-                  (rec) => Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: _buildFormationCard(rec, isPrimary: false, cardBg: cardBg, borderColor: borderColor),
+                const Text(
+                  'تشكيلات بديلة:',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.grey,
                   ),
                 ),
+                const SizedBox(height: 8),
+                ..._recommendations
+                    .skip(1)
+                    .map(
+                      (rec) => Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _buildFormationCard(
+                          rec,
+                          isPrimary: false,
+                          cardBg: cardBg,
+                          borderColor: borderColor,
+                        ),
+                      ),
+                    ),
               ],
             ],
           ],
@@ -227,14 +271,21 @@ class _OpponentFormationAdvisorScreenState extends State<OpponentFormationAdviso
     );
   }
 
-  Widget _buildTraitSelector(String label, int value, ValueChanged<int> onChanged) {
+  Widget _buildTraitSelector(
+    String label,
+    int value,
+    ValueChanged<int> onChanged,
+  ) {
     return Column(
       children: [
         Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
         const SizedBox(height: 4),
         DropdownButton<int>(
           value: value,
-          items: List.generate(6, (i) => DropdownMenuItem(value: i, child: Text('$i / 5'))),
+          items: List.generate(
+            6,
+            (i) => DropdownMenuItem(value: i, child: Text('$i / 5')),
+          ),
           onChanged: (v) {
             if (v != null) onChanged(v);
           },
@@ -250,7 +301,11 @@ class _OpponentFormationAdvisorScreenState extends State<OpponentFormationAdviso
     required Color borderColor,
   }) {
     return Card(
-      color: isPrimary ? (widget.isDarkMode ? const Color(0xFF1E293B) : const Color(0xFFF0FDF4)) : cardBg,
+      color: isPrimary
+          ? (widget.isDarkMode
+                ? const Color(0xFF1E293B)
+                : const Color(0xFFF0FDF4))
+          : cardBg,
       shape: RoundedRectangleBorder(
         side: BorderSide(
           color: isPrimary ? Colors.green : borderColor,
@@ -284,14 +339,21 @@ class _OpponentFormationAdvisorScreenState extends State<OpponentFormationAdviso
                   ],
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.green.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
                     'أفضلية: ${rec.tacticalAdvantageScore.toInt()}%',
-                    style: const TextStyle(color: Colors.green, fontWeight: FontWeight.bold, fontSize: 12),
+                    style: const TextStyle(
+                      color: Colors.green,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                    ),
                   ),
                 ),
               ],
@@ -313,7 +375,11 @@ class _OpponentFormationAdvisorScreenState extends State<OpponentFormationAdviso
                           alignment: Alignment.center,
                           child: Text(
                             'مشاة ${rec.infantryPercent}',
-                            style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ),
@@ -325,7 +391,11 @@ class _OpponentFormationAdvisorScreenState extends State<OpponentFormationAdviso
                           alignment: Alignment.center,
                           child: Text(
                             'فرسان ${rec.cavalryPercent}',
-                            style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ),
@@ -337,7 +407,11 @@ class _OpponentFormationAdvisorScreenState extends State<OpponentFormationAdviso
                           alignment: Alignment.center,
                           child: Text(
                             'رماة ${rec.archerPercent}',
-                            style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ),
@@ -354,9 +428,15 @@ class _OpponentFormationAdvisorScreenState extends State<OpponentFormationAdviso
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.check_circle, size: 16, color: Colors.green),
+                    const Icon(
+                      Icons.check_circle,
+                      size: 16,
+                      color: Colors.green,
+                    ),
                     const SizedBox(width: 6),
-                    Expanded(child: Text(s, style: const TextStyle(fontSize: 12))),
+                    Expanded(
+                      child: Text(s, style: const TextStyle(fontSize: 12)),
+                    ),
                   ],
                 ),
               ),
@@ -371,9 +451,21 @@ class _OpponentFormationAdvisorScreenState extends State<OpponentFormationAdviso
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.lightbulb_outline, size: 16, color: AppColors.primaryBronze),
+                      const Icon(
+                        Icons.lightbulb_outline,
+                        size: 16,
+                        color: AppColors.primaryBronze,
+                      ),
                       const SizedBox(width: 6),
-                      Expanded(child: Text(r, style: const TextStyle(fontSize: 12, color: Colors.grey))),
+                      Expanded(
+                        child: Text(
+                          r,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -393,9 +485,21 @@ class _OpponentFormationAdvisorScreenState extends State<OpponentFormationAdviso
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.warning_amber_rounded, size: 16, color: Colors.amber),
+                      const Icon(
+                        Icons.warning_amber_rounded,
+                        size: 16,
+                        color: Colors.amber,
+                      ),
                       const SizedBox(width: 6),
-                      Expanded(child: Text(w, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500))),
+                      Expanded(
+                        child: Text(
+                          w,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),

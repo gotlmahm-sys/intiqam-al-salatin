@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+
 import '../../theme.dart';
 
 /// نافذة عرض وتكبير الصورة المرجعية لجدول التطوير أو البطاقات
@@ -63,7 +65,10 @@ class ReferenceImageViewerDialog extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.photo_library_outlined, color: AppColors.primaryGold),
+                  const Icon(
+                    Icons.photo_library_outlined,
+                    color: AppColors.primaryGold,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -93,9 +98,7 @@ class ReferenceImageViewerDialog extends StatelessWidget {
                   boundaryMargin: const EdgeInsets.all(20),
                   minScale: 0.5,
                   maxScale: 4.0,
-                  child: Center(
-                    child: _buildImageContent(),
-                  ),
+                  child: Center(child: _buildImageContent()),
                 ),
               ),
             ),
@@ -109,7 +112,11 @@ class ReferenceImageViewerDialog extends StatelessWidget {
                 children: [
                   const Row(
                     children: [
-                      Icon(Icons.zoom_in, size: 18, color: AppColors.primaryGold),
+                      Icon(
+                        Icons.zoom_in,
+                        size: 18,
+                        color: AppColors.primaryGold,
+                      ),
                       SizedBox(width: 6),
                       Text(
                         'اسحب للتكبير والتصغير والمطابقة',
@@ -119,10 +126,17 @@ class ReferenceImageViewerDialog extends StatelessWidget {
                   ),
                   TextButton.icon(
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.check, size: 16, color: AppColors.primaryGold),
+                    icon: const Icon(
+                      Icons.check,
+                      size: 16,
+                      color: AppColors.primaryGold,
+                    ),
                     label: const Text(
                       'تمت المراجعة',
-                      style: TextStyle(color: AppColors.primaryGold, fontSize: 12),
+                      style: TextStyle(
+                        color: AppColors.primaryGold,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
                 ],

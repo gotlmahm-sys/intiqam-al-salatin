@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../config/supabase_config.dart';
 import '../services/supabase_auth_service.dart';
 import '../../theme.dart';
@@ -7,10 +8,7 @@ import '../../theme.dart';
 class CloudSyncStatusBadge extends StatelessWidget {
   final bool compact;
 
-  const CloudSyncStatusBadge({
-    super.key,
-    this.compact = false,
-  });
+  const CloudSyncStatusBadge({super.key, this.compact = false});
 
   @override
   Widget build(BuildContext context) {
@@ -44,8 +42,7 @@ class CloudSyncStatusBadge extends StatelessWidget {
           badgeColor = Colors.orange.shade700;
           badgeIcon = Icons.cloud_off_outlined;
           statusLabel = 'وضع محلي';
-          detailedDescription =
-              'التطبيق يعمل في وضع التخزين المحلي دون اتصال سحابي نشط. البيانات مخزنة على هذا الجهاز.';
+          detailedDescription = 'التطبيق يعمل في وضع التخزين المحلي دون اتصال سحابي نشط. البيانات مخزنة على هذا الجهاز.';
         }
 
         if (compact) {
@@ -93,15 +90,24 @@ class CloudSyncStatusBadge extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(detailedDescription, style: const TextStyle(fontSize: 12, height: 1.4)),
+                    Text(
+                      detailedDescription,
+                      style: const TextStyle(fontSize: 12, height: 1.4),
+                    ),
                     const SizedBox(height: 12),
                     Text(
                       'المشروع المستهدف: ${SupabaseConfig.projectId}',
-                      style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontFamily: 'monospace',
+                      ),
                     ),
                     Text(
                       'العنوان: ${SupabaseConfig.projectUrl}',
-                      style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontFamily: 'monospace',
+                      ),
                     ),
                   ],
                 ),

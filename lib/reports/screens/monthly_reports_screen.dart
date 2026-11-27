@@ -74,7 +74,9 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
             IconButton(
               tooltip: widget.isDarkMode ? 'الوضع الفاتح' : 'الوضع الداكن',
               icon: Icon(
-                widget.isDarkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+                widget.isDarkMode
+                    ? Icons.light_mode_outlined
+                    : Icons.dark_mode_outlined,
                 size: 20,
               ),
               onPressed: widget.onToggleTheme,
@@ -118,11 +120,17 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
           children: [
             const Row(
               children: [
-                Icon(Icons.calendar_month_outlined, color: AppColors.primaryGold),
+                Icon(
+                  Icons.calendar_month_outlined,
+                  color: AppColors.primaryGold,
+                ),
                 SizedBox(width: 8),
                 Text(
                   'فترة التقرير:',
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ],
             ),
@@ -134,10 +142,7 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
                   style: const TextStyle(color: Colors.white),
                   underline: const SizedBox(),
                   items: List.generate(12, (i) => i + 1).map((m) {
-                    return DropdownMenuItem(
-                      value: m,
-                      child: Text('شهر $m'),
-                    );
+                    return DropdownMenuItem(value: m, child: Text('شهر $m'));
                   }).toList(),
                   onChanged: (val) {
                     if (val != null) {
@@ -153,10 +158,7 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
                   style: const TextStyle(color: Colors.white),
                   underline: const SizedBox(),
                   items: [2025, 2026, 2027].map((y) {
-                    return DropdownMenuItem(
-                      value: y,
-                      child: Text('$y'),
-                    );
+                    return DropdownMenuItem(value: y, child: Text('$y'));
                   }).toList(),
                   onChanged: (val) {
                     if (val != null) {
@@ -179,11 +181,19 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
         padding: const EdgeInsets.symmetric(vertical: 40.0),
         child: Column(
           children: [
-            const Icon(Icons.assessment_outlined, size: 64, color: Colors.white24),
+            const Icon(
+              Icons.assessment_outlined,
+              size: 64,
+              color: Colors.white24,
+            ),
             const SizedBox(height: 16),
             Text(
               'لا توجد معارك مسجلة لشهر $_selectedMonth / $_selectedYear',
-              style: const TextStyle(color: Colors.white70, fontSize: 16, fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             const SizedBox(height: 8),
             const Text(
@@ -210,23 +220,52 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
           crossAxisSpacing: 10,
           childAspectRatio: 1.6,
           children: [
-            _buildKpiCard('إجمالي المعارك', '${report.totalWarsCount}', Icons.military_tech_outlined, Colors.orangeAccent),
-            _buildKpiCard('المشاركون الفاعلون', '${report.uniqueParticipantsCount} مقاتلاً', Icons.people_outline, Colors.blueAccent),
-            _buildKpiCard('إجمالي الخسائر', '${report.totalTroopsLost} جندي', Icons.remove_circle_outline, Colors.redAccent),
-            _buildKpiCard('نسبة البقاء والاستعادة', '${report.survivalRatePercentage.toStringAsFixed(1)}%', Icons.health_and_safety_outlined, Colors.greenAccent),
+            _buildKpiCard(
+              'إجمالي المعارك',
+              '${report.totalWarsCount}',
+              Icons.military_tech_outlined,
+              Colors.orangeAccent,
+            ),
+            _buildKpiCard(
+              'المشاركون الفاعلون',
+              '${report.uniqueParticipantsCount} مقاتلاً',
+              Icons.people_outline,
+              Colors.blueAccent,
+            ),
+            _buildKpiCard(
+              'إجمالي الخسائر',
+              '${report.totalTroopsLost} جندي',
+              Icons.remove_circle_outline,
+              Colors.redAccent,
+            ),
+            _buildKpiCard(
+              'نسبة البقاء والاستعادة',
+              '${report.survivalRatePercentage.toStringAsFixed(1)}%',
+              Icons.health_and_safety_outlined,
+              Colors.greenAccent,
+            ),
           ],
         ),
         const SizedBox(height: 16),
         if (report.totalSpeedupHoursConsumed > 0)
           Card(
             color: AppColors.darkSurface,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
             child: ListTile(
               leading: const Icon(Icons.speed, color: AppColors.primaryGold),
-              title: const Text('استهلاك التسريعات الشهري بالمعارك', style: TextStyle(color: Colors.white)),
+              title: const Text(
+                'استهلاك التسريعات الشهري بالمعارك',
+                style: TextStyle(color: Colors.white),
+              ),
               trailing: Text(
                 '${report.totalSpeedupHoursConsumed.toStringAsFixed(1)} ساعة',
-                style: const TextStyle(color: AppColors.primaryGold, fontWeight: FontWeight.bold, fontSize: 16),
+                style: const TextStyle(
+                  color: AppColors.primaryGold,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
               ),
             ),
           ),
@@ -262,7 +301,11 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
             ),
             Text(
               value,
-              style: TextStyle(color: color, fontSize: 18, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                color: color,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ],
         ),

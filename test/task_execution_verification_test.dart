@@ -36,7 +36,8 @@ EvolutionTable createTestTable({
     explicitZeroCostLevels: explicitZeroCostLevels,
     levelMeaning: levelMeaning,
     status: status,
-    rates: rates ??
+    rates:
+        rates ??
         const [
           EvolutionRate(
             id: 'r_std',
@@ -64,9 +65,7 @@ void main() {
 
   group('1. Cloud Save Fallback & Local Draft Retention', () {
     test('Saving draft saves locally without throwing UnauthorizedOperationException for test owner', () async {
-      final repo = SupabaseKnowledgeRepository(
-        cacheService: cacheService,
-      );
+      final repo = SupabaseKnowledgeRepository(cacheService: cacheService);
 
       final table = createTestTable(
         id: 'tbl_draft_1',
@@ -95,7 +94,10 @@ void main() {
       await repo.savePost(post, callerRole: AppRole.owner);
 
       // Verify that repository retains the draft
-      final allPosts = await repo.getPosts(callerRole: AppRole.owner, currentUserId: 'usr_test_owner_sys');
+      final allPosts = await repo.getPosts(
+        callerRole: AppRole.owner,
+        currentUserId: 'usr_test_owner_sys',
+      );
       expect(allPosts.any((p) => p.id == 'post_draft_1'), isTrue);
     });
 
@@ -127,12 +129,19 @@ void main() {
 
       // When attempting cloud publish without real Supabase session, throws informative exception
       expect(
-        () async => await repo.savePost(post, callerRole: AppRole.owner, requireCloudAuth: true),
+        () async => await repo.savePost(
+          post,
+          callerRole: AppRole.owner,
+          requireCloudAuth: true,
+        ),
         throwsA(isA<UnauthorizedOperationException>()),
       );
 
       // User data MUST NOT be lost! Verify local draft copy was preserved before exception
-      final allPosts = await repo.getPosts(callerRole: AppRole.owner, currentUserId: 'usr_test_owner_sys');
+      final allPosts = await repo.getPosts(
+        callerRole: AppRole.owner,
+        currentUserId: 'usr_test_owner_sys',
+      );
       expect(allPosts.any((p) => p.id == 'post_pub_1'), isTrue);
     });
   });
@@ -145,7 +154,11 @@ void main() {
         rows: const [
           EvolutionTableRow(level: 9, costs: {'لهب': 80}),
           EvolutionTableRow(level: 10, costs: {'لهب': 100}),
-          EvolutionTableRow(level: 10, costs: {'رماد': 5}, rowLabel: 'متطلب مفصلي'),
+          EvolutionTableRow(
+            level: 10,
+            costs: {'رماد': 5},
+            rowLabel: 'متطلب مفصلي',
+          ),
           EvolutionTableRow(level: 11, costs: {'لهب': 120}),
         ],
       );
@@ -153,7 +166,10 @@ void main() {
       expect(table.validAdditionalResourceLevels, contains(10));
       expect(table.suspiciousDuplicateLevels, isEmpty);
 
-      final merged = EvolutionCalculationService.buildMergedRowsByLevel(table, table.resources);
+      final merged = EvolutionCalculationService.buildMergedRowsByLevel(
+        table,
+        table.resources,
+      );
       expect(merged.length, 3);
       expect(merged[10]!.costs['لهب'], 100);
       expect(merged[10]!.costs['رماد'], 5);
@@ -202,7 +218,9 @@ void main() {
       );
 
       // When Level 3 is confirmed explicitly as 0-cost:
-      final tableExplicitZero = tableMissing.copyWith(explicitZeroCostLevels: [3]);
+      final tableExplicitZero = tableMissing.copyWith(
+        explicitZeroCostLevels: [3],
+      );
       expect(tableExplicitZero.detectMissingLevels(1, 4), isEmpty);
 
       final result = calcService.calculate(
@@ -218,116 +236,123 @@ void main() {
     });
   });
 
-  group('3. Section 4 Mandatory Test Case: Upgrade 1 to 20 with Ash at Level 10', () {
-    late EvolutionTable testTable;
-    late EvolutionCalculationService calcService;
+  group(
+    '3. Section 4 Mandatory Test Case: Upgrade 1 to 20 with Ash at Level 10',
+    () {
+      late EvolutionTable testTable;
+      late EvolutionCalculationService calcService;
 
-    setUp(() {
-      calcService = EvolutionCalculationService();
+      setUp(() {
+        calcService = EvolutionCalculationService();
 
-      // Build table 1..20
-      // Flame cost = level * 10
-      // Level 10 has extra requirement: Ash = 50
-      final rows = <EvolutionTableRow>[
-        const EvolutionTableRow(level: 1, costs: {'لهب': 0, 'رماد': 0}),
-      ];
+        // Build table 1..20
+        // Flame cost = level * 10
+        // Level 10 has extra requirement: Ash = 50
+        final rows = <EvolutionTableRow>[
+          const EvolutionTableRow(level: 1, costs: {'لهب': 0, 'رماد': 0}),
+        ];
 
-      for (int lvl = 2; lvl <= 20; lvl++) {
-        rows.add(EvolutionTableRow(
-          level: lvl,
-          costs: {'لهب': lvl * 10},
-        ));
-        if (lvl == 10) {
-          rows.add(const EvolutionTableRow(
-            level: 10,
-            costs: {'رماد': 50},
-            rowLabel: 'متطلب بلوري خاص',
-          ));
+        for (int lvl = 2; lvl <= 20; lvl++) {
+          rows.add(EvolutionTableRow(level: lvl, costs: {'لهب': lvl * 10}));
+          if (lvl == 10) {
+            rows.add(
+              const EvolutionTableRow(
+                level: 10,
+                costs: {'رماد': 50},
+                rowLabel: 'متطلب بلوري خاص',
+              ),
+            );
+          }
         }
-      }
 
-      testTable = createTestTable(
-        id: 'tbl_test_case_1_20',
-        tableName: 'جدول اختبار الترقية من 1 إلى 20',
-        evolutionType: 'hero',
-        rows: rows,
-      );
-    });
+        testTable = createTestTable(
+          id: 'tbl_test_case_1_20',
+          tableName: 'جدول اختبار الترقية من 1 إلى 20',
+          evolutionType: 'hero',
+          rows: rows,
+        );
+      });
 
-    test('Mode B: Total costs for levels 1 to 20 with extra Ash at Level 10', () {
-      final res = calcService.calculate(
-        table: testTable,
-        rate: testTable.rates.first,
-        fromLevel: 1,
-        toLevel: 20,
-      );
+      test(
+        'Mode B: Total costs for levels 1 to 20 with extra Ash at Level 10',
+        () {
+          final res = calcService.calculate(
+            table: testTable,
+            rate: testTable.rates.first,
+            fromLevel: 1,
+            toLevel: 20,
+          );
 
-      // Sum of Flame from lvl 2 to 20:
-      // (2 + 3 + ... + 20) * 10 = ( (20 * 21)/2 - 1 ) * 10 = (210 - 1) * 10 = 2090
-      expect(res.totalCosts['لهب'], 2090);
-      // Extra Ash requirement only at Level 10 = 50
-      expect(res.totalCosts['رماد'], 50);
-      // Flame counted once for level 10 (100) and Ash counted once (50)
-      expect(res.transitionsCount, 19);
+          // Sum of Flame from lvl 2 to 20:
+          // (2 + 3 + ... + 20) * 10 = ( (20 * 21)/2 - 1 ) * 10 = (210 - 1) * 10 = 2090
+          expect(res.totalCosts['لهب'], 2090);
+          // Extra Ash requirement only at Level 10 = 50
+          expect(res.totalCosts['رماد'], 50);
+          // Flame counted once for level 10 (100) and Ash counted once (50)
+          expect(res.transitionsCount, 19);
 
-      final lvl10Breakdown = res.breakdownRows.firstWhere((r) => r.toLevel == 10);
-      expect(lvl10Breakdown.costs['لهب'], 100);
-      expect(lvl10Breakdown.costs['رماد'], 50);
-    });
-
-    test('Mode A: Reachable level calculation when player is constrained by additional resource (Ash)', () {
-      // Player has ample Flame (1500) but only 30 Ash (< 50 needed for Level 10)
-      final reachable = calcService.calculateReachableLevel(
-        table: testTable,
-        currentLevel: 1,
-        availableBalances: {'لهب': 1500, 'رماد': 30},
-        targetGoalLevel: 20,
+          final lvl10Breakdown = res.breakdownRows.firstWhere(
+            (r) => r.toLevel == 10,
+          );
+          expect(lvl10Breakdown.costs['لهب'], 100);
+          expect(lvl10Breakdown.costs['رماد'], 50);
+        },
       );
 
-      // Must reach Level 9 and be blocked at Level 10 by Ash deficit
-      expect(reachable.reachedLevel, 9);
-      expect(reachable.isNextLevelBlockedByAdditionalResource, isTrue);
-      expect(reachable.nextLevelMissingResources, contains('رماد'));
+      test('Mode A: Reachable level calculation when player is constrained by additional resource (Ash)', () {
+        // Player has ample Flame (1500) but only 30 Ash (< 50 needed for Level 10)
+        final reachable = calcService.calculateReachableLevel(
+          table: testTable,
+          currentLevel: 1,
+          availableBalances: {'لهب': 1500, 'رماد': 30},
+          targetGoalLevel: 20,
+        );
 
-      // Next level (Level 10) requirements:
-      expect(reachable.nextLevelCosts['لهب'], 100);
-      expect(reachable.nextLevelCosts['رماد'], 50);
-      // Deficit: Flame remaining is ample (1500 - 440 = 1060 >= 100), Ash deficit is 50 - 30 = 20
-      expect(reachable.nextLevelDeficits['رماد'], 20);
-      expect(reachable.nextLevelDeficits['لهب'] ?? 0, 0);
+        // Must reach Level 9 and be blocked at Level 10 by Ash deficit
+        expect(reachable.reachedLevel, 9);
+        expect(reachable.isNextLevelBlockedByAdditionalResource, isTrue);
+        expect(reachable.nextLevelMissingResources, contains('رماد'));
 
-      // Consumed for levels 1->9: (2+..+9)*10 = 440 Flame, 0 Ash
-      expect(reachable.consumedResources['لهب'], 440);
-      expect(reachable.consumedResources['رماد'], 0);
-      // Remaining:
-      expect(reachable.remainingBalances['لهب'], 1500 - 440);
-      expect(reachable.remainingBalances['رماد'], 30);
-    });
+        // Next level (Level 10) requirements:
+        expect(reachable.nextLevelCosts['لهب'], 100);
+        expect(reachable.nextLevelCosts['رماد'], 50);
+        // Deficit: Flame remaining is ample (1500 - 440 = 1060 >= 100), Ash deficit is 50 - 30 = 20
+        expect(reachable.nextLevelDeficits['رماد'], 20);
+        expect(reachable.nextLevelDeficits['لهب'] ?? 0, 0);
 
-    test('Mode A: When player has enough Ash (50), reaches higher level limited by Flame', () {
-      final reachable = calcService.calculateReachableLevel(
-        table: testTable,
-        currentLevel: 1,
-        availableBalances: {'لهب': 1500, 'رماد': 50},
-        targetGoalLevel: 20,
-      );
+        // Consumed for levels 1->9: (2+..+9)*10 = 440 Flame, 0 Ash
+        expect(reachable.consumedResources['لهب'], 440);
+        expect(reachable.consumedResources['رماد'], 0);
+        // Remaining:
+        expect(reachable.remainingBalances['لهب'], 1500 - 440);
+        expect(reachable.remainingBalances['رماد'], 30);
+      });
 
-      // With 50 Ash, passes Level 10!
-      // Let's check max level with 1500 Flame:
-      // 1..16: (2+..+16)*10 = 1350 <= 1500
-      // 1..17: (2+..+17)*10 = 1520 > 1500
-      // Reached level must be exactly 16
-      expect(reachable.reachedLevel, 16);
-      expect(reachable.consumedResources['رماد'], 50);
-      expect(reachable.remainingBalances['رماد'], 0);
-      expect(reachable.consumedResources['لهب'], 1350);
-      expect(reachable.remainingBalances['لهب'], 150);
+      test('Mode A: When player has enough Ash (50), reaches higher level limited by Flame', () {
+        final reachable = calcService.calculateReachableLevel(
+          table: testTable,
+          currentLevel: 1,
+          availableBalances: {'لهب': 1500, 'رماد': 50},
+          targetGoalLevel: 20,
+        );
 
-      // Next level is 17: costs 170 Flame, deficit is 170 - 150 = 20
-      expect(reachable.nextLevelCosts['لهب'], 170);
-      expect(reachable.nextLevelDeficits['لهب'], 20);
-    });
-  });
+        // With 50 Ash, passes Level 10!
+        // Let's check max level with 1500 Flame:
+        // 1..16: (2+..+16)*10 = 1350 <= 1500
+        // 1..17: (2+..+17)*10 = 1520 > 1500
+        // Reached level must be exactly 16
+        expect(reachable.reachedLevel, 16);
+        expect(reachable.consumedResources['رماد'], 50);
+        expect(reachable.remainingBalances['رماد'], 0);
+        expect(reachable.consumedResources['لهب'], 1350);
+        expect(reachable.remainingBalances['لهب'], 150);
+
+        // Next level is 17: costs 170 Flame, deficit is 170 - 150 = 20
+        expect(reachable.nextLevelCosts['لهب'], 170);
+        expect(reachable.nextLevelDeficits['لهب'], 20);
+      });
+    },
+  );
 
   group('4. Unified Knowledge Search & RBAC Rules', () {
     late List<EvolutionTable> tables;
@@ -344,8 +369,16 @@ void main() {
         categoryId: 'cat_dragons',
         status: EvolutionTableStatus.published,
         rows: const [
-          EvolutionTableRow(level: 1, costs: {'لهب': 100}, textValues: {'ملاحظة': 'بداية المسار'}),
-          EvolutionTableRow(level: 10, costs: {'لهب': 1000}, rowLabel: 'صف الذروة'),
+          EvolutionTableRow(
+            level: 1,
+            costs: {'لهب': 100},
+            textValues: {'ملاحظة': 'بداية المسار'},
+          ),
+          EvolutionTableRow(
+            level: 10,
+            costs: {'لهب': 1000},
+            rowLabel: 'صف الذروة',
+          ),
         ],
       );
 
@@ -396,7 +429,10 @@ void main() {
       );
 
       expect(results, isNotEmpty);
-      expect(results.any((r) => r.matchLocation == SearchMatchLocation.synonym), isTrue);
+      expect(
+        results.any((r) => r.matchLocation == SearchMatchLocation.synonym),
+        isTrue,
+      );
     });
 
     test('Searches by cell text value ("بداية المسار") finds specific cell and row', () {
@@ -408,7 +444,9 @@ void main() {
       );
 
       expect(results, isNotEmpty);
-      final cellMatch = results.firstWhere((r) => r.matchLocation == SearchMatchLocation.cellValue);
+      final cellMatch = results.firstWhere(
+        (r) => r.matchLocation == SearchMatchLocation.cellValue,
+      );
       expect(cellMatch.matchedCell?.level, 1);
     });
 
@@ -421,7 +459,9 @@ void main() {
       );
 
       expect(results, isNotEmpty);
-      final rowMatch = results.firstWhere((r) => r.matchLocation == SearchMatchLocation.rowLabel);
+      final rowMatch = results.firstWhere(
+        (r) => r.matchLocation == SearchMatchLocation.rowLabel,
+      );
       expect(rowMatch.matchedCell?.level, 10);
     });
 
@@ -441,7 +481,12 @@ void main() {
         callerRole: AppRole.owner,
       );
       expect(ownerResults, isNotEmpty);
-      expect(ownerResults.any((r) => r.id == 'tbl_draft_secret' || r.id == 'post_draft_secret'), isTrue);
+      expect(
+        ownerResults.any(
+          (r) => r.id == 'tbl_draft_secret' || r.id == 'post_draft_secret',
+        ),
+        isTrue,
+      );
     });
   });
 }

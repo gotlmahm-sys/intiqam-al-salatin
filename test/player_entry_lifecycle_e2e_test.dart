@@ -44,7 +44,10 @@ void main() {
 
       expect(savedWar, isNotNull);
       expect(savedWar!.category, WarCategory.palaceWar);
-      expect(savedWar.requiredFields, equals(['army_lost', 'army_healed', 'speedups']));
+      expect(
+        savedWar.requiredFields,
+        equals(['army_lost', 'army_healed', 'speedups']),
+      );
       expect(savedWar.optionalFields, equals(['resources']));
       expect(savedWar.submissionFrequency, WarSubmissionFrequency.perInterval);
 
@@ -109,141 +112,147 @@ void main() {
       expect(saved.syncStatus, EntrySyncStatus.synced);
     });
 
-    test('3. منع اللاعب العادي من الاعتماد وسماح المنسق والمساعد المصرح لهما', () async {
-      final now = DateTime.now().toUtc();
-      final war = WarEntity(
-        id: 'war_rbac_cycle_03',
-        title: 'معركة التحقق من الصلاحيات',
-        status: WarStatus.active,
-        startTime: now,
-      );
-      await repository.saveWar(war, callerRole: AppRole.coordinator);
+    test(
+      '3. منع اللاعب العادي من الاعتماد وسماح المنسق والمساعد المصرح لهما',
+      () async {
+        final now = DateTime.now().toUtc();
+        final war = WarEntity(
+          id: 'war_rbac_cycle_03',
+          title: 'معركة التحقق من الصلاحيات',
+          status: WarStatus.active,
+          startTime: now,
+        );
+        await repository.saveWar(war, callerRole: AppRole.coordinator);
 
-      final entry = WarEntry(
-        id: 'entry_pending_03',
-        warId: war.id,
-        intervalId: 'int_03',
-        playerId: 'player_55',
-        intervalNumber: 1,
-        recordedAt: now,
-        armyLost: 90000,
-        armyHealed: 40000,
-        speedupsUsed: 20.0,
-        isApproved: false,
-        syncStatus: EntrySyncStatus.synced,
-      );
-      await repository.saveEntry(entry);
-
-      // محاولة لاعب عادي اعتماد السجل -> رفض برمي UnauthorizedOperationException
-      expect(
-        () async => await repository.approveEntry(
-          entry.id,
-          coordinatorId: 'regular_player',
+        final entry = WarEntry(
+          id: 'entry_pending_03',
           warId: war.id,
-          callerRole: AppRole.player,
-        ),
-        throwsA(isA<UnauthorizedOperationException>()),
-      );
+          intervalId: 'int_03',
+          playerId: 'player_55',
+          intervalNumber: 1,
+          recordedAt: now,
+          armyLost: 90000,
+          armyHealed: 40000,
+          speedupsUsed: 20.0,
+          isApproved: false,
+          syncStatus: EntrySyncStatus.synced,
+        );
+        await repository.saveEntry(entry);
 
-      // اعتماد المنسق المصرح له -> ينجح
-      await repository.approveEntry(
-        entry.id,
-        coordinatorId: 'coord_master_01',
-        warId: war.id,
-        callerRole: AppRole.coordinator,
-      );
+        // محاولة لاعب عادي اعتماد السجل -> رفض برمي UnauthorizedOperationException
+        expect(
+          () async => await repository.approveEntry(
+            entry.id,
+            coordinatorId: 'regular_player',
+            warId: war.id,
+            callerRole: AppRole.player,
+          ),
+          throwsA(isA<UnauthorizedOperationException>()),
+        );
 
-      final approvedList = await repository.getAuthoritativeEntries(war.id);
-      expect(approvedList.length, 1);
-      final approved = approvedList.first;
-      expect(approved.isApproved, isTrue);
-      expect(approved.syncStatus, EntrySyncStatus.authoritativeApproved);
-      expect(approved.approvedBy, 'coord_master_01');
-      expect(approved.approvedAt, isNotNull);
-    });
+        // اعتماد المنسق المصرح له -> ينجح
+        await repository.approveEntry(
+          entry.id,
+          coordinatorId: 'coord_master_01',
+          warId: war.id,
+          callerRole: AppRole.coordinator,
+        );
 
-    test('4. الإحصائيات تستخدم الإدخالات المعتمدة الرسمية بدقة متناهية', () async {
-      final now = DateTime.now().toUtc();
-      final war = WarEntity(
-        id: 'war_stats_cycle_04',
-        title: 'معركة الحسابات الرسمية',
-        status: WarStatus.active,
-        startTime: now,
-      );
-      await repository.saveWar(war, callerRole: AppRole.coordinator);
+        final approvedList = await repository.getAuthoritativeEntries(war.id);
+        expect(approvedList.length, 1);
+        final approved = approvedList.first;
+        expect(approved.isApproved, isTrue);
+        expect(approved.syncStatus, EntrySyncStatus.authoritativeApproved);
+        expect(approved.approvedBy, 'coord_master_01');
+        expect(approved.approvedAt, isNotNull);
+      },
+    );
 
-      final p1 = WarParticipant(
-        id: 'p_1',
-        warId: war.id,
-        playerId: 'p1_id',
-        playerName: 'فارس الميدان',
-        baselineArmy: 500000,
-        lockedBaselineSpeedups: 100.0,
-        lockedBaselineResources: 50.0,
-      );
-      await repository.saveParticipant(p1);
+    test(
+      '4. الإحصائيات تستخدم الإدخالات المعتمدة الرسمية بدقة متناهية',
+      () async {
+        final now = DateTime.now().toUtc();
+        final war = WarEntity(
+          id: 'war_stats_cycle_04',
+          title: 'معركة الحسابات الرسمية',
+          status: WarStatus.active,
+          startTime: now,
+        );
+        await repository.saveWar(war, callerRole: AppRole.coordinator);
 
-      // إدخال معتمد
-      final e1 = WarEntry(
-        id: 'e_approved_1',
-        warId: war.id,
-        intervalId: 'int_1',
-        playerId: 'p1_id',
-        intervalNumber: 1,
-        recordedAt: now,
-        armyLost: 80000,
-        armyHealed: 30000,
-        speedupsUsed: 25.0,
-        resourcesUsed: 10.0,
-        isApproved: true,
-        syncStatus: EntrySyncStatus.authoritativeApproved,
-      );
-      await repository.saveEntry(e1);
+        final p1 = WarParticipant(
+          id: 'p_1',
+          warId: war.id,
+          playerId: 'p1_id',
+          playerName: 'فارس الميدان',
+          baselineArmy: 500000,
+          lockedBaselineSpeedups: 100.0,
+          lockedBaselineResources: 50.0,
+        );
+        await repository.saveParticipant(p1);
 
-      // إدخال آخر غير معتمد (مسودة)
-      final e2 = WarEntry(
-        id: 'e_draft_2',
-        warId: war.id,
-        intervalId: 'int_2',
-        playerId: 'p1_id',
-        intervalNumber: 2,
-        recordedAt: now.add(const Duration(hours: 1)),
-        armyLost: 50000,
-        armyHealed: 20000,
-        speedupsUsed: 15.0,
-        resourcesUsed: 5.0,
-        isApproved: false,
-        syncStatus: EntrySyncStatus.synced,
-      );
-      await repository.saveEntry(e2);
+        // إدخال معتمد
+        final e1 = WarEntry(
+          id: 'e_approved_1',
+          warId: war.id,
+          intervalId: 'int_1',
+          playerId: 'p1_id',
+          intervalNumber: 1,
+          recordedAt: now,
+          armyLost: 80000,
+          armyHealed: 30000,
+          speedupsUsed: 25.0,
+          resourcesUsed: 10.0,
+          isApproved: true,
+          syncStatus: EntrySyncStatus.authoritativeApproved,
+        );
+        await repository.saveEntry(e1);
 
-      // جلب السجلات الرسمية فقط
-      final authEntries = await repository.getAuthoritativeEntries(war.id);
-      expect(authEntries.length, 1);
-      expect(authEntries.first.id, 'e_approved_1');
+        // إدخال آخر غير معتمد (مسودة)
+        final e2 = WarEntry(
+          id: 'e_draft_2',
+          warId: war.id,
+          intervalId: 'int_2',
+          playerId: 'p1_id',
+          intervalNumber: 2,
+          recordedAt: now.add(const Duration(hours: 1)),
+          armyLost: 50000,
+          armyHealed: 20000,
+          speedupsUsed: 15.0,
+          resourcesUsed: 5.0,
+          isApproved: false,
+          syncStatus: EntrySyncStatus.synced,
+        );
+        await repository.saveEntry(e2);
 
-      final authEntry = authEntries.first;
+        // جلب السجلات الرسمية فقط
+        final authEntries = await repository.getAuthoritativeEntries(war.id);
+        expect(authEntries.length, 1);
+        expect(authEntries.first.id, 'e_approved_1');
 
-      // حساب الجيش وفق السجلات الرسمية
-      final armyStats = WarStatsEngine.computeArmyStats(
-        baselineArmy: p1.baselineArmy,
-        armyLost: authEntry.armyLost,
-        armyHealed: authEntry.armyHealed,
-        armyAdded: authEntry.armyAdded,
-      );
-      expect(armyStats.totalLost, 80000);
-      expect(armyStats.totalHealed, 30000);
-      expect(armyStats.currentArmy, 450000); // 500,000 - 80,000 + 30,000
+        final authEntry = authEntries.first;
 
-      // حساب المخزون وفق السجلات الرسمية
-      final allocation = WarStatsEngine.computeDetailedInventoryAllocation(
-        totalStock: p1.lockedBaselineSpeedups,
-        allocationPercentage: p1.participationBudgetPct,
-        inWarConsumption: authEntry.speedupsUsed,
-      );
-      expect(allocation.inWarConsumption, 25.0);
-      expect(allocation.remainingAllocated, 75.0); // 100 - 25
-      expect(allocation.isExceeded, isFalse);
-    });
+        // حساب الجيش وفق السجلات الرسمية
+        final armyStats = WarStatsEngine.computeArmyStats(
+          baselineArmy: p1.baselineArmy,
+          armyLost: authEntry.armyLost,
+          armyHealed: authEntry.armyHealed,
+          armyAdded: authEntry.armyAdded,
+        );
+        expect(armyStats.totalLost, 80000);
+        expect(armyStats.totalHealed, 30000);
+        expect(armyStats.currentArmy, 450000); // 500,000 - 80,000 + 30,000
+
+        // حساب المخزون وفق السجلات الرسمية
+        final allocation = WarStatsEngine.computeDetailedInventoryAllocation(
+          totalStock: p1.lockedBaselineSpeedups,
+          allocationPercentage: p1.participationBudgetPct,
+          inWarConsumption: authEntry.speedupsUsed,
+        );
+        expect(allocation.inWarConsumption, 25.0);
+        expect(allocation.remainingAllocated, 75.0); // 100 - 25
+        expect(allocation.isExceeded, isFalse);
+      },
+    );
   });
 }

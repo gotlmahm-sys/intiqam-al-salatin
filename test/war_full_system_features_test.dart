@@ -15,20 +15,26 @@ void main() {
   });
 
   group('1. Canonical War Categories & Configurable Rules (§3)', () {
-    test('Supports all 8 canonical war categories from project specifications', () {
-      expect(WarCategory.values.length, 8);
-      final categories = WarCategory.values.map((c) => c.label).toList();
-      expect(categories, containsAll([
-        'حرب الممالك',
-        'حرب السحاب',
-        'الحرب الأسطورية',
-        'حرب المجد',
-        'حرب القصر',
-        'الصحراء الغامضة',
-        'الهرم',
-        'الآثار',
-      ]));
-    });
+    test(
+      'Supports all 8 canonical war categories from project specifications',
+      () {
+        expect(WarCategory.values.length, 8);
+        final categories = WarCategory.values.map((c) => c.label).toList();
+        expect(
+          categories,
+          containsAll([
+            'حرب الممالك',
+            'حرب السحاب',
+            'الحرب الأسطورية',
+            'حرب المجد',
+            'حرب القصر',
+            'الصحراء الغامضة',
+            'الهرم',
+            'الآثار',
+          ]),
+        );
+      },
+    );
 
     test('Identifies confirmed vs unconfirmed rules accurately without invented defaults', () {
       // حرب الممالك وحرب القصر وحرب السحاب مؤكدة بحسب المواصفات المعتمدة
@@ -37,11 +43,16 @@ void main() {
       expect(WarCategoryRules.isRuleConfirmed(WarCategory.cloudWar), isTrue);
 
       // باقي الحروب (الصحراء، الآثار، الهرم) تصنف كقواعد تحتاج إلى تحديد لمنع ادعاء أرقام أو قواعد لعب وهمية
-      expect(WarCategoryRules.isRuleConfirmed(WarCategory.mysteriousDesert), isFalse);
+      expect(
+        WarCategoryRules.isRuleConfirmed(WarCategory.mysteriousDesert),
+        isFalse,
+      );
       expect(WarCategoryRules.isRuleConfirmed(WarCategory.relicsWar), isFalse);
       expect(WarCategoryRules.isRuleConfirmed(WarCategory.pyramidWar), isFalse);
 
-      final desertConfig = WarCategoryRules.getConfig(WarCategory.mysteriousDesert);
+      final desertConfig = WarCategoryRules.getConfig(
+        WarCategory.mysteriousDesert,
+      );
       expect(desertConfig.ruleStatus, RuleStatus.needsDefinition);
       expect(desertConfig.ruleStatus.label, 'قاعدة تحتاج إلى تحديد');
     });
@@ -135,7 +146,10 @@ void main() {
 
       final closed = assignments.firstWhere((a) => a.id == 'assign_101');
       expect(closed.isActive, isFalse);
-      expect(closed.reassignmentReason, 'نقل تكتيكي لكسر حشد الخصم على المنارة الغربية');
+      expect(
+        closed.reassignmentReason,
+        'نقل تكتيكي لكسر حشد الخصم على المنارة الغربية',
+      );
       expect(closed.reassignedAt, isNotNull);
 
       final active = assignments.firstWhere((a) => a.isActive);
@@ -147,53 +161,62 @@ void main() {
   });
 
   group('3. Detailed Inventory Allocation & Consumption Calculation Engine (§9)', () {
-    test('Calculates inventory allocation with percentage allocation cleanly', () {
-      // مخزون التسريعات الكلي = 2000 ساعة
-      // المخصص للحرب = 50%
-      // خط الأساس للمخصص = 1000 ساعة
-      // استهلاك داخل الحرب = 300 ساعة
-      final alloc = WarStatsEngine.computeDetailedInventoryAllocation(
-        totalStock: 2000.0,
-        allocationPercentage: 50.0,
-        inWarConsumption: 300.0,
-      );
+    test(
+      'Calculates inventory allocation with percentage allocation cleanly',
+      () {
+        // مخزون التسريعات الكلي = 2000 ساعة
+        // المخصص للحرب = 50%
+        // خط الأساس للمخصص = 1000 ساعة
+        // استهلاك داخل الحرب = 300 ساعة
+        final alloc = WarStatsEngine.computeDetailedInventoryAllocation(
+          totalStock: 2000.0,
+          allocationPercentage: 50.0,
+          inWarConsumption: 300.0,
+        );
 
-      expect(alloc.baselineAllocated, 1000.0);
-      expect(alloc.inWarConsumption, 300.0);
-      expect(alloc.remainingAllocated, 700.0);
-      expect(alloc.isExceeded, isFalse);
-    });
+        expect(alloc.baselineAllocated, 1000.0);
+        expect(alloc.inWarConsumption, 300.0);
+        expect(alloc.remainingAllocated, 700.0);
+        expect(alloc.isExceeded, isFalse);
+      },
+    );
 
-    test('Prevents negative remaining allocated when consumption exceeds cap', () {
-      final alloc = WarStatsEngine.computeDetailedInventoryAllocation(
-        totalStock: 1000.0,
-        allocationPercentage: 100.0,
-        inWarConsumption: 1400.0,
-      );
+    test(
+      'Prevents negative remaining allocated when consumption exceeds cap',
+      () {
+        final alloc = WarStatsEngine.computeDetailedInventoryAllocation(
+          totalStock: 1000.0,
+          allocationPercentage: 100.0,
+          inWarConsumption: 1400.0,
+        );
 
-      expect(alloc.baselineAllocated, 1000.0);
-      expect(alloc.inWarConsumption, 1400.0);
-      expect(alloc.remainingAllocated, 0.0);
-      expect(alloc.isExceeded, isTrue);
-      expect(alloc.excessAmount, 400.0);
-    });
+        expect(alloc.baselineAllocated, 1000.0);
+        expect(alloc.inWarConsumption, 1400.0);
+        expect(alloc.remainingAllocated, 0.0);
+        expect(alloc.isExceeded, isTrue);
+        expect(alloc.excessAmount, 400.0);
+      },
+    );
 
-    test('Computes cumulative and interval consumption without duplicate summing', () {
-      // لقطة 1: 300 ساعة
-      final res1 = WarStatsEngine.computeCumulativeAndIntervalConsumption(
-        previousCumulative: 0.0,
-        currentCumulative: 300.0,
-      );
-      expect(res1['interval_delta'], 300.0);
+    test(
+      'Computes cumulative and interval consumption without duplicate summing',
+      () {
+        // لقطة 1: 300 ساعة
+        final res1 = WarStatsEngine.computeCumulativeAndIntervalConsumption(
+          previousCumulative: 0.0,
+          currentCumulative: 300.0,
+        );
+        expect(res1['interval_delta'], 300.0);
 
-      // لقطة 2: 800 ساعة (استهلاك الفترة الثانية 500 ساعة)
-      final res2 = WarStatsEngine.computeCumulativeAndIntervalConsumption(
-        previousCumulative: 300.0,
-        currentCumulative: 800.0,
-      );
-      expect(res2['interval_delta'], 500.0);
-      expect(res2['current_cumulative'], 800.0);
-    });
+        // لقطة 2: 800 ساعة (استهلاك الفترة الثانية 500 ساعة)
+        final res2 = WarStatsEngine.computeCumulativeAndIntervalConsumption(
+          previousCumulative: 300.0,
+          currentCumulative: 800.0,
+        );
+        expect(res2['interval_delta'], 500.0);
+        expect(res2['current_cumulative'], 800.0);
+      },
+    );
 
     test('Estimates consumption pace accurately and flags insufficient data when needed', () {
       final pace = WarStatsEngine.estimateConsumptionPace(
@@ -226,7 +249,9 @@ void main() {
       final offlineRepo = OfflineFirstWarRepository(
         localRepo: localRepo,
         remote: null,
-        connectivityMonitor: SimpleNetworkConnectivityMonitor(initialConnected: false),
+        connectivityMonitor: SimpleNetworkConnectivityMonitor(
+          initialConnected: false,
+        ),
         autoSyncOnWrite: false,
       );
 
@@ -301,28 +326,31 @@ void main() {
   });
 
   group('5. Army Calculation Formula & Separation (§10)', () {
-    test('Calculates current army = max(0, baseline - lost + healed + added)', () {
-      // 100k أساسي - 30k خسائر + 10k شفاء + 5k تعزيز
-      final stats = WarStatsEngine.computeArmyStats(
-        baselineArmy: 100000,
-        armyLost: 30000,
-        armyHealed: 10000,
-        armyAdded: 5000,
-      );
-      expect(stats.currentArmy, 85000);
-      expect(stats.lossPct, 30.0);
-      expect(stats.remainingPct, 85.0);
+    test(
+      'Calculates current army = max(0, baseline - lost + healed + added)',
+      () {
+        // 100k أساسي - 30k خسائر + 10k شفاء + 5k تعزيز
+        final stats = WarStatsEngine.computeArmyStats(
+          baselineArmy: 100000,
+          armyLost: 30000,
+          armyHealed: 10000,
+          armyAdded: 5000,
+        );
+        expect(stats.currentArmy, 85000);
+        expect(stats.lossPct, 30.0);
+        expect(stats.remainingPct, 85.0);
 
-      // منع القيم السالبة
-      final zeroClamped = WarStatsEngine.computeArmyStats(
-        baselineArmy: 10000,
-        armyLost: 50000,
-        armyHealed: 0,
-        armyAdded: 0,
-      );
-      expect(zeroClamped.currentArmy, 0);
-      expect(zeroClamped.lossPct, 500.0);
-      expect(zeroClamped.remainingPct, 0.0);
-    });
+        // منع القيم السالبة
+        final zeroClamped = WarStatsEngine.computeArmyStats(
+          baselineArmy: 10000,
+          armyLost: 50000,
+          armyHealed: 0,
+          armyAdded: 0,
+        );
+        expect(zeroClamped.currentArmy, 0);
+        expect(zeroClamped.lossPct, 500.0);
+        expect(zeroClamped.remainingPct, 0.0);
+      },
+    );
   });
 }

@@ -1,6 +1,8 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../core/config/supabase_config.dart';
 import '../../core/services/supabase_auth_service.dart';
 import '../../kingdom/models/kingdom_models.dart';
@@ -11,7 +13,9 @@ import '../models/approval_models.dart';
 /// استثناء عند محاولة تقديم طلب مكرر لنفس المملكة
 class DuplicateApprovalRequestException implements Exception {
   final String message;
-  const DuplicateApprovalRequestException([this.message = 'يوجد طلب اعتماد معلق بالفعل قيد المراجعة لهذه المملكة']);
+  const DuplicateApprovalRequestException([
+    this.message = 'يوجد طلب اعتماد معلق بالفعل قيد المراجعة لهذه المملكة',
+  ]);
   @override
   String toString() => message;
 }
@@ -19,14 +23,17 @@ class DuplicateApprovalRequestException implements Exception {
 /// استثناء عند تجاوز معدل الطلبات المسموح
 class ApprovalRateLimitException implements Exception {
   final String message;
-  const ApprovalRateLimitException([this.message = 'تم تجاوز الحد الأقصى للطلبات المسموحة خلال الساعة الحالية']);
+  const ApprovalRateLimitException([
+    this.message = 'تم تجاوز الحد الأقصى للطلبات المسموحة خلال الساعة الحالية',
+  ]);
   @override
   String toString() => message;
 }
 
 /// خدمة إدارة طلبات اعتماد أصحاب الممالك والأكواد
 class KingdomApprovalService {
-  static final KingdomApprovalService _instance = KingdomApprovalService._internal();
+  static final KingdomApprovalService _instance =
+      KingdomApprovalService._internal();
   factory KingdomApprovalService() => _instance;
   static KingdomApprovalService get instance => _instance;
   KingdomApprovalService._internal();
@@ -38,8 +45,10 @@ class KingdomApprovalService {
   bool _isInitialized = false;
 
   /// قائمة الطلبات المخزنة في الذاكرة
-  List<KingdomOwnerApprovalRequest> get cachedRequests => List.unmodifiable(_requests);
-  List<KingdomJoinRequest> get cachedJoinRequests => List.unmodifiable(_joinRequests);
+  List<KingdomOwnerApprovalRequest> get cachedRequests =>
+      List.unmodifiable(_requests);
+  List<KingdomJoinRequest> get cachedJoinRequests =>
+      List.unmodifiable(_joinRequests);
 
   /// فحص وجود طلب معلق لمستخدم معين
   bool hasPendingKingdomOwnerRequest(String userId) {
@@ -92,7 +101,9 @@ class KingdomApprovalService {
       final prefs = await SharedPreferences.getInstance();
       final encoded = jsonEncode(_requests.map((r) => r.toMap()).toList());
       await prefs.setString(_storageKey, encoded);
-      final joinEncoded = jsonEncode(_joinRequests.map((r) => r.toMap()).toList());
+      final joinEncoded = jsonEncode(
+        _joinRequests.map((r) => r.toMap()).toList(),
+      );
       await prefs.setString(_joinStorageKey, joinEncoded);
     } catch (e) {
       debugPrint('[KingdomApprovalService] Failed to persist requests: $e');
@@ -126,10 +137,12 @@ class KingdomApprovalService {
     }
 
     // 2. حماية معدل الطلبات (Rate limit): حد أقصى 3 طلبات خلال 60 دقيقة
-    final oneHourAgo = DateTime.now().toUtc().subtract(const Duration(hours: 1));
-    final recentRequestsCount = _requests.where(
-      (r) => r.userId == userId && r.requestedAt.isAfter(oneHourAgo),
-    ).length;
+    final oneHourAgo = DateTime.now().toUtc().subtract(
+      const Duration(hours: 1),
+    );
+    final recentRequestsCount = _requests
+        .where((r) => r.userId == userId && r.requestedAt.isAfter(oneHourAgo))
+        .length;
     if (recentRequestsCount >= 3) {
       throw const ApprovalRateLimitException();
     }
@@ -166,7 +179,9 @@ class KingdomApprovalService {
       try {
         final client = SupabaseAuthService().client;
         if (client != null) {
-          await client.from('kingdom_owner_requests').insert(newRequest.toMap());
+          await client
+              .from('kingdom_owner_requests')
+              .insert(newRequest.toMap());
         }
       } catch (e) {
         debugPrint('[KingdomApprovalService] Supabase insert failed: $e');
@@ -177,7 +192,9 @@ class KingdomApprovalService {
   }
 
   /// جلب الطلبات المعلقة للمالك العام
-  Future<List<KingdomOwnerApprovalRequest>> fetchPendingRequests({String? kingdomId}) async {
+  Future<List<KingdomOwnerApprovalRequest>> fetchPendingRequests({
+    String? kingdomId,
+  }) async {
     await init();
     if (SupabaseConfig.isConfigured) {
       try {
@@ -204,12 +221,16 @@ class KingdomApprovalService {
           }
         }
       } catch (e) {
-        debugPrint('[KingdomApprovalService] Failed to fetch from Supabase: $e');
+        debugPrint(
+          '[KingdomApprovalService] Failed to fetch from Supabase: $e',
+        );
       }
     }
     return _requests.where((r) {
       if (!r.isPending) return false;
-      if (kingdomId != null && kingdomId.isNotEmpty && r.kingdomId != kingdomId) {
+      if (kingdomId != null &&
+          kingdomId.isNotEmpty &&
+          r.kingdomId != kingdomId) {
         return false;
       }
       return true;
@@ -274,7 +295,9 @@ class KingdomApprovalService {
         ),
       );
     } catch (e) {
-      debugPrint('[KingdomApprovalService] Failed to auto-grant active kingdom membership: $e');
+      debugPrint(
+        '[KingdomApprovalService] Failed to auto-grant active kingdom membership: $e',
+      );
     }
 
     // اعتماد حساب المستخدم وتعيين دوره في Supabase
@@ -285,7 +308,9 @@ class KingdomApprovalService {
         kingdomId: current.kingdomId,
       );
     } catch (e) {
-      debugPrint('[KingdomApprovalService] Failed to approve user account in Supabase: $e');
+      debugPrint(
+        '[KingdomApprovalService] Failed to approve user account in Supabase: $e',
+      );
     }
 
     // تحديث سجل الطلب في Supabase إن كان مهيأ
@@ -293,11 +318,14 @@ class KingdomApprovalService {
       try {
         final client = SupabaseAuthService().client;
         if (client != null) {
-          await client.from('kingdom_owner_requests').update({
-            'status': ApprovalStatus.approved.key,
-            'reviewed_at': DateTime.now().toUtc().toIso8601String(),
-            'reviewed_by': reviewerId,
-          }).eq('id', requestId);
+          await client
+              .from('kingdom_owner_requests')
+              .update({
+                'status': ApprovalStatus.approved.key,
+                'reviewed_at': DateTime.now().toUtc().toIso8601String(),
+                'reviewed_by': reviewerId,
+              })
+              .eq('id', requestId);
         }
       } catch (e) {
         debugPrint('[KingdomApprovalService] Supabase approve failed: $e');
@@ -333,12 +361,15 @@ class KingdomApprovalService {
       try {
         final client = SupabaseAuthService().client;
         if (client != null) {
-          await client.from('kingdom_owner_requests').update({
-            'status': ApprovalStatus.rejected.key,
-            'reviewed_at': DateTime.now().toUtc().toIso8601String(),
-            'reviewed_by': reviewerId,
-            'rejection_reason': reason.trim(),
-          }).eq('id', requestId);
+          await client
+              .from('kingdom_owner_requests')
+              .update({
+                'status': ApprovalStatus.rejected.key,
+                'reviewed_at': DateTime.now().toUtc().toIso8601String(),
+                'reviewed_by': reviewerId,
+                'rejection_reason': reason.trim(),
+              })
+              .eq('id', requestId);
         }
       } catch (e) {
         debugPrint('[KingdomApprovalService] Supabase reject failed: $e');
@@ -364,19 +395,26 @@ class KingdomApprovalService {
 
     // 1. منع الطلبات المتكررة المعلقة لنفس المستخدم ونفس المملكة
     final hasPending = _joinRequests.any(
-      (r) => r.userId == userId && r.kingdomNumber == kingdomNumber && r.isPending,
+      (r) =>
+          r.userId == userId && r.kingdomNumber == kingdomNumber && r.isPending,
     );
     if (hasPending) {
-      throw const DuplicateApprovalRequestException('يوجد طلب انضمام معلق بالفعل لهذه المملكة');
+      throw const DuplicateApprovalRequestException(
+        'يوجد طلب انضمام معلق بالفعل لهذه المملكة',
+      );
     }
 
     // 2. حماية معدل الطلبات
-    final oneHourAgo = DateTime.now().toUtc().subtract(const Duration(hours: 1));
-    final recentCount = _joinRequests.where(
-      (r) => r.userId == userId && r.requestedAt.isAfter(oneHourAgo),
-    ).length;
+    final oneHourAgo = DateTime.now().toUtc().subtract(
+      const Duration(hours: 1),
+    );
+    final recentCount = _joinRequests
+        .where((r) => r.userId == userId && r.requestedAt.isAfter(oneHourAgo))
+        .length;
     if (recentCount >= 5) {
-      throw const ApprovalRateLimitException('تم تجاوز الحد الأقصى لطلبات الانضمام خلال الساعة');
+      throw const ApprovalRateLimitException(
+        'تم تجاوز الحد الأقصى لطلبات الانضمام خلال الساعة',
+      );
     }
 
     final newJoinRequest = KingdomJoinRequest(
@@ -398,10 +436,14 @@ class KingdomApprovalService {
       try {
         final client = SupabaseAuthService().client;
         if (client != null) {
-          await client.from('kingdom_join_requests').insert(newJoinRequest.toMap());
+          await client
+              .from('kingdom_join_requests')
+              .insert(newJoinRequest.toMap());
         }
       } catch (e) {
-        debugPrint('[KingdomApprovalService] Supabase insert join request failed: $e');
+        debugPrint(
+          '[KingdomApprovalService] Supabase insert join request failed: $e',
+        );
       }
     }
 
@@ -409,7 +451,9 @@ class KingdomApprovalService {
   }
 
   /// جلب طلبات الانضمام المعلقة لمملكة معينة لصاحب المملكة أو المنسق
-  Future<List<KingdomJoinRequest>> fetchPendingJoinRequestsForKingdom(int kingdomNumber) async {
+  Future<List<KingdomJoinRequest>> fetchPendingJoinRequestsForKingdom(
+    int kingdomNumber,
+  ) async {
     await init();
     if (SupabaseConfig.isConfigured) {
       try {
@@ -433,11 +477,15 @@ class KingdomApprovalService {
           }
         }
       } catch (e) {
-        debugPrint('[KingdomApprovalService] Failed to fetch join requests from Supabase: $e');
+        debugPrint(
+          '[KingdomApprovalService] Failed to fetch join requests from Supabase: $e',
+        );
       }
     }
 
-    return _joinRequests.where((r) => r.kingdomNumber == kingdomNumber && r.isPending).toList();
+    return _joinRequests
+        .where((r) => r.kingdomNumber == kingdomNumber && r.isPending)
+        .toList();
   }
 
   /// قبول طلب الانضمام ومنح الدور المخصص (افتراضياً player)
@@ -478,19 +526,24 @@ class KingdomApprovalService {
         ),
       );
     } catch (e) {
-      debugPrint('[KingdomApprovalService] Failed to add kingdom membership: $e');
+      debugPrint(
+        '[KingdomApprovalService] Failed to add kingdom membership: $e',
+      );
     }
 
     if (SupabaseConfig.isConfigured) {
       try {
         final client = SupabaseAuthService().client;
         if (client != null) {
-          await client.from('kingdom_join_requests').update({
-            'status': ApprovalStatus.approved.key,
-            'assigned_role': assignedRole.name,
-            'reviewed_at': DateTime.now().toUtc().toIso8601String(),
-            'reviewed_by': reviewerId,
-          }).eq('id', requestId);
+          await client
+              .from('kingdom_join_requests')
+              .update({
+                'status': ApprovalStatus.approved.key,
+                'assigned_role': assignedRole.name,
+                'reviewed_at': DateTime.now().toUtc().toIso8601String(),
+                'reviewed_by': reviewerId,
+              })
+              .eq('id', requestId);
         }
       } catch (e) {
         debugPrint('[KingdomApprovalService] Supabase join approve failed: $e');
@@ -526,12 +579,15 @@ class KingdomApprovalService {
       try {
         final client = SupabaseAuthService().client;
         if (client != null) {
-          await client.from('kingdom_join_requests').update({
-            'status': ApprovalStatus.rejected.key,
-            'reviewed_at': DateTime.now().toUtc().toIso8601String(),
-            'reviewed_by': reviewerId,
-            'rejection_reason': reason.trim(),
-          }).eq('id', requestId);
+          await client
+              .from('kingdom_join_requests')
+              .update({
+                'status': ApprovalStatus.rejected.key,
+                'reviewed_at': DateTime.now().toUtc().toIso8601String(),
+                'reviewed_by': reviewerId,
+                'rejection_reason': reason.trim(),
+              })
+              .eq('id', requestId);
         }
       } catch (e) {
         debugPrint('[KingdomApprovalService] Supabase join reject failed: $e');

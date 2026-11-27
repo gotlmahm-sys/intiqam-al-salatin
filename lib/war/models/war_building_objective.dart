@@ -136,8 +136,10 @@ class WarBuildingObjective {
       type: type ?? this.type,
       role: role ?? this.role,
       status: status ?? this.status,
-      assignedCoordinatorId: assignedCoordinatorId ?? this.assignedCoordinatorId,
-      assignedCoordinatorName: assignedCoordinatorName ?? this.assignedCoordinatorName,
+      assignedCoordinatorId:
+          assignedCoordinatorId ?? this.assignedCoordinatorId,
+      assignedCoordinatorName:
+          assignedCoordinatorName ?? this.assignedCoordinatorName,
       targetKingdomNumber: targetKingdomNumber ?? this.targetKingdomNumber,
       instructions: instructions ?? this.instructions,
       createdAt: createdAt ?? this.createdAt,
