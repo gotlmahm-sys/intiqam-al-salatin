@@ -33,11 +33,11 @@ class _MultiplierInputFieldState extends State<MultiplierInputField> {
 
   static const _multipliers = <int, String>{
     1: '×1',
-    1000: '×1K',
-    10000: '×10K',
-    100000: '×100K',
-    1000000: '×1M',
-    1000000000: '×1B',
+    1000: 'ألف',
+    10000: '10 آلاف',
+    100000: '100 ألف',
+    1000000: 'مليون',
+    1000000000: 'مليار',
   };
 
   @override
@@ -188,12 +188,12 @@ class _MultiplierInputFieldState extends State<MultiplierInputField> {
                   ),
                 ),
                 child: Text(
-                  _multipliers[_currentMultiplier] ?? 'يدوي',
+                  _multipliers[_currentMultiplier] ?? '×1',
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
                     color: _currentMultiplier > 1
-                        ? AppColors.primaryBronze
+                        ? AppColors.lightPrimary
                         : (isDark ? Colors.white70 : Colors.black87),
                   ),
                 ),
@@ -224,22 +224,23 @@ class _MultiplierInputFieldState extends State<MultiplierInputField> {
         TextFormField(
           controller: _displayController,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          textInputAction: TextInputAction.done,
           inputFormatters: [SingleDecimalTextInputFormatter()],
           onChanged: _onDisplayChanged,
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          style: AppTheme.numericStyle(context, fontSize: 14),
           decoration: InputDecoration(
             isDense: true,
-            hintText: widget.hint ?? '0',
+            hintText: widget.hint,
             errorText: _hasInvalidInput ? 'أدخل رقماً عشرياً صحيحاً' : null,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 8,
-              vertical: 8,
+              vertical: 6,
             ),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(5)),
             focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(5),
               borderSide: const BorderSide(
-                color: AppColors.primaryBronze,
+                color: AppColors.lightPrimaryActive,
                 width: 1.5,
               ),
             ),

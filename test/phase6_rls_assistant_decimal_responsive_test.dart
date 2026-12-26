@@ -110,10 +110,10 @@ void main() {
         ),
       );
 
-      // Select ×1K multiplier
+      // Select ألف (×1000) multiplier (2A Arabic unit decision)
       await tester.tap(find.text('×1'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('×1K'));
+      await tester.tap(find.text('ألف'));
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextFormField), '1.5');

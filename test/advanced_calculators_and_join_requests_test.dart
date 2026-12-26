@@ -81,9 +81,10 @@ void main() {
         await tester.tap(find.byKey(const Key('march_mode_reverse_tab')));
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('march_plan_50_only')), findsOneWidget);
-        expect(find.byKey(const Key('march_plan_25_only')), findsOneWidget);
-        expect(find.byKey(const Key('march_plan_optimal_mix')), findsOneWidget);
+        // محدّث وفق قرار المرحلة 2 (2D): عرض نتيجة واحدة مناسبة للاختيارات بدل 3 نتائج متزامنة
+        expect(find.byKey(const Key('march_plan_result_card')), findsOneWidget);
+        expect(find.byKey(const Key('march_selection_mode_dd')), findsOneWidget);
+        expect(find.byKey(const Key('march_arrival_mode_dd')), findsOneWidget);
 
         await tester.enterText(find.byKey(const Key('march_current_h')), '0');
         await tester.enterText(find.byKey(const Key('march_current_m')), '10');
@@ -91,8 +92,8 @@ void main() {
         await tester.enterText(find.byKey(const Key('march_target_m')), '1');
         await tester.pumpAndSettle();
 
-        expect(find.textContaining('4 ضغطة'), findsOneWidget);
-        expect(find.textContaining('8 ضغطة'), findsOneWidget);
+        expect(find.byKey(const Key('march_reverse_plan_table')), findsOneWidget);
+        expect(find.byKey(const Key('march_reverse_final_time')), findsOneWidget);
       },
     );
   });

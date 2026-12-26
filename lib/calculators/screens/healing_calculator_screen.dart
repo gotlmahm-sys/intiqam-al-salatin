@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../core/services/supabase_auth_service.dart';
 import '../../kingdom/services/active_kingdom_service.dart';
 import '../../profile/services/player_profile_repository.dart';
-import '../../rbac/models/rbac_models.dart';
 import '../../theme.dart';
 import '../healing_calculator_engine.dart';
 import '../services/calculator_cloud_operations_service.dart';
@@ -819,15 +818,6 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
                   children: [
                     _buildSectionHeader('3. الرصيد المتاح في المخزون والحقيبة'),
                     TextButton.icon(
-                      key: const Key('healing_fastest_rate_btn'),
-                      onPressed: _showFastestKingdomHealingRateDialog,
-                      icon: const Icon(Icons.leaderboard_outlined, size: 16),
-                      label: const Text(
-                        'أسرع معدل في المملكة',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                    ),
-                    TextButton.icon(
                       key: const Key('healing_pull_cloud_rates_btn'),
                       onPressed: _loadCloudRatesForHealing,
                       icon: const Icon(Icons.cloud_download_outlined, size: 16),
@@ -910,62 +900,6 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showFastestKingdomHealingRateDialog() async {
-    final role = ActiveKingdomService.instance.activeRole ??
-        SupabaseAuthService.instance.currentSession.primaryRole;
-    final canSeeName = role == AppRole.owner ||
-        role == AppRole.kingdomOwner ||
-        role == AppRole.coordinator ||
-        role == AppRole.assistantCoordinator;
-
-    final uid = SupabaseAuthService.instance.currentSession.userId;
-    final cloudRes = await CalculatorCloudOperationsService.instance
-        .loadCloudPlayerRates(userId: uid);
-    final currentSecPerTroop = double.tryParse(_costSecondsController.text) ?? 0;
-
-    var bestSecPerTroop = currentSecPerTroop;
-    var bestLabel = 'معدلك الحالي';
-    for (final r in cloudRes.rates) {
-      if (r.healingTimeSec > 0 &&
-          (bestSecPerTroop <= 0 || r.healingTimeSec < bestSecPerTroop)) {
-        bestSecPerTroop = r.healingTimeSec;
-        bestLabel = canSeeName ? 'أسرع معدل سحابي في المملكة' : 'أسرع معدل في المملكة';
-      }
-    }
-
-    if (!mounted) return;
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: const Text('مقارنة أسرع معدل علاج في المملكة'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('معدلك الحالي: ${currentSecPerTroop.toStringAsFixed(2)} ث/جندي'),
-              const SizedBox(height: 6),
-              Text(
-                'أسرع معدل ($bestLabel): ${bestSecPerTroop.toStringAsFixed(2)} ث/جندي',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.primaryBronze,
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('إغلاق'),
-            ),
-          ],
         ),
       ),
     );

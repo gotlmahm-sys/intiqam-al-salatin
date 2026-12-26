@@ -12,6 +12,7 @@ import 'core/services/internal_smart_search_service.dart';
 import 'core/services/supabase_auth_service.dart';
 import 'core/widgets/app_state_view.dart';
 import 'core/widgets/platform_top_header.dart';
+import 'evolution/screens/hero_knowledge_library_screen.dart';
 import 'features/screens/permission_center_screen.dart';
 import 'kingdom/screens/kingdom_owner_dashboard_screen.dart';
 import 'kingdom/services/active_kingdom_service.dart';
@@ -215,6 +216,15 @@ class _HomeScreenState extends State<HomeScreen> {
             Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) => NotificationCenterScreen(
+                  onToggleTheme: widget.onToggleTheme,
+                  isDarkMode: widget.isDarkMode,
+                ),
+              ),
+            );
+          case 'heroes':
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => HeroKnowledgeLibraryScreen(
                   onToggleTheme: widget.onToggleTheme,
                   isDarkMode: widget.isDarkMode,
                 ),

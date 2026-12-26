@@ -9,7 +9,6 @@ import '../core/services/supabase_auth_service.dart';
 import '../core/widgets/keyboard_accessory_bar.dart';
 import '../kingdom/services/active_kingdom_service.dart';
 import '../profile/services/player_profile_repository.dart';
-import '../rbac/models/rbac_models.dart';
 import '../theme.dart';
 import 'services/calculator_cloud_operations_service.dart';
 import 'training_calculator_engine.dart';
@@ -1290,21 +1289,6 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
                       runSpacing: 4,
                       children: [
                         OutlinedButton.icon(
-                          key: const Key('training_fastest_rate_btn'),
-                          onPressed: _showFastestKingdomRateDialog,
-                          icon: const Icon(Icons.leaderboard_outlined, size: 15),
-                          label: const Text(
-                            'أسرع معدل في المملكة',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                          ),
-                        ),
-                        OutlinedButton.icon(
                           key: const Key('training_clear_fields_btn'),
                           onPressed: _confirmClearInputs,
                           icon: const Icon(Icons.refresh, size: 15),
@@ -2287,90 +2271,6 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
           vertical: 10,
         ),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-      ),
-    );
-  }
-
-  /// حقل المورد المدمج (قيمة رقمية + قائمة مضاعفات صغيرة بجانبه)
-  Future<void> _showFastestKingdomRateDialog() async {
-    final role = ActiveKingdomService.instance.activeRole ??
-        SupabaseAuthService.instance.currentSession.primaryRole;
-    final canSeeName = role == AppRole.owner ||
-        role == AppRole.kingdomOwner ||
-        role == AppRole.coordinator ||
-        role == AppRole.assistantCoordinator;
-
-    final uid = SupabaseAuthService.instance.currentSession.userId;
-    final cloudRes = await CalculatorCloudOperationsService.instance
-        .loadCloudPlayerRates(userId: uid);
-    final sameKindCloud = cloudRes.rates
-        .where((r) => r.troopKind == _selectedTroopKind)
-        .toList();
-    final sameKindLocal = _savedRatesList
-        .where((r) => r.troopType == _selectedTroopKind)
-        .toList();
-
-    final currentSoldiers = double.tryParse(_unitsController.text) ?? 0;
-    final cycleHours =
-        (double.tryParse(_daysController.text) ?? 0) * 24 +
-        (double.tryParse(_cycleHoursController.text) ?? 0) +
-        (double.tryParse(_cycleMinutesController.text) ?? 0) / 60.0 +
-        (double.tryParse(_cycleSecondsController.text) ?? 0) / 3600.0;
-    final currentPerHour =
-        cycleHours > 0 ? currentSoldiers / cycleHours : 0.0;
-
-    double bestPerHour = currentPerHour;
-    String bestLabel = 'معدلك الحالي';
-    for (final r in sameKindLocal) {
-      final hours = r.cycleTime.totalSeconds / 3600.0;
-      final ph = hours > 0 ? r.referenceSoldiers / hours : 0.0;
-      if (ph > bestPerHour) {
-        bestPerHour = ph;
-        bestLabel = canSeeName ? r.name : 'معدل معتمد في المملكة';
-      }
-    }
-    if (sameKindCloud.isNotEmpty && bestPerHour <= 0) {
-      bestLabel = canSeeName ? 'أسرع معدل سحابي في المملكة' : 'أسرع معدل في المملكة';
-    }
-
-    if (!mounted) return;
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: const Text('مقارنة أسرع معدل تدريب في المملكة'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('نوع الجيش: $_selectedTroopKind'),
-              const SizedBox(height: 8),
-              Text('معدلك الحالي: ${currentPerHour.toStringAsFixed(1)} جندي/ساعة'),
-              const SizedBox(height: 4),
-              Text(
-                'أسرع معدل ($bestLabel): ${bestPerHour.toStringAsFixed(1)} جندي/ساعة',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.primaryBronze,
-                ),
-              ),
-              if (bestPerHour > currentPerHour && currentPerHour > 0) ...[
-                const SizedBox(height: 6),
-                Text(
-                  'الفارق: +${(((bestPerHour - currentPerHour) / currentPerHour) * 100).toStringAsFixed(1)}%',
-                  style: const TextStyle(fontSize: 12, color: Colors.teal),
-                ),
-              ],
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('إغلاق'),
-            ),
-          ],
-        ),
       ),
     );
   }

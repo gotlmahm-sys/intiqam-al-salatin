@@ -353,7 +353,8 @@ void main() {
 
     await tester.pumpWidget(const MaterialApp(home: TrainingCalculatorScreen()));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('training_fastest_rate_btn')), findsOneWidget);
+    // محدّث وفق قرار المرحلة 2 (2C): حذف زر أسرع معدل في المملكة من واجهة التدريب
+    expect(find.byKey(const Key('training_fastest_rate_btn')), findsNothing);
   });
 
   test('9. Evolution icon tracker & tiered range discount planner compute max reachable level', () async {

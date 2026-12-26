@@ -7,6 +7,7 @@ import 'calculators/screens/healing_calculator_screen.dart';
 import 'calculators/screens/march_speedup_screen.dart';
 import 'calculators/training_calculator_screen.dart';
 import 'coordinator/screens/coordinator_workspace_screen.dart';
+import 'evolution/screens/hero_knowledge_library_screen.dart';
 import 'core/services/navigation_restore_service.dart';
 import 'core/services/supabase_auth_service.dart';
 import 'core/widgets/app_logout_dialog.dart';
@@ -1118,6 +1119,74 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                               : Icons.arrow_forward_ios,
                           size: 16,
                           color: AppColors.primaryBronze,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                InkWell(
+                  key: const Key('hero_knowledge_library_card'),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => HeroKnowledgeLibraryScreen(
+                          onToggleTheme: widget.onToggleTheme,
+                          isDarkMode: widget.isDarkMode,
+                        ),
+                      ),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: cardBg,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppColors.lightPrimarySoft,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.military_tech_outlined,
+                            color: AppColors.lightPrimary,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'مكتبة الأبطال المرجعية',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                'معلومات التطوير ← الأبطال (التصنيفات، الرتب، والمراحل الأربع)',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Directionality.of(context) == TextDirection.rtl
+                              ? Icons.arrow_back_ios_new
+                              : Icons.arrow_forward_ios,
+                          size: 16,
+                          color: AppColors.lightPrimary,
                         ),
                       ],
                     ),

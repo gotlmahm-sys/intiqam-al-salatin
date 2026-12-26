@@ -138,6 +138,15 @@ class InternalSmartSearchService {
       targetKey: 'evolution',
       icon: Icons.account_balance_outlined,
     ),
+    SmartSearchItem(
+      id: 'ref_hero_library',
+      title: 'مكتبة الأبطال المرجعية',
+      category: 'معلومات التطوير',
+      keywords: ['أبطال', 'بطل', 'الغضنفر', 'مكتبة الأبطال', 'مشاة', 'رماة', 'فرسان', 'SSS'],
+      destinationType: SmartSearchDestinationType.utilityScreen,
+      targetKey: 'heroes',
+      icon: Icons.military_tech_outlined,
+    ),
 
     // الحروب
     SmartSearchItem(
