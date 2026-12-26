@@ -4,8 +4,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intiqam_flutter/war/models/rally_timer_model.dart';
 import 'package:intiqam_flutter/war/models/war_models.dart';
 import 'package:intiqam_flutter/war/models/war_schedule_model.dart';
-import 'package:intiqam_flutter/war/screens/rally_timer_screen.dart';
+import 'package:intiqam_flutter/war/services/unified_war_service.dart';
 import 'package:intiqam_flutter/war/services/war_repository.dart';
+import 'package:intiqam_flutter/war/widgets/war_march_countdown_widget.dart';
 
 void main() {
   setUp(() {
@@ -44,25 +45,44 @@ void main() {
     });
 
     testWidgets(
-      '3. RallyTimerScreen renders tactical badges and filter chips',
+      '3. WarMarchCountdownWidget renders tactical badges and filter chips',
       (tester) async {
+        UnifiedWarService.instance.clearForTesting();
+        await UnifiedWarService.instance.launchMarch(
+          warId: 'war_tactical_test',
+          kingdomNumber: 1205,
+          senderUserId: 'opp_1',
+          senderName: 'حشد الخصم',
+          targetName: 'المنارة',
+          marchType: WarMarchType.rally,
+          duration: const Duration(minutes: 4),
+          tacticalClassification: RallyTacticalClassification.defensePalace,
+          isOpponentRally: true,
+        );
+
         await tester.pumpWidget(
           const MaterialApp(
-            home: RallyTimerScreen(warId: 'war_tactical_test', canEdit: true),
+            home: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Scaffold(
+                body: WarMarchCountdownWidget(
+                  warId: 'war_tactical_test',
+                  kingdomNumber: 1205,
+                  currentUserId: 'coord_1',
+                  currentUserName: 'المنسق',
+                  isManager: true,
+                ),
+              ),
+            ),
           ),
         );
-        await tester.pumpAndSettle();
+        await tester.pump();
 
-        // Check official building and role badges from demo data
-        expect(find.text('عدادات الحشود'), findsOneWidget);
+        expect(find.textContaining('المسيرات والحشود الحية'), findsOneWidget);
         expect(find.text('الكل'), findsWidgets);
         expect(find.text('قصر هجوم'), findsWidgets);
         expect(find.text('قصر دفاع'), findsWidgets);
         expect(find.text('المنارة'), findsWidgets);
-
-        // Verify presence of tactical badges in cards
-        expect(find.textContaining('قصر دفاع'), findsWidgets);
-        expect(find.textContaining('المنارة'), findsWidgets);
       },
     );
   });

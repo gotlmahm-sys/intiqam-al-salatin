@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/evolution_table_models.dart';
 import '../models/knowledge_base_models.dart';
-import 'ocr_text_parser.dart';
+import '../../core/utils/ocr_text_normalizer.dart';
 import 'titan_300_json_importer.dart';
 import 'seed_titan_300_table_data.dart';
 

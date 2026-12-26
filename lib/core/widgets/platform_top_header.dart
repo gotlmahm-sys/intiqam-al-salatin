@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../kingdom/widgets/kingdom_selector_widget.dart';
+import '../../theme.dart';
 import 'app_logout_dialog.dart';
 import 'cloud_sync_status_badge.dart';
 
@@ -70,13 +72,6 @@ class PlatformTopHeader extends StatelessWidget implements PreferredSizeWidget {
             }
           },
         ),
-      if (onSectionHome != null)
-        IconButton(
-          key: const Key('platform_section_home_btn'),
-          tooltip: 'بداية القسم الحالي',
-          icon: const Icon(Icons.restart_alt_rounded, size: 20),
-          onPressed: onSectionHome,
-        ),
       if (onGlobalHome != null)
         IconButton(
           key: const Key('platform_global_home_btn'),
@@ -107,32 +102,173 @@ class PlatformTopHeader extends StatelessWidget implements PreferredSizeWidget {
       leadingWidth: leadingButtons.isNotEmpty
           ? (leadingButtons.length * 48.0 + 8.0)
           : null,
+      titleSpacing: 8,
       bottom: bottom,
       actions: [
-        if (showSyncBadge) ...[
-          const CloudSyncStatusBadge(compact: true),
-          const SizedBox(width: 4),
-        ],
-        if (showKingdomSelector) ...[
-          const KingdomSelectorWidget(),
-          const SizedBox(width: 4),
-        ],
-        ...?extraActions,
-        if (onToggleTheme != null)
-          IconButton(
-            tooltip: isDarkMode ? 'التبديل إلى الوضع الفاتح' : 'التبديل إلى الوضع الداكن',
-            icon: Icon(
-              isDarkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-              size: 20,
-            ),
-            onPressed: onToggleTheme,
-          ),
-        if (showLogout)
-          AppLogoutButton(
-            buttonKey: logoutButtonKey ?? const Key('platform_top_logout_btn'),
-          ),
-        const SizedBox(width: 6),
+        Builder(
+          builder: (ctx) {
+            final screenWidth = MediaQuery.sizeOf(ctx).width;
+            final isCompact = screenWidth < 600;
+            final hasMoreMenu = onToggleTheme != null || onSectionHome != null;
+
+            final scrollableActions = <Widget>[
+              const GmtClockBadge(),
+              const SizedBox(width: 4),
+              if (showSyncBadge && screenWidth >= 900) ...[
+                const CloudSyncStatusBadge(compact: true),
+                const SizedBox(width: 4),
+              ],
+              if (showKingdomSelector) ...[
+                const KingdomSelectorWidget(),
+                const SizedBox(width: 4),
+              ],
+              if (isCompact && extraActions != null) ...extraActions!,
+            ];
+
+            final pinnedTrailing = <Widget>[
+              if (!isCompact && extraActions != null) ...extraActions!,
+              if (hasMoreMenu)
+                PopupMenuButton<String>(
+                  key: const Key('platform_header_more_btn'),
+                  tooltip: 'المزيد',
+                  icon: const Icon(Icons.more_vert, size: 20),
+                  onSelected: (value) {
+                    if (value == 'theme') {
+                      onToggleTheme?.call();
+                    } else if (value == 'section_home') {
+                      onSectionHome?.call();
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    if (onToggleTheme != null)
+                      PopupMenuItem<String>(
+                        value: 'theme',
+                        child: Row(
+                          children: [
+                            Icon(
+                              isDarkMode
+                                  ? Icons.light_mode_outlined
+                                  : Icons.dark_mode_outlined,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                isDarkMode
+                                    ? 'التبديل إلى الوضع الفاتح'
+                                    : 'التبديل إلى الوضع الداكن',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (onSectionHome != null)
+                      const PopupMenuItem<String>(
+                        value: 'section_home',
+                        child: Row(
+                          children: [
+                            Icon(Icons.restart_alt_rounded, size: 18),
+                            SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                'بداية القسم الحالي',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              if (showLogout)
+                AppLogoutButton(
+                  buttonKey:
+                      logoutButtonKey ?? const Key('platform_top_logout_btn'),
+                ),
+              const SizedBox(width: 6),
+            ];
+
+            final maxActionsWidth = screenWidth < 520
+                ? screenWidth * 0.55
+                : (screenWidth < 960 ? screenWidth * 0.60 : screenWidth * 0.68);
+            return ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxActionsWidth),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: scrollableActions,
+                      ),
+                    ),
+                  ),
+                  ...pinnedTrailing,
+                ],
+              ),
+            );
+          },
+        ),
       ],
+    );
+  }
+}
+
+/// ساعة GMT ثابتة وواضحة في الشريط العلوي لجميع المستخدمين
+class GmtClockBadge extends StatefulWidget {
+  const GmtClockBadge({super.key});
+
+  @override
+  State<GmtClockBadge> createState() => _GmtClockBadgeState();
+}
+
+class _GmtClockBadgeState extends State<GmtClockBadge> {
+  Timer? _timer;
+  DateTime _nowUtc = DateTime.now().toUtc();
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) {
+        setState(() => _nowUtc = DateTime.now().toUtc());
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hh = _nowUtc.hour.toString().padLeft(2, '0');
+    final mm = _nowUtc.minute.toString().padLeft(2, '0');
+    final appColors = context.appColors;
+    return Container(
+      key: const Key('header_gmt_clock'),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: BoxDecoration(
+        color: appColors.primarySoft,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: appColors.primary.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Text(
+        'GMT $hh:$mm',
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: appColors.textPrimary,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
     );
   }
 }

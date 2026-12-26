@@ -1,40 +1,35 @@
 import 'dart:convert';
 
-import 'package:device_preview/device_preview.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'auth/widgets/auth_gate.dart';
-import 'core/preview/app_device_preview.dart';
+import 'core/config/demo_mode_config.dart';
 import 'core/services/supabase_service.dart';
 import 'theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  try {
-    await SupabaseService.initialize();
-  } catch (e) {
-    debugPrint('⚠️ [main] SupabaseService initialization error: $e');
+  if (!DemoModeConfig.isEnabled) {
+    try {
+      await SupabaseService.initialize();
+    } catch (e) {
+      debugPrint('⚠️ [main] SupabaseService initialization error: $e');
+    }
+  } else {
+    debugPrint('ℹ️ [main] Demo Mode active — Supabase Live connection disabled.');
   }
 
   final prefs = await SharedPreferences.getInstance();
-  final isDark = prefs.getBool('app_theme_is_dark') ?? true;
-  runApp(
-    DevicePreview(
-      enabled: kIsWeb && !kReleaseMode,
-      devices: AppDevicePreview.supportedDevices,
-      defaultDevice: AppDevicePreview.iPhone17ProMax,
-      builder: (context) => IntiqamApp(initialIsDark: isDark),
-    ),
-  );
+  final isDark = prefs.getBool('app_theme_is_dark') ?? false;
+  runApp(IntiqamApp(initialIsDark: isDark));
 }
 
 class IntiqamApp extends StatefulWidget {
   final bool initialIsDark;
   final Widget? home;
 
-  const IntiqamApp({super.key, this.initialIsDark = true, this.home});
+  const IntiqamApp({super.key, this.initialIsDark = false, this.home});
 
   @override
   State<IntiqamApp> createState() => _IntiqamAppState();
@@ -85,10 +80,10 @@ class _IntiqamAppState extends State<IntiqamApp> {
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: _themeMode,
-      // تفعيل RTL واللغة العربية على كامل مستوى التطبيق مع دعم محاكي الأجهزة
-      locale: DevicePreview.locale(context) ?? const Locale('ar', 'SA'),
+      // تفعيل RTL واللغة العربية على كامل مستوى التطبيق
+      locale: const Locale('ar', 'SA'),
       builder: (context, child) {
-        final inner = MediaQuery(
+        return MediaQuery(
           data: MediaQuery.of(context)
               .copyWith(textScaler: TextScaler.linear(_textScale)),
           child: Directionality(
@@ -96,7 +91,6 @@ class _IntiqamAppState extends State<IntiqamApp> {
             child: child ?? const SizedBox.shrink(),
           ),
         );
-        return DevicePreview.appBuilder(context, inner);
       },
       home:
           widget.home ??

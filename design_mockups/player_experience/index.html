@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Intiqam — Player Experience (10 Screens)</title>
+<style>
+:root{
+  --bg:#0b0f17; --panel:#111827; --panel2:#1f2937; --line:#374151;
+  --text:#e6e6e6; --muted:#9ca3af; --gold:#d4af37; --gold2:#f0c75e;
+  --green:#166534; --greenT:#86efac; --orange:#9a3412; --orangeT:#fdba74;
+  --blue:#1e3a8a; --blueT:#93c5fd; --red:#7f1d1d; --redT:#fca5a5;
+  --radius:14px; --shadow:0 6px 24px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  font-family:"Segoe UI",Tahoma,Arial,sans-serif;
+  background:radial-gradient(1200px 600px at 80% -10%,#16213a 0%,var(--bg) 55%);
+  color:var(--text); min-height:100vh; -webkit-font-smoothing:antialiased;
+}
+a{color:var(--gold2);text-decoration:none}
+
+/* ===== Top bar ===== */
+.topbar{
+  position:sticky; top:0; z-index:50;
+  display:flex; align-items:center; gap:12px;
+  padding:10px 16px; background:rgba(11,15,23,.86);
+  backdrop-filter:blur(8px); border-bottom:1px solid var(--line);
+}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;color:var(--gold);font-size:18px}
+.brand .logo{
+  width:34px;height:34px;border-radius:10px;display:grid;place-items:center;
+  background:linear-gradient(135deg,var(--gold),#8a6d1a);color:#000;font-weight:900;
+}
+.topbar .spacer{flex:1}
+.who{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);
+  padding:6px 10px;border-radius:999px;font-size:13px}
+.who .dot{width:9px;height:9px;border-radius:50%;background:var(--greenT)}
+.langbtn{
+  background:var(--panel2);border:1px solid var(--line);color:var(--text);
+  padding:8px 12px;border-radius:10px;cursor:pointer;font-weight:700;font-size:13px;
+}
+.langbtn:hover{border-color:var(--gold)}
+
+/* ===== Layout ===== */
+.wrap{display:flex;max-width:1280px;margin:0 auto;gap:0}
+.side{
+  width:240px;flex:0 0 240px;padding:16px 12px;border-inline-end:1px solid var(--line);
+  position:sticky;top:55px;height:calc(100vh - 55px);overflow:auto;
+}
+.side .navitem{
+  display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;
+  color:var(--muted);cursor:pointer;font-weight:600;font-size:14px;margin-bottom:4px;border:1px solid transparent;
+}
+.side .navitem .ic{width:22px;text-align:center}
+.side .navitem:hover{background:var(--panel);color:var(--text)}
+.side .navitem.active{background:linear-gradient(90deg,rgba(212,175,55,.18),transparent);color:var(--gold2);border-color:rgba(212,175,55,.35)}
+.main{flex:1;min-width:0;padding:18px}
+.screen{display:none;animation:fade .25s ease}
+.screen.active{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* ===== Components ===== */
+.h-title{display:flex;align-items:center;gap:10px;margin:0 0 4px}
+.h-title h1{font-size:22px;margin:0}
+.h-sub{color:var(--muted);font-size:13px;margin:0 0 16px}
+.grid{display:grid;gap:14px}
+.grid.g2{grid-template-columns:repeat(2,1fr)}
+.grid.g3{grid-template-columns:repeat(3,1fr)}
+.grid.g4{grid-template-columns:repeat(4,1fr)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow)}
+.card h3{margin:0 0 10px;font-size:15px;color:var(--gold2)}
+.stat{background:linear-gradient(180deg,#0f172a,#0b1220);border:1px solid #334155;border-radius:12px;padding:14px;text-align:center}
+.stat .v{font-size:26px;font-weight:800;color:var(--gold)}
+.stat .k{color:var(--muted);font-size:12px;margin-top:4px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.row.tight{gap:6px}
+.spread{justify-content:space-between}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:9px 14px;border-radius:10px;border:1px solid var(--line);
+  background:var(--panel2);color:var(--text);cursor:pointer;font-weight:700;font-size:13px;transition:.15s}
+.btn:hover{border-color:var(--gold);transform:translateY(-1px)}
+.btn.gold{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#000;border-color:transparent}
+.btn.grey{background:#374151}
+.btn.sm{padding:6px 10px;font-size:12px}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700}
+.badge.green{background:rgba(22,101,52,.25);color:var(--greenT);border:1px solid rgba(134,239,172,.35)}
+.badge.orange{background:rgba(154,52,18,.25);color:var(--orangeT);border:1px solid rgba(253,186,116,.35)}
+.badge.grey{background:#374151;color:var(--muted)}
+.badge.blue{background:rgba(30,58,138,.3);color:var(--blueT);border:1px solid rgba(147,197,253,.35)}
+.badge.red{background:rgba(127,29,29,.3);color:var(--redT);border:1px solid rgba(252,165,165,.35)}
+input,select{background:#0f172a;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px;width:100%}
+input:focus,select:focus{outline:none;border-color:var(--gold)}
+label{font-size:13px;color:var(--muted);display:block;margin-bottom:4px}
+.field{margin-bottom:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border:1px solid var(--line);padding:8px;text-align:start}
+th{background:var(--panel2);color:var(--gold2)}
+.progress{height:10px;background:#0f172a;border-radius:999px;overflow:hidden;border:1px solid var(--line)}
+.progress > i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),var(--gold2))}
+.link{color:var(--gold2);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.empty{color:var(--muted);text-align:center;padding:24px;font-size:14px}
+.pill-row{display:flex;gap:8px;flex-wrap:wrap}
+
+/* bottom nav (mobile) */
+.bottomnav{display:none}
+
+/* ===== Responsive ===== */
+@media (max-width:980px){
+  .grid.g4{grid-template-columns:repeat(2,1fr)}
+  .grid.g3{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:760px){
+  .side{display:none}
+  .main{padding:14px}
+  .grid.g2,.grid.g3,.grid.g4{grid-template-columns:1fr}
+  .topbar .who .name{display:none}
+  body{padding-bottom:74px}
+  .bottomnav{
+    display:flex;position:fixed;bottom:0;inset-inline:0;z-index:60;
+    background:rgba(11,15,23,.95);backdrop-filter:blur(8px);border-top:1px solid var(--line);
+    overflow-x:auto;gap:2px;padding:6px;
+  }
+  .bottomnav .navitem{
+    flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:3px;
+    padding:6px 10px;border-radius:10px;color:var(--muted);font-size:11px;cursor:pointer;min-width:64px;
+  }
+  .bottomnav .navitem .ic{font-size:18px}
+  .bottomnav .navitem.active{color:var(--gold2);background:rgba(212,175,55,.12)}
+  .h-title h1{font-size:19px}
+}
+</style>
+</head>
+<body>
+
+<!-- ===== TOP BAR ===== -->
+<div class="topbar">
+  <div class="brand"><span class="logo">ع</span><span>Intiqam</span></div>
+  <div class="spacer"></div>
+  <div class="who"><span class="dot"></span><span class="name" data-i18n="player">اللاعب</span> — <strong>أحمد</strong></div>
+  <button class="langbtn" id="langBtn" onclick="toggleLang()">EN / ع</button>
+</div>
+
+<div class="wrap">
+  <!-- ===== SIDEBAR (desktop) ===== -->
+  <nav class="side" id="sideNav"></nav>
+
+  <!-- ===== MAIN ===== -->
+  <main class="main" id="main"></main>
+</div>
+
+<!-- ===== BOTTOM NAV (mobile) ===== -->
+<nav class="bottomnav" id="bottomNav"></nav>
+
+<script>
+/* =========================================================
+   SHARED DATA STORE — all screens read/write from here so the
+   player experience stays linked (ترابط البيانات).
+   ========================================================= */
+const DB = {
+  player:{ name:"أحمد", kingdom:"المملكة #7", baseline:1200000, budget:80, castleLevel:32, role:"player" },
+  war:{
+    id:7, title:"حرب الممالك #7", phase:"الفترة #3", status:"open",
+    remaining:"02:14:30", intervals:5, currentInterval:3
+  },
+  entry:{ lost:50000, treated:12000, speedups:48, saved:false },
+  requests:[
+    {id:1,type:"resourcesAndHospital",title:"الموارد والمستشفى",due:"2026-11-30 18:00",status:"pending"},
+    {id:2,type:"speedupsBalance",title:"رصيد التسريعات",due:"2026-12-01 10:00",status:"pending"}
+  ],
+  history:[
+    {interval:3,status:"pending",note:"",at:"2026-11-30 12:00"},
+    {interval:2,status:"approved",note:"",at:"2026-11-29 20:10"},
+    {interval:1,status:"approved",note:"أرقام العلاج غير مطابقة",at:"2026-11-28 19:40"}
+  ],
+  results:{ rank:4, kingdomRank:2, contribution:1280000, settled:false }
+};
+
+/* =========================================================
+   I18N (RTL/LTR + AR/EN)
+   ========================================================= */
+const I18N = {
+  ar:{ player:"اللاعب", dir:"rtl",
+    nav:{home:"نظرة عامة",wars:"الحروب",warDetail:"تفاصيل الحرب",entry:"إدخال البيانات",status:"الحالة والسجل",castle:"القلعة والمخزون",requests:"طلبات البيانات",tools:"مركز الأدوات",results:"النتائج والتسوية",profile:"الملف والإعدادات"} },
+  en:{ player:"Player", dir:"ltr",
+    nav:{home:"Overview",wars:"Wars",warDetail:"War Details",entry:"Data Entry",status:"Status & History",castle:"Castle & Inventory",requests:"Data Requests",tools:"Tools Hub",results:"Results & Settlement",profile:"Profile & Settings"} }
+};
+let LANG = "ar";
+
+function toggleLang(){
+  LANG = (LANG === "ar") ? "en" : "ar";
+  document.documentElement.lang = LANG;
+  document.documentElement.dir = I18N[LANG].dir;
+  document.getElementById("langBtn").textContent = (LANG==="ar") ? "EN / ع" : "ع / EN";
+  renderNav();
+  renderScreen();
+}
+
+/* =========================================================
+   SCREEN REGISTRY — 10 player screens
+   ========================================================= */
+const SCREENS = [
+  {id:"home",      icon:"⌂", i18n:"home"},
+  {id:"wars",      icon:"⚔", i18n:"wars"},
+  {id:"warDetail", icon:"🗺", i18n:"warDetail"},
+  {id:"entry",     icon:"✎", i18n:"entry"},
+  {id:"status",    icon:"◷", i18n:"status"},
+  {id:"castle",    icon:"🏰", i18n:"castle"},
+  {id:"requests",  icon:"📨", i18n:"requests"},
+  {id:"tools",     icon:"🧰", i18n:"tools"},
+  {id:"results",   icon:"🏆", i18n:"results"},
+  {id:"profile",   icon:"⚙", i18n:"profile"}
+];
+
+let CURRENT = "home";
+
+function renderNav(){
+  const t = I18N[LANG].nav;
+  document.getElementById("sideNav").innerHTML = SCREENS.map(s=>
+    `<div class="navitem ${s.id===CURRENT?'active':''}" onclick="go('${s.id}')">
+       <span class="ic">${s.icon}</span><span>${t[s.i18n]}</span></div>`).join("");
+  document.getElementById("bottomNav").innerHTML = SCREENS.map(s=>
+    `<div class="navitem ${s.id===CURRENT?'active':''}" onclick="go('${s.id}')">
+       <span class="ic">${s.icon}</span><span>${t[s.i18n]}</span></div>`).join("");
+}
+
+function go(id){ CURRENT = id; renderNav(); renderScreen(); window.scrollTo({top:0,behavior:"smooth"}); }
+
+/* =========================================================
+   SCREEN TEMPLATES
+   ========================================================= */
+function t(k){ return I18N[LANG].nav[k]; }
+
+const VIEWS = {
+
+/* 1 — Overview / Home */
+home: () => `
+  <div class="h-title"><h1>${t('home')} — ${DB.player.name}</h1></div>
+  <p class="h-sub">${LANG==='ar'?'كل ما يخص حروبك وقلعتك في شاشة واحدة.':'Everything about your wars and castle in one place.'}</p>
+  <div class="grid g4" style="margin-bottom:14px">
+    <div class="stat"><div class="v">${DB.war.intervals}</div><div class="k">${LANG==='ar'?'فترات الحرب':'War intervals'}</div></div>
+    <div class="stat"><div class="v">${DB.requests.filter(r=>r.status==='pending').length}</div><div class="k">${LANG==='ar'?'طلبات معلقة':'Pending requests'}</div></div>
+    <div class="stat"><div class="v">${DB.player.budget}%</div><div class="k">${LANG==='ar'?'الميزانية':'Budget'}</div></div>
+    <div class="stat"><div class="v">#${DB.results.rank}</div><div class="k">${LANG==='ar'?'ترتيبك الحالي':'Your rank'}</div></div>
+  </div>
+  <div class="grid g2">
+    <div class="card">
+      <h3>${LANG==='ar'?'الحرب النشطة':'Active war'}</h3>
+      <div class="row spread"><strong>${DB.war.title}</strong><span class="badge green">${LANG==='ar'?'مفتوحة':'Open'}</span></div>
+      <div class="row tight" style="margin-top:8px"><span class="badge orange">${DB.war.phase}</span><span>${LANG==='ar'?'متبقي':'Left'}: ${DB.war.remaining}</span></div>
+      <div class="progress" style="margin-top:12px"><i style="width:${(DB.war.currentInterval/DB.war.intervals)*100}%"></i></div>
+      <div class="row" style="margin-top:14px">
+        <button class="btn gold" onclick="go('entry')">${LANG==='ar'?'إدخال بيانات الفترة':'Enter interval data'}</button>
+        <button class="btn" onclick="go('warDetail')">${LANG==='ar'?'تفاصيل الحرب':'War details'}</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>${LANG==='ar'?'وصول سريع':'Quick access'}</h3>
+      <div class="pill-row">
+        <button class="btn" onclick="go('requests')">📨 ${t('requests')} (${DB.requests.filter(r=>r.status==='pending').length})</button>
+        <button class="btn" onclick="go('tools')">🧰 ${t('tools')}</button>
+        <button class="btn" onclick="go('status')">◷ ${t('status')}</button>
+        <button class="btn" onclick="go('castle')">🏰 ${t('castle')}</button>
+      </div>
+      <h3 style="margin-top:16px">${LANG==='ar'?'تنبيهات':'Alerts'}</h3>
+      <div class="row tight"><span class="badge orange">${LANG==='ar'?'إدخال الفترة #3 ينتظر الإرسال':'Interval #3 entry not submitted'}</span></div>
+      <div class="row tight" style="margin-top:6px"><span class="badge blue">${DB.requests.length} ${LANG==='ar'?'طلبات بيانات من المنسق':'data requests from coordinator'}</span></div>
+    </div>
+  </div>`,
+
+/* 2 — Wars list */
+wars: () => `
+  <div class="h-title"><h1>${t('wars')}</h1></div>
+  <p class="h-sub">${LANG==='ar'?'الحروب الحالية والأرشيفية الخاصة بمملكتك.':'Your current and archived wars.'}</p>
+  <div class="grid g2">
+    <div class="card">
+      <div class="row spread"><h3>${DB.war.title}</h3><span class="badge green">${LANG==='ar'?'مفتوحة':'Open'}</span></div>
+      <div class="row tight"><span class="badge orange">${DB.war.phase}</span><span class="badge blue">${LANG==='ar'?'فترة الإدخال':'Entry phase'}</span></div>
+      <div class="progress" style="margin:12px 0"><i style="width:${(DB.war.currentInterval/DB.war.intervals)*100}%"></i></div>
+      <div class="row tight">${LANG==='ar'?'الفترة الحالية':'Current'}: ${DB.war.currentInterval}/${DB.war.intervals} · ${LANG==='ar'?'متبقي':'Left'} ${DB.war.remaining}</div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn gold" onclick="go('warDetail')">${LANG==='ar'?'عرض وإدخال البيانات':'View & enter data'}</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row spread"><h3>${LANG==='ar'?'حرب الممالك #5':'Kingdoms War #5'}</h3><span class="badge grey">${LANG==='ar'?'مؤرشفة':'Archived'}</span></div>
+      <div class="row tight"><span class="badge green">${LANG==='ar'?'مكتملة':'Completed'}</span><span>#${DB.results.rank} ${LANG==='ar'?'ترتيب':'rank'}</span></div>
+      <div class="row" style="margin-top:12px"><button class="btn" onclick="go('results')">${LANG==='ar'?'عرض النتائج':'View results'}</button></div>
+    </div>
+  </div>`,
+
+/* 3 — War detail */
+warDetail: () => `
+  <div class="h-title"><h1>${t('warDetail')} — ${DB.war.title}</h1></div>
+  <p class="h-sub">${LANG==='ar'?'نظرة كاملة على الحرب، الفترات، وأداء مملكتك.':'Full war overview, intervals and kingdom performance.'}</p>
+  <div class="grid g3" style="margin-bottom:14px">
+    <div class="stat"><div class="v">${DB.war.currentInterval}/${DB.war.intervals}</div><div class="k">${LANG==='ar'?'الفترة الحالية':'Current interval'}</div></div>
+    <div class="stat"><div class="v">${DB.war.remaining}</div><div class="k">${LANG==='ar'?'الوقت المتبقي':'Time left'}</div></div>
+    <div class="stat"><div class="v">#${DB.player.kingdom}</div><div class="k">${LANG==='ar'?'مملكتك':'Your kingdom'}</div></div>
+  </div>
+  <div class="card">
+    <h3>${LANG==='ar'?'جدول الفترات':'Intervals table'}</h3>
+    <table>
+      <tr><th>${LANG==='ar'?'الفترة':'Interval'}</th><th>${LANG==='ar'?'الحالة':'Status'}</th><th>${LANG==='ar'?'إرسالك':'Your submit'}</th><th>${LANG==='ar'?'إجراء':'Action'}</th></tr>
+      ${[5,4,3,2,1].map(n=>{
+        const h = DB.history.find(x=>x.interval===n);
+        const st = n===DB.war.currentInterval ? 'open' : (h? h.status : 'upcoming');
+        const badge = st==='open'?'<span class="badge orange">'+(LANG==='ar'?'مفتوحة':'Open')+'</span>'
+          : st==='approved'?'<span class="badge green">'+(LANG==='ar'?'معتمد':'Approved')+'</span>'
+          : st==='pending'?'<span class="badge orange">'+(LANG==='ar'?'معلق':'Pending')+'</span>'
+          : '<span class="badge grey">'+(LANG==='ar'?'قادم':'Upcoming')+'</span>';
+        const act = st==='open'?`<button class="btn gold sm" onclick="go('entry')">${LANG==='ar'?'إدخال':'Enter'}</button>`
+          : `<span class="link" onclick="go('status')">${LANG==='ar'?'عرض':'View'}</span>`;
+        return `<tr><td>#${n}</td><td>${badge}</td><td>${h?h.at:'—'}</td><td>${act}</td></tr>`;
+      }).join('')}
+    </table>
+  </div>`,
+
+/* 4 — Data entry */
+entry: () => `
+  <div class="h-title"><h1>${t('entry')}</h1></div>
+  <p class="h-sub">${LANG==='ar'?'أدخل بيانات الفترة الحالية ثم احفظ وأرسل للمراجعة.':'Enter current interval data, then save & submit for review.'}</p>
+  <div class="grid g2">
+    <div class="card">
+      <h3>${LANG==='ar'?'بيانات القلعة (مقروءة)':'Castle data (read-only)'}</h3>
+      <div class="row tight"><span class="badge blue">${LANG==='ar'?'المشارك':'Player'}: ${DB.player.name}</span></div>
+      <div class="row tight" style="margin-top:6px"><span>${LANG==='ar'?'خط الأساس':'Baseline'}: ${(DB.player.baseline/1e6).toFixed(1)}M</span></div>
+      <div class="row tight" style="margin-top:6px"><span>${LANG==='ar'?'الميزانية':'Budget'}: ${DB.player.budget}%</span></div>
+      <div class="row tight" style="margin-top:6px"><span class="badge ${DB.entry.saved?'green':'orange'}">${DB.entry.saved?(LANG==='ar'?'تم الإرسال':'Submitted'):(LANG==='ar'?'لم يُرسل':'Not submitted')}</span></div>
+    </div>
+    <div class="card">
+      <h3>${LANG==='ar'?'إدخال الفترة #'+DB.war.currentInterval:'Interval #'+DB.war.currentInterval+' entry'}</h3>
+      <div class="field"><label>${LANG==='ar'?'الجيش المفقود':'Army lost'}</label><input id="inLost" type="number" value="${DB.entry.lost}"></div>
+      <div class="field"><label>${LANG==='ar'?'الجيش المعالج':'Army treated'}</label><input id="inTreated" type="number" value="${DB.entry.treated}"></div>
+      <div class="field"><label>${LANG==='ar'?'التسريعات (س)':'Speedups (s)'}</label><input id="inSpeed" type="number" value="${DB.entry.speedups}"></div>
+      <div class="row">
+        <button class="btn grey" onclick="resetEntry()">${LANG==='ar'?'تصفير':'Reset'}</button>
+        <button class="btn gold" onclick="saveEntry()">${LANG==='ar'?'حفظ وإرسال':'Save & submit'}</button>
+      </div>
+    </div>
+  </div>`,
+
+/* 5 — Status & history */
+status: () => `
+  <div class="h-title"><h1>${t('status')}</h1></div>
+  <p class="h-sub">${LANG==='ar'?'تابع حالة إرسالاتك وملاحظات المنسق.':'Track your submissions and coordinator notes.'}</p>
+  <div class="grid g2">
+    ${DB.history.map(h=>{
+      const badge = h.status==='approved'?'<span class="badge green">'+(LANG==='ar'?'معتمد':'Approved')+'</span>'
+        : '<span class="badge orange">'+(LANG==='ar'?'معلق للمراجعة':'Pending review')+'</span>';
+      return `<div class="card">
+        <div class="row spread"><h3>${LANG==='ar'?'الفترة':'Interval'} #${h.interval}</h3>${badge}</div>
+        <div class="row tight">${LANG==='ar'?'آخر إرسال':'Last submit'}: ${h.at}</div>
+        ${h.note?`<div class="row tight" style="color:var(--orangeT);margin-top:6px">${LANG==='ar'?'ملاحظة المنسق':'Coordinator note'}: ${h.note}</div>`:''}
+        ${h.status==='pending'?`<div style="margin-top:10px"><button class="btn sm" onclick="go('entry')">${LANG==='ar'?'تعديل الإدخال':'Edit entry'}</button></div>`:''}
+      </div>`;
+    }).join('')}
+  </div>`,
+
+/* 6 — Castle & tactical inventory */
+castle: () => `
+  <div class="h-title"><h1>${t('castle')}</h1></div>
+  <p class="h-sub">${LANG==='ar'?'ملفك التكتيكي ومخزون القلعة — بياناتك خاصة لا يراها المنسق.':'Your tactical profile and castle inventory — private, not shared with coordinator.'}</p>
+  <div class="grid g3" style="margin-bottom:14px">
+    <div class="stat"><div class="v">${DB.player.castleLevel}</div><div class="k">${LANG==='ar'?'مستوى القلعة':'Castle level'}</div></div>
+    <div class="stat"><div class="v">${(DB.player.baseline/1e6).toFixed(1)}M</div><div class="k">${LANG==='ar'?'خط الأساس':'Baseline'}</div></div>
+    <div class="stat"><div class="v">${DB.player.budget}%</div><div class="k">${LANG==='ar'?'الميزانية':'Budget'}</div></div>
+  </div>
+  <div class="grid g2">
+    <div class="card"><h3>${LANG==='ar'?'المخزون التكتيكي':'Tactical inventory'}</h3>
+      <table>
+        <tr><th>${LANG==='ar'?'المورد':'Resource'}</th><th>${LANG==='ar'?'الكمية':'Amount'}</th></tr>
+        <tr><td>${LANG==='ar'?'الطعام':'Food'}</td><td>4.2M</td></tr>
+        <tr><td>${LANG==='ar'?'الخشب':'Wood'}</td><td>3.8M</td></tr>
+        <tr><td>${LANG==='ar'?'الحجر':'Stone'}</td><td>3.1M</td></tr>
+        <tr><td>${LANG==='ar'?'الذهب':'Gold'}</td><td>1.9M</td></tr>
+      </table>
+    </div>
+    <div class="card"><h3>${LANG==='ar'?'اللقطات العسكرية المشتركة':'Shared military snapshots'}</h3>
+      <div class="row tight"><span class="badge green">${LANG==='ar'?'آخر لقطة':'Last snapshot'}: 2026-11-30 11:00</span></div>
+      <p class="h-sub" style="margin-top:10px">${LANG==='ar'?'هذه اللقطات فقط هي ما يراه المنسق عند طلب البيانات.':'Only these snapshots are visible to the coordinator when data is requested.'}</p>
+      <button class="btn gold" onclick="go('requests')">${LANG==='ar'?'عرض طلبات البيانات':'View data requests'}</button>
+    </div>
+  </div>`,
+
+/* 7 — Data requests */
+requests: () => `
+  <div class="h-title"><h1>${t('requests')}</h1></div>
+  <p class="h-sub">${LANG==='ar'?'طلبات البيانات المحددة من المنسق — املأها وأرسلها.':'Specific data requests from the coordinator — fill and submit.'}</p>
+  <div class="grid g2">
+    ${DB.requests.map(r=>{
+      const badge = r.status==='pending'?'<span class="badge orange">'+(LANG==='ar'?'معلق':'Pending')+'</span>'
+        : '<span class="badge green">'+(LANG==='ar'?'مُرسل':'Submitted')+'</span>';
+      const typeLabel = {resourcesAndHospital:(LANG==='ar'?'الموارد والمستشفى':'Resources & Hospital'),
+        speedupsBalance:(LANG==='ar'?'رصيد التسريعات':'Speedups Balance'),
+        armyFormations:(LANG==='ar'?'تشكيلات الجيش':'Army Formations')}[r.type]||r.type;
+      return `<div class="card">
+        <div class="row spread"><h3>${typeLabel}</h3>${badge}</div>
+        <div class="row tight">${LANG==='ar'?'الاستحقاق':'Due'}: ${r.due}</div>
+        <div style="margin-top:12px"><button class="btn ${r.status==='pending'?'gold':''}" onclick="fillRequest(${r.id})">${r.status==='pending'?(LANG==='ar'?'تعبئة وإرسال':'Fill & submit'):(LANG==='ar'?'عرض':'View')}</button></div>
+      </div>`;
+    }).join('')}
+  </div>`,
+
+/* 8 — Tools hub */
+tools: () => `
+  <div class="h-title"><h1>${t('tools')}</h1></div>
+  <p class="h-sub">${LANG==='ar'?'أدوات حسابية سريعة مرتبطة ببياناتك.':'Fast calculators linked to your data.'}</p>
+  <div class="grid g3">
+    ${[
+      ["🧮",LANG==='ar'?'حاسبة التدريب':'Training calculator'],
+      ["🏥",LANG==='ar'?'حاسبة العلاج':'Healing calculator'],
+      ["🐎",LANG==='ar'?'سرعة المسيرات':'March speed'],
+      ["👹",LANG==='ar'?'طاقة الوحوش':'Monster energy'],
+      ["⚡",LANG==='ar'?'محول التسريعات':'Speedup converter'],
+      ["📈",LANG==='ar'?'جداول التطوير':'Development tables']
+    ].map(x=>`<div class="card" style="text-align:center">
+      <div style="font-size:30px">${x[0]}</div><h3 style="margin-top:8px">${x[1]}</h3>
+      <button class="btn gold sm">${LANG==='ar'?'فتح':'Open'}</button></div>`).join('')}
+  </div>`,
+
+/* 9 — Results & settlement */
+results: () => `
+  <div class="h-title"><h1>${t('results')}</h1></div>
+  <p class="h-sub">${LANG==='ar'?'نتائج الحرب وتسوية المساهمة.':'War results and contribution settlement.'}</p>
+  <div class="grid g4" style="margin-bottom:14px">
+    <div class="stat"><div class="v">#${DB.results.rank}</div><div class="k">${LANG==='ar'?'ترتيبك':'Your rank'}</div></div>
+    <div class="stat"><div class="v">#${DB.results.kingdomRank}</div><div class="k">${LANG==='ar'?'ترتيب المملكة':'Kingdom rank'}</div></div>
+    <div class="stat"><div class="v">${(DB.results.contribution/1e6).toFixed(2)}M</div><div class="k">${LANG==='ar'?'مساهمتك':'Contribution'}</div></div>
+    <div class="stat"><div class="v">${DB.results.settled?(LANG==='ar'?'تمت':'Done'):(LANG==='ar'?'قيد الانتظار':'Pending')}</div><div class="k">${LANG==='ar'?'التسوية':'Settlement'}</div></div>
+  </div>
+  <div class="card">
+    <h3>${LANG==='ar'?'تفصيل المساهمة':'Contribution breakdown'}</h3>
+    <table>
+      <tr><th>${LANG==='ar'?'الفترة':'Interval'}</th><th>${LANG==='ar'?'الجيش المفقود':'Lost'}</th><th>${LANG==='ar'?'المعالج':'Treated'}</th><th>${LANG==='ar'?'الحالة':'Status'}</th></tr>
+      ${DB.history.map(h=>`<tr><td>#${h.interval}</td><td>${h.interval===3?DB.entry.lost:'—'}</td><td>${h.interval===3?DB.entry.treated:'—'}</td><td>${h.status==='approved'?'<span class="badge green">'+(LANG==='ar'?'معتمد':'Approved')+'</span>':'<span class="badge orange">'+(LANG==='ar'?'معلق':'Pending')+'</span>'}</td></tr>`).join('')}
+    </table>
+  </div>`,
+
+/* 10 — Profile & settings */
+profile: () => `
+  <div class="h-title"><h1>${t('profile')}</h1></div>
+  <p class="h-sub">${LANG==='ar'?'ملفك الشخصي وتفضيلات اللغة والعرض.':'Your profile, language and display preferences.'}</p>
+  <div class="grid g2">
+    <div class="card">
+      <h3>${LANG==='ar'?'البيانات الشخصية':'Personal info'}</h3>
+      <div class="field"><label>${LANG==='ar'?'الاسم':'Name'}</label><input value="${DB.player.name}"></div>
+      <div class="field"><label>${LANG==='ar'?'المملكة':'Kingdom'}</label><input value="${DB.player.kingdom}"></div>
+      <div class="field"><label>${LANG==='ar'?'الدور':'Role'}</label><input value="${DB.player.role}" disabled></div>
+      <button class="btn gold">${LANG==='ar'?'حفظ التغييرات':'Save changes'}</button>
+    </div>
+    <div class="card">
+      <h3>${LANG==='ar'?'اللغة والعرض':'Language & display'}</h3>
+      <div class="row spread" style="margin-bottom:10px">
+        <span>${LANG==='ar'?'لغة الواجهة':'Interface language'}</span>
+        <span class="badge blue">${LANG==='ar'?'العربية (RTL)':'English (LTR)'}</span>
+      </div>
+      <div class="row spread" style="margin-bottom:14px">
+        <span>${LANG==='ar'?'اتجاه العرض':'Layout direction'}</span>
+        <span class="badge blue">${I18N[LANG].dir.toUpperCase()}</span>
+      </div>
+      <button class="btn" onclick="toggleLang()">${LANG==='ar'?'التبديل إلى الإنجليزية':'Switch to Arabic'}</button>
+    </div>
+  </div>`
+};
+
+/* =========================================================
+   RENDER + ACTIONS
+   ========================================================= */
+function renderScreen(){
+  document.getElementById("main").innerHTML = `<section class="screen active">${VIEWS[CURRENT]()}</section>`;
+}
+
+function saveEntry(){
+  DB.entry.lost = +document.getElementById("inLost").value;
+  DB.entry.treated = +document.getElementById("inTreated").value;
+  DB.entry.speedups = +document.getElementById("inSpeed").value;
+  DB.entry.saved = true;
+  const h = DB.history.find(x=>x.interval===DB.war.currentInterval);
+  if(h){ h.status="pending"; h.at = new Date().toISOString().slice(0,16).replace('T',' '); }
+  renderScreen();
+  alert(LANG==='ar'?'تم حفظ وإرسال بيانات الفترة للمراجعة.':'Interval data saved & submitted for review.');
+}
+function resetEntry(){
+  document.getElementById("inLost").value = 0;
+  document.getElementById("inTreated").value = 0;
+  document.getElementById("inSpeed").value = 0;
+}
+function fillRequest(id){
+  const r = DB.requests.find(x=>x.id===id);
+  if(r.status==='pending'){ r.status='submitted'; renderScreen(); alert(LANG==='ar'?'تم تعبئة الطلب وإرساله.':'Request filled & submitted.'); }
+  else { alert(LANG==='ar'?'تم إرسال هذا الطلب مسبقاً.':'This request was already submitted.'); }
+}
+
+/* init */
+renderNav();
+renderScreen();
+</script>
+</body>
+</html>

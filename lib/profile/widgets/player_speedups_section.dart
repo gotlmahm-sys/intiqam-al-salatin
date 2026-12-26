@@ -1,0 +1,704 @@
+import 'package:flutter/material.dart';
+
+import '../../core/widgets/app_state_view.dart';
+import '../../core/widgets/keyboard_accessory_bar.dart';
+import '../../theme.dart';
+import '../models/player_profile_preferences.dart';
+import '../models/resource_boxes_and_speedups.dart';
+import '../services/player_profile_preferences_service.dart';
+
+/// قسم التسريعات الموحد (الحرة [افتراضي]، التدريب، العلاج، صناديق الساعتين)
+/// يستخدم مكون جدول واحد قابل لإعادة الاستخدام للأنواع الثلاثة الأولى، وحقلاً واحداً فقط لصناديق الساعتين.
+class PlayerSpeedupsSection extends StatefulWidget {
+  final DetailedSpeedupStock stock;
+  final Future<void> Function(DetailedSpeedupStock updatedStock) onSave;
+  final bool isSaving;
+
+  const PlayerSpeedupsSection({
+    super.key,
+    required this.stock,
+    required this.onSave,
+    this.isSaving = false,
+  });
+
+  @override
+  State<PlayerSpeedupsSection> createState() => _PlayerSpeedupsSectionState();
+}
+
+class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
+  final _prefs = PlayerProfilePreferencesService.instance;
+
+  // 'universal' (الافتراضي) | 'training' | 'healing' | 'boxes2h'
+  String _selectedType = 'universal';
+  Set<String> _hiddenTierKeys = {};
+  List<SpeedupHistoryEntry> _history = [];
+  bool _isLoading = true;
+
+  // type -> tierKey -> controller/focus
+  final Map<String, Map<String, TextEditingController>> _tierCtrls = {
+    'universal': {},
+    'training': {},
+    'healing': {},
+  };
+  final Map<String, Map<String, FocusNode>> _tierFocus = {
+    'universal': {},
+    'training': {},
+    'healing': {},
+  };
+  late final TextEditingController _boxes2hCtrl;
+  late final FocusNode _boxes2hFocus;
+  late final TextEditingController _march25Ctrl;
+  late final FocusNode _march25Focus;
+  late final TextEditingController _march50Ctrl;
+  late final FocusNode _march50Focus;
+  late final TextEditingController _gloryCoinsCtrl;
+  late final FocusNode _gloryCoinsFocus;
+  int _gloryCoinsMultiplier = 1;
+
+  static const _typeLabels = <String, String>{
+    'universal': 'التسريعات الحرة',
+    'training': 'تسريعات التدريب',
+    'healing': 'تسريعات العلاج',
+    'boxes2h': 'صناديق الساعتين',
+    'march_glory': 'المسيرة والمجد',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _boxes2hCtrl = TextEditingController();
+    _boxes2hFocus = FocusNode();
+    _march25Ctrl = TextEditingController();
+    _march25Focus = FocusNode();
+    _march50Ctrl = TextEditingController();
+    _march50Focus = FocusNode();
+    _gloryCoinsCtrl = TextEditingController();
+    _gloryCoinsFocus = FocusNode();
+    for (final type in ['universal', 'training', 'healing']) {
+      for (final tier in kSpeedupTimeTiers) {
+        _tierCtrls[type]![tier.key] = TextEditingController();
+        _tierFocus[type]![tier.key] = FocusNode();
+      }
+    }
+    _initData();
+  }
+
+  @override
+  void didUpdateWidget(covariant PlayerSpeedupsSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.stock != widget.stock) {
+      _populateFromStock();
+    }
+  }
+
+  @override
+  void dispose() {
+    _boxes2hCtrl.dispose();
+    _boxes2hFocus.dispose();
+    _march25Ctrl.dispose();
+    _march25Focus.dispose();
+    _march50Ctrl.dispose();
+    _march50Focus.dispose();
+    _gloryCoinsCtrl.dispose();
+    _gloryCoinsFocus.dispose();
+    for (final map in _tierCtrls.values) {
+      for (final c in map.values) {
+        c.dispose();
+      }
+    }
+    for (final map in _tierFocus.values) {
+      for (final f in map.values) {
+        f.dispose();
+      }
+    }
+    super.dispose();
+  }
+
+  Future<void> _initData() async {
+    final hidden = await _prefs.getHiddenSpeedupTierKeys();
+    final history = await _prefs.getSpeedupHistory();
+    if (!mounted) return;
+    setState(() {
+      _hiddenTierKeys = hidden;
+      _history = history;
+      _isLoading = false;
+    });
+    _populateFromStock();
+  }
+
+  void _populateFromStock() {
+    void fill(String type, Map<String, int> data) {
+      for (final tier in kSpeedupTimeTiers) {
+        final v = data[tier.key] ?? 0;
+        _tierCtrls[type]![tier.key]!.text = v > 0 ? v.toString() : '';
+      }
+    }
+
+    fill('universal', widget.stock.universal);
+    fill('training', widget.stock.training);
+    fill('healing', widget.stock.healing);
+    _boxes2hCtrl.text =
+        widget.stock.boxes2h > 0 ? widget.stock.boxes2h.toString() : '';
+    _march25Ctrl.text = widget.stock.marchSpeedup25 > 0
+        ? widget.stock.marchSpeedup25.toString()
+        : '';
+    _march50Ctrl.text = widget.stock.marchSpeedup50 > 0
+        ? widget.stock.marchSpeedup50.toString()
+        : '';
+    _gloryCoinsCtrl.text =
+        widget.stock.gloryCoins > 0 ? widget.stock.gloryCoins.toString() : '';
+    _gloryCoinsMultiplier = 1;
+  }
+
+  Map<String, int> _readTierCounts(String type) {
+    final map = <String, int>{};
+    for (final tier in kSpeedupTimeTiers) {
+      final parsed = DecimalInputParser.parse(
+        _tierCtrls[type]![tier.key]!.text,
+      );
+      final v = parsed?.round() ?? 0;
+      if (v > 0) map[tier.key] = v;
+    }
+    return map;
+  }
+
+  double _currentTotalHoursFor(String type) {
+    if (type == 'boxes2h') {
+      final count =
+          DecimalInputParser.parse(_boxes2hCtrl.text)?.round() ?? 0;
+      return count * 2.0;
+    }
+    if (type == 'march_glory') {
+      return 0.0;
+    }
+    return DetailedSpeedupStock.calculateHours(_readTierCounts(type));
+  }
+
+  Future<void> _confirmResetCurrent() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تصفير التسريعات الحالية'),
+        content: Text(
+          'هل تريد تصفير حقول (${_typeLabels[_selectedType]}) الحالية؟ لن يتم حذف السجلات التاريخية.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('تصفير'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    if (_selectedType == 'boxes2h') {
+      _boxes2hCtrl.clear();
+    } else if (_selectedType == 'march_glory') {
+      _march25Ctrl.clear();
+      _march50Ctrl.clear();
+      _gloryCoinsCtrl.clear();
+    } else {
+      for (final c in _tierCtrls[_selectedType]!.values) {
+        c.clear();
+      }
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _showDisplaySettingsDialog() async {
+    final draftHidden = Set<String>.from(_hiddenTierKeys);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('إظهار وإخفاء فئات التسريعات'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'إخفاء أي فئة (مثل 24 ساعة / 1D) يخفيها من العرض فقط دون حذف أي بيانات تاريخية محفوظة.',
+                  style: TextStyle(fontSize: 12),
+                ),
+                const SizedBox(height: 8),
+                ...kSpeedupTimeTiers.map((tier) {
+                  final visible = !draftHidden.contains(tier.key);
+                  final displayLabel = tier.key == 'h24'
+                      ? '${tier.label} (1D)'
+                      : tier.label;
+                  return CheckboxListTile(
+                    key: Key('speedup_tier_toggle_${tier.key}'),
+                    value: visible,
+                    title: Text(displayLabel),
+                    onChanged: (val) {
+                      setDialogState(() {
+                        if (val == true) {
+                          draftHidden.remove(tier.key);
+                        } else {
+                          draftHidden.add(tier.key);
+                        }
+                      });
+                    },
+                  );
+                }),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              key: const Key('save_speedup_display_settings_btn'),
+              onPressed: () async {
+                await _prefs.saveHiddenSpeedupTierKeys(draftHidden);
+                if (!ctx.mounted) return;
+                Navigator.pop(ctx);
+                if (mounted) setState(() => _hiddenTierKeys = draftHidden);
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showHistorySheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'سجل التسريعات الزمني',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              if (_history.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 20),
+                  child: Text(
+                    'لا توجد سجلات تسريعات محفوظة بعد.',
+                    textAlign: TextAlign.center,
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: _history.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (_, idx) {
+                      final entry = _history[idx];
+                      final dt = entry.recordedAtUtc.toLocal();
+                      final timeStr =
+                          '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} '
+                          '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+                      return ListTile(
+                        key: Key('speedup_history_item_${entry.id}'),
+                        title: Text(
+                          '${_typeLabels[entry.category] ?? entry.category} • $timeStr',
+                        ),
+                        subtitle: Text(
+                          'الإجمالي: ${formatNumberReadable(entry.totalHours)} ساعة',
+                        ),
+                        trailing: const Icon(Icons.table_chart_outlined),
+                        onTap: () => _showHistoryDetailTable(entry),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showHistoryDetailTable(SpeedupHistoryEntry entry) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          'تفاصيل ${_typeLabels[entry.category] ?? entry.category}',
+        ),
+        content: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: entry.category == 'boxes2h'
+              ? DataTable(
+                  columns: const [
+                    DataColumn(label: Text('الفئة')),
+                    DataColumn(label: Text('العدد')),
+                    DataColumn(label: Text('الساعات')),
+                  ],
+                  rows: [
+                    DataRow(
+                      cells: [
+                        const DataCell(Text('صناديق 2 ساعة')),
+                        DataCell(
+                          Text('${entry.countsByTier['boxes2h'] ?? 0}'),
+                        ),
+                        DataCell(Text(formatNumberReadable(entry.totalHours))),
+                      ],
+                    ),
+                  ],
+                )
+              : DataTable(
+                  columns: const [
+                    DataColumn(label: Text('الفئة')),
+                    DataColumn(label: Text('العدد')),
+                    DataColumn(label: Text('الساعات')),
+                  ],
+                  rows: kSpeedupTimeTiers.map((t) {
+                    final count = entry.countsByTier[t.key] ?? 0;
+                    final hours = (count * t.minutes) / 60.0;
+                    return DataRow(
+                      cells: [
+                        DataCell(Text(t.label)),
+                        DataCell(Text('$count')),
+                        DataCell(Text(formatNumberReadable(hours))),
+                      ],
+                    );
+                  }).toList(),
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إغلاق'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  int _effectiveGloryCoins() {
+    final base = DecimalInputParser.parse(_gloryCoinsCtrl.text)?.round() ?? 0;
+    return base * _gloryCoinsMultiplier;
+  }
+
+  Future<void> _handleSaveSpeedups() async {
+    final stock = DetailedSpeedupStock(
+      universal: _readTierCounts('universal'),
+      training: _readTierCounts('training'),
+      healing: _readTierCounts('healing'),
+      boxes2h: DecimalInputParser.parse(_boxes2hCtrl.text)?.round() ?? 0,
+      marchSpeedup25: DecimalInputParser.parse(_march25Ctrl.text)?.round() ?? 0,
+      marchSpeedup50: DecimalInputParser.parse(_march50Ctrl.text)?.round() ?? 0,
+      gloryCoins: _effectiveGloryCoins(),
+    );
+    await widget.onSave(stock);
+
+    final counts = _selectedType == 'boxes2h'
+        ? {'boxes2h': stock.boxes2h}
+        : _selectedType == 'march_glory'
+        ? {
+            'march25': stock.marchSpeedup25,
+            'march50': stock.marchSpeedup50,
+            'glory_coins': stock.gloryCoins,
+          }
+        : _readTierCounts(_selectedType);
+    await _prefs.addSpeedupHistoryEntry(
+      SpeedupHistoryEntry(
+        id: 'spd_hist_${DateTime.now().millisecondsSinceEpoch}',
+        recordedAtUtc: DateTime.now().toUtc(),
+        category: _selectedType,
+        totalHours: _currentTotalHoursFor(_selectedType),
+        countsByTier: counts,
+      ),
+    );
+    final updatedHist = await _prefs.getSpeedupHistory();
+    if (mounted) setState(() => _history = updatedHist);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    final visibleTiers = kSpeedupTimeTiers
+        .where((t) => !_hiddenTierKeys.contains(t.key))
+        .toList();
+
+    final fields = _selectedType == 'boxes2h'
+        ? [
+            KeyboardFieldEntry(
+              focusNode: _boxes2hFocus,
+              controller: _boxes2hCtrl,
+              onCleared: () => setState(() {}),
+            ),
+          ]
+        : _selectedType == 'march_glory'
+        ? [
+            KeyboardFieldEntry(
+              focusNode: _march25Focus,
+              controller: _march25Ctrl,
+              onCleared: () => setState(() {}),
+            ),
+            KeyboardFieldEntry(
+              focusNode: _march50Focus,
+              controller: _march50Ctrl,
+              onCleared: () => setState(() {}),
+            ),
+            KeyboardFieldEntry(
+              focusNode: _gloryCoinsFocus,
+              controller: _gloryCoinsCtrl,
+              onCleared: () => setState(() {}),
+            ),
+          ]
+        : visibleTiers
+              .map(
+                (t) => KeyboardFieldEntry(
+                  focusNode: _tierFocus[_selectedType]![t.key]!,
+                  controller: _tierCtrls[_selectedType]![t.key]!,
+                  onCleared: () => setState(() {}),
+                ),
+              )
+              .toList();
+
+    return Column(
+      children: [
+        // التبويبات الفرعية الأربعة (التسريعات الحرة هي الافتراضية)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _typeLabels.entries.map((entry) {
+              final selected = _selectedType == entry.key;
+              return ChoiceChip(
+                key: Key('speedup_type_${entry.key}'),
+                label: Text(
+                  entry.value,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: selected
+                        ? const Color(0xFF0F172A)
+                        : Theme.of(context).textTheme.bodyMedium?.color,
+                  ),
+                ),
+                selected: selected,
+                selectedColor: const Color(0xFFDCEEFF),
+                checkmarkColor: const Color(0xFF0F172A),
+                onSelected: (_) => setState(() => _selectedType = entry.key),
+              );
+            }).toList(),
+          ),
+        ),
+        Expanded(
+          child: KeyboardAwareFormScope(
+            fields: fields,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const CompactSectionHeader(
+                    title: 'ملخص التسريعات اللحظي',
+                    subtitle: 'يتحدث فورياً أثناء الإدخال دون حفظ تلقائي',
+                  ),
+                  CompactSummaryTable(
+                    headers: const ['حرة / تدريب / علاج', 'صناديق 2س / المجد'],
+                    rows: [
+                      [
+                        '${DecimalInputParser.formatWithSeparators(_currentTotalHoursFor('universal'))} س  •  ${DecimalInputParser.formatWithSeparators(_currentTotalHoursFor('training'))} س  •  ${DecimalInputParser.formatWithSeparators(_currentTotalHoursFor('healing'))} س',
+                        '${DecimalInputParser.formatWithSeparators(_currentTotalHoursFor('boxes2h'))} س  •  ${DecimalInputParser.formatWithSeparators(_effectiveGloryCoins())} مجد',
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (_selectedType != 'boxes2h' &&
+                          _selectedType != 'march_glory')
+                        OutlinedButton.icon(
+                          key: const Key('speedups_display_settings_btn'),
+                          onPressed: _showDisplaySettingsDialog,
+                          icon: const Icon(Icons.settings_outlined, size: 16),
+                          label: const Text('إعدادات الإدخال', style: TextStyle(fontSize: 12)),
+                        ),
+                      OutlinedButton.icon(
+                        key: const Key('speedups_history_btn'),
+                        onPressed: _showHistorySheet,
+                        icon: const Icon(Icons.history, size: 16),
+                        label: const Text('السجل', style: TextStyle(fontSize: 12)),
+                      ),
+                      OutlinedButton.icon(
+                        key: const Key('speedups_reset_btn'),
+                        onPressed: _confirmResetCurrent,
+                        icon: const Icon(
+                          Icons.cleaning_services_outlined,
+                          size: 16,
+                        ),
+                        label: const Text('تصفير', style: TextStyle(fontSize: 12)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+
+                  if (_selectedType == 'boxes2h')
+                    // صناديق الساعتين: حقل واحد فقط دون جدول فئات التسريعات
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: UnifiedDecimalField(
+                          key: const Key('speedup_boxes2h_field'),
+                          controller: _boxes2hCtrl,
+                          focusNode: _boxes2hFocus,
+                          allowDecimal: false,
+                          labelText: 'عدد صناديق الساعتين',
+                          onValidChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                    )
+                  else if (_selectedType == 'march_glory')
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: UnifiedDecimalField(
+                                    key: const Key('speedup_march25_field'),
+                                    controller: _march25Ctrl,
+                                    focusNode: _march25Focus,
+                                    allowDecimal: false,
+                                    labelText: 'تسريع مسيرة 25%',
+                                    onValidChanged: (_) => setState(() {}),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: UnifiedDecimalField(
+                                    key: const Key('speedup_march50_field'),
+                                    controller: _march50Ctrl,
+                                    focusNode: _march50Focus,
+                                    allowDecimal: false,
+                                    labelText: 'تسريع مسيرة 50%',
+                                    onValidChanged: (_) => setState(() {}),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            UnifiedDecimalField(
+                              key: const Key('speedup_glory_coins_field'),
+                              controller: _gloryCoinsCtrl,
+                              focusNode: _gloryCoinsFocus,
+                              allowDecimal: false,
+                              labelText: 'عملات علاج المجد (Glory Coins)',
+                              onValidChanged: (_) => setState(() {}),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final m in const [
+                                  (label: 'يدوي', mult: 1),
+                                  (label: '×1K', mult: 1000),
+                                  (label: '×10K', mult: 10000),
+                                  (label: '×100K', mult: 100000),
+                                  (label: '×1M', mult: 1000000),
+                                ])
+                                  ChoiceChip(
+                                    key: Key('glory_mult_${m.mult}'),
+                                    label: Text(
+                                      m.label,
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
+                                    selected: _gloryCoinsMultiplier == m.mult,
+                                    onSelected: (_) => setState(
+                                      () => _gloryCoinsMultiplier = m.mult,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'الإجمالي الفعلي: ${formatNumberReadable(_effectiveGloryCoins().toDouble())} عملة مجد',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primaryBronze,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else
+                    // مكون جدول واحد قابل لإعادة الاستخدام للأنواع الثلاثة (الحرة / التدريب / العلاج)
+                    _buildReusableTierGrid(visibleTiers),
+
+                  const SizedBox(height: 20),
+                  FilledButton.icon(
+                    key: const Key('save_speedups_btn'),
+                    onPressed: widget.isSaving ? null : _handleSaveSpeedups,
+                    icon: widget.isSaving
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.check),
+                    label: const Text('حفظ التسريعات'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// مكون واحد يستقبل نوع التسريع المحدد ويعرض الفئات بشكل مرن متجاور دون قص
+  Widget _buildReusableTierGrid(List<SpeedupTimeTier> visibleTiers) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final columns = width >= 540
+            ? 3
+            : (width >= 320 ? 3 : 2);
+        const spacing = 8.0;
+        final itemWidth = (width - spacing * (columns - 1)) / columns;
+
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: visibleTiers.map((tier) {
+            return SizedBox(
+              width: itemWidth,
+              child: UnifiedDecimalField(
+                key: Key('speedup_tier_${_selectedType}_${tier.key}'),
+                controller: _tierCtrls[_selectedType]![tier.key]!,
+                focusNode: _tierFocus[_selectedType]![tier.key],
+                allowDecimal: false,
+                labelText: tier.label,
+                onValidChanged: (_) => setState(() {}),
+              ),
+            );
+          }).toList(),
+        );
+      },
+    );
+  }
+}

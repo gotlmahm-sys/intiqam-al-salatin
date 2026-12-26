@@ -1,9 +1,9 @@
 # ARCHITECTURE.md — المرجع المعماري المعتمد لمشروع «انتقام السلاطين»
 
 > **الحالة:** وثيقة معمارية تأسيسية ملزمة لجميع مراحل التطوير والـ MVP  
-> **الإصدار:** 3.0.0 (النسخة المدققة هندسياً — نوفمبر 2026)  
+> **الإصدار:** 3.1.0 (النسخة المدققة هندسياً — نوفمبر 2026 — تضمين أنماط أمان معتمدة من المراجعة الشاملة)  
 > **البيئة المعتمدة:** Flutter Web أولاً (مع التوافق الكامل مع الهواتف والشاشات الكبيرة) + Supabase (PostgreSQL / RLS / Auth / Storage).  
-> **المرجع التنفيذي التكميلي:** [MVP_IMPLEMENTATION_PLAN.md](file:///c:/Users/DELL/Desktop/انتقام%20جديد/MVP_IMPLEMENTATION_PLAN.md)  
+> **المرجع التنفيذي التكميلي:** [docs/product/IMPLEMENTATION_PLAN.md](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/IMPLEMENTATION_PLAN.md)  
 > **قاعدة ملزمة:** لا يجوز اتخاذ أي قرار برمجي يخالف المبادئ المعمارية الموثقة في هذا الدليل.
 
 ---
@@ -108,9 +108,41 @@ lib/
 
 ### 4.2 عزل الممالك على مستوى قاعدة البيانات (Kingdom Isolation):
 * سياسات RLS تفحص `has_role(role, table.kingdom_id, auth.uid())` بالاعتماد على **قيمة `kingdom_id` المخزنة في الصف ذاته** داخل قاعدة البيانات، وليس على معامل مرسل من الفرونت إند.
-* **سد ثغرة العزل:** ملفات الترحيل القديمة كانت تحتوي على شرط `OR kingdom_id IS NULL` في سياسات الحروب؛ تم إعداد مسودة ترحيل محلية لإلغاء هذا الشرط وإلزام إسناد كل حرب لمملكة محددة حتمياً.
+* **سد ثغرة العزل:** ملفات الترحيل القديمة كانت تحتوي على شرط `OR kingdom_id IS NULL` في سياسات الحروب؛ تم إعداد مسودة ترحيل محلية `20261129000000_remove_wars_null_kingdom_rls_bypass.sql` لإلغاء هذا الشرط وإلزام إسناد كل حرب لمملكة محددة حتمياً.
 
-### 4.3 مصفوفة الصلاحيات وحالة توثيقها بالأدلة:
+### 4.3 حل الدور الموثوق للعمليات الحساسة (Authoritative Role Resolution - D-114):
+* **المشكلة:** كان `WarRepository.saveWar()` يقبل معامل `callerRole` من الفرونت إند، مما يسمح بانتحال الدور.
+* **الحل:** إزالة معامل `callerRole` كلياً من `saveWar()` في `WarRepository` و `LocalWarRepository` و `OfflineFirstWarRepository`.
+* **التنفيذ:** دالة `LocalWarRepository.resolveAuthoritativeWarRole()` (تستخدمها كل من `LocalWarRepository` و `OfflineFirstWarRepository`) تستخلص الدور حصرياً من:
+  1. جلسة `SupabaseAuthService` المصادق عليها (`currentSession`).
+  2. عضوية `ActiveKingdomService` للمملكة المستهدفة (`kingdomNumber`).
+* **سياسة `Default Deny`:** يُرفض الوصول فوراً بـ `UnauthorizedOperationException` لـ:
+  - غير مصادق (جلسة منتهية/ملغاة).
+  - دور `player` (لا ينشئ حروباً).
+  - دور `assistant_coordinator` (لا ينشئ حروباً).
+  - دور `owner` (معزول إدارياً عن العمليات الميدانية).
+  - منسق مملكة أخرى (`kingdomNumber` لا يطابق العضوية النشطة).
+
+### 4.4 عزل كاش المزامنة السحابية (Sync Authority Guard - D-115):
+* **المشكلة:** كانت `LocalWarRepository.cacheRemoteWar` عامة ويمكن استدعاؤها من مسارات إنشاء/تعديل محلية، مما يسمح بحقن بيانات سحابية مزيفة.
+* **الحل:** إضافة معامل إجباري `syncAuthority` من نوع `Object` يتحقق من كونه `OfflineFirstWarRepository` إلى `cacheRemoteWar`.
+* **التنفيذ:**
+  - يرفض أي مستدعٍ ليس instance من `OfflineFirstWarRepository` بـ `UnauthorizedOperationException`.
+  - يفرض فحص عزل المملكة: يرفض العملية إذا اختلف `war.kingdomNumber` عن المملكة المستهدفة مع `KingdomMismatchException`.
+* **النتيجة:** فقط مسار المزامنة ثنائي الاتجاه الشرعي (`OfflineFirstWarRepository._executeSyncAll()` / `syncAll()`) يمرر `syncAuthority: this` لكتابة الكاش السحابي.
+
+### 4.5 فصل مشاركة اللاعب عن مستودع المنسق (Player Sharing Isolation - D-116):
+* **المشكلة:** كان `CoordinatorArmyRepository.saveNewRecord` يقبل كتابات من أي مستدعٍ، مما يسمح للاعب أو مالك النظام بكتابة سجلات جيش مباشرة.
+* **الحل (الخيار أ المعتمد):**
+  - إبقاء `CoordinatorArmyRepository.saveNewRecord` محظوراً محلياً على اللاعب (`player`) ومالك النظام (`owner`).
+  - تنفيذ مشاركة بيانات اللاعب للمنسق **حصرياً** عبر `PlayerCoordinatorSharingService` مع:
+    - التحقق المحلي من هوية المستخدم (`SupabaseAuthService.currentSession.userId`).
+    - التحقق من العضوية النشطة في المملكة (`ActiveKingdomService.activeKingdomNumber` و `availableMemberships`).
+    - منع الكتابة العابرة للاعبين أو الممالك (فحص `userId` و `profile.kingdomNumber` و `kingdomNumber`).
+  - المستودع `CoordinatorArmyRepository` يخدم المنسق ومساعديه فقط (قراءة اللقطات المشتركة، كتابة إدخالات بالنيابة).
+* **قاعدة البيانات:** ملف الترحيل `20261129000001_coordinator_army_player_self_share_rls.sql` يضيف سياسات RLS لتمكين اللاعب من INSERT في `coordinator_army_records` لمملكته فقط، معلق محلياً بانتظار موافقة المالك على التطبيق الحي.
+
+### 4.6 مصفوفة الصلاحيات وحالة توثيقها بالأدلة:
 
 | الكيان / الجدول | العملية | المالك (Owner) | صاحب المملكة (KO) | المنسق (Coord) | اللاعب (Player) | حالة الحماية البرمجية |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -118,11 +150,12 @@ lib/
 | **`user_roles`** | Manage / Assign | إدارة كاملة للأدوار | تعيين المنسقين بمملكته | ممنوع | ممنوع | 🛡️ **[مثبتة في نصوص SQL التأسيسية]** |
 | **`kingdoms`** | Create / Update | اعتماد الممالك | تعديل إعدادات مملكته | قراءة مملكته فقط | قراءة مملكته فقط | 🛡️ **[مثبتة في نصوص SQL التأسيسية]** |
 | **`player_castles`**| Manage / Select | استعراض إداري | قراءة الملخص غير الخاص | قراءة الملخص غير الخاص | قراءة وتعديل قلاعه كاملة | ⚠️ **[تتطلب تطبيق مسودة إزالة قيد فرادة المستخدم]** |
-| **`wars`** | Select / Manage | إشراف عام | إدارة حروب مملكته | إدارة حروب مملكته | قراءة الحروب المصرح له بها | ⚠️ **[تتطلب تطبيق مسودة سد ثغرة kingdom_id IS NULL]** |
+| **`wars`** | Select / Manage | إشراف عام | إدارة حروب مملكته | إدارة حروب مملكته | قراءة الحروب المصرح له بها | 🛡️ **[مثبتة + حماية `saveWar` بـ `LocalWarRepository.resolveAuthoritativeWarRole` (D-114)]** |
 | **`war_entries`** | Insert / Update | إشراف عام | قراءة واعتماد بمملكته | إدخال واعتماد بالنيابة | إدخال وتعديل أرقامه بالفترة | 🛡️ **[مثبتة في نصوص SQL التأسيسية]** |
 | **`war_settlements`**| Lock & Settlement | إشراف عام | قراءة السجل النهائي | قفل وتسوية الحرب | قراءة النتائج بعد الإغلاق | ⚠️ **[ملف Migration محلي غير مطبق على Supabase الحي بعد]** |
 | **`evolution_tables`**| Create / Publish | إنشاء وتعديل ونشر | قراءة الجداول المنشورة | قراءة الجداول المنشورة | قراءة الجداول المنشورة | ⚠️ **[ملف Migration محلي غير مطبق على Supabase الحي بعد]** |
 | **`security_audit_log`**| Append-Only | قراءة السجل كاملاً | ممنوع | ممنوع | ممنوع (تسجيل تلقائي) | 🛡️ **[مثبتة في مشغلات SQL التأسيسية]** |
+| **`coordinator_army_records`** | Select / Insert | ممنوع | قراءة ملخص المملكة | قراءة وكتابة (بالنيابة، مهام) | **INSERT عبر `PlayerCoordinatorSharingService` فقط (D-116)** | 🛡️ **[RLS مجهزة في Migration محلي، تنتظر الاعتماد الحي]** |
 
 ### 4.4 منظومة إدارة الأدوار ودورة حياة طلبات واستجابات البيانات (Phase 3 Multi-Role Administration & Data Requests):
 
@@ -309,19 +342,19 @@ graph LR
 | **FEAT-AUTH-03** | استعادة كلمة المرور (Password Recovery) | All Roles | `lib/auth/screens/auth_screen.dart` | `auth.users` via Supabase GoTrue | Both | Cloud | Mandatory | لا يوجد | غير مطبق في طبقة التطبيق | OTP / Magic Link token (24h TTL) | No plain passwords exposed (D-42) | Single API call | حساسة جداً | Implemented & Verified | منع تكرار طلبات الاستعادة المتتالية | `DECISIONS_LOG.md` (D-42) |
 | **FEAT-OWN-01** | لوحة تحكم المالك العام (Owner Dashboard & Isolation) | Owner | `lib/owner/screens/owner_dashboard_screen.dart` | `public.kingdoms`, `public.profiles`, `public.user_roles` | Both | Cloud (Supabase DB) | Mandatory | In-Memory UI State | غير مطبق | Server-verified Owner role strictly | Owner Isolation (D-05), RLS policies, DB triggers | Pagination for users, lazy tab loading | حساسة (إدارة المنصة) | Implemented & Verified | إضافة Rate limiting على ترقية الأدوار | `owner_dashboard_test.dart`, `security_audit_trail_test.dart` |
 | **FEAT-KNG-01** | إدارة الممالك وتعيين المنسقين (Kingdom Management) | Owner, Kingdom Owner | `lib/owner/screens/owner_kingdom_management_screen.dart` | `public.kingdoms`, `public.kingdom_memberships` | Both | Cloud (Supabase DB) | Mandatory | In-Memory list | غير مطبق | Role verification on DB | UUID keys, kingdom ownership constraint | Batch fetch with indexes | حساسة (إدارة المملكة) | Implemented & Verified | مراجعة حدود إنشاء الممالك المتكررة | `multi_kingdom_architecture_test.dart` |
-| **FEAT-CRD-01** | لوحة المنسق وإدارة الجيوش (Coordinator Army Panel) | Coordinator, Assistant | `lib/coordinator/screens/coordinator_army_screen.dart` | `public.coordinator_army_records` | Both | Hybrid (Local Cache + Cloud) | Mandatory | Local scoped SharedPreferences cache | غير مطبق | Active Kingdom validation | Coordinator isolation, Assistant permission flags | Local search debounce, Multiplier inputs | تكتيكية حساسة | Implemented & Verified | تطبيق RLS صارمة عند اكتمال الربط الميداني | `coordinator_army_test.dart`, `coordinator_admin_and_permissions_test.dart` |
+| **FEAT-CRD-01** | لوحة المنسق وإدارة الجيوش (Coordinator Army Panel) | Coordinator, Assistant | `lib/coordinator/screens/coordinator_army_screen.dart` | `public.coordinator_army_records` | Both | Hybrid (Local Cache + Cloud) | Mandatory | Local scoped SharedPreferences cache | غير مطبق | Active Kingdom validation | **Coordinator isolation, Assistant permission flags، حصر كتابة اللاعب في `PlayerCoordinatorSharingService` فقط (D-116)** | Local search debounce, Multiplier inputs | تكتيكية حساسة | Implemented & Verified | تطبيق RLS صارمة عند اكتمال الربط الميداني | `coordinator_army_test.dart`, `coordinator_admin_and_permissions_test.dart` |
 | **FEAT-AST-01** | تفويض صلاحيات المساعد (Assistant Permissions) | Coordinator | `lib/coordinator/screens/coordinator_admin_panel.dart` | `public.assistant_permissions` | Both | Cloud (Supabase DB) | Mandatory | In-Memory bitmask / map | غير مطبق | Active kingdom & coordinator authorization | Granular 7 permissions matrix, Server-checked | Direct RPC / row update | حساسة (صلاحيات) | Implemented & Verified | ربط انتهاء مدة التفويض بمؤقت خادمي | `coordinator_admin_and_permissions_test.dart` |
 | **FEAT-PLR-01** | ملف اللاعب وإعداد القلعة الأولي (Player Profile & Onboarding) | Player | `lib/profile/screens/player_profile_screen.dart` | `public.player_castles` | Both | Hybrid (Local-First + Optional Cloud) | Optional (Player choice) | Local Storage (SharedPreferences scoped) | غير مطبق | Scoped user & kingdom session | StorageScopeResolver isolation, zero dummy data | Tabbed cards, lazy field saving | شخصية للاعب | Implemented & Verified | زر تفعيل/إلغاء المزامنة السحابية الصريح | `phase1_source_of_truth_and_sync_test.dart`, `player_profile_test.dart` |
 | **FEAT-INV-01** | مخزون الموارد والتسريعات (Player Inventory) | Player | `lib/profile/screens/player_profile_screen.dart` | `public.player_castles` (JSONB) | Both | Local (Default) / Cloud (Synced) | Optional | Local scoped key | غير مطبق | User session scoped | Local encryption ready, account partitioned | Batch update, debounced save | شخصية | Implemented & Verified | تفعيل تشفير التخزين المحلي الآمن مستقبلاً | `user_partitioned_storage_and_account_switch_test.dart` |
 | **FEAT-CALC-01** | حاسبة التدريب التكتيكية (Training Calculator) | All Roles | `lib/calculators/training/training_calculator_screen.dart` | لا يوجد (محرك Dart نقي) | Frontend | Local Storage (Records only) | Not Needed | Local calculation history | Not Applicable (Local) | Not required (offline capable) | Pure functions, zero client tampering risk | Zero latency, Instant math | عادية (حسابات) | Implemented & Verified | لا ينقصها شيء | `training_calculator_engine_test.dart` |
 | **FEAT-CALC-02** | حاسبة العلاج وعنق الزجاجة (Healing & Bottleneck) | All Roles | `lib/calculators/healing/healing_calculator_screen.dart` | لا يوجد (محرك Dart نقي) | Frontend | Local Storage (Drafts/Records) | Not Needed | Local memory | Not Applicable (Local) | Offline capable | Pure calculation engine | Instant evaluation | عادية (تكتيكية) | Implemented & Verified | ربط قراءة المخزون من القلعة بنقرة واحدة | `healing_calculator_screen_test.dart` |
 | **FEAT-CALC-03** | محول التسريعات والتوزيع الجشع (Speedup Converter) | All Roles | `lib/calculators/speedup/speedup_converter_screen.dart` | لا يوجد (محرك Dart نقي) | Frontend | Local Storage | Not Needed | Local memory | Not Applicable (Local) | Offline capable | Greedy distribution algorithm | Zero network call | عادية | Implemented & Verified | لا ينقصها شيء | `speedup_converter_engine_test.dart` |
-| **FEAT-WAR-01** | إدارة الحروب التكتيكية (War Lifecycle & Setup) | Coordinator, Player | `lib/war/screens/war_management_screen.dart` | `public.wars`, `public.war_intervals`, `public.war_objectives` | Both | Hybrid (Online-First + Local Drafts) | Mandatory | Local draft cache with sync badges | غير مطبق | Server UTC clock enforcement (D-20) | Optimistic locking (`version`), 3-way merge conflict log | Batched queries, pagination on entries | تكتيكية حساسة للمملكة | Implemented & Verified | حماية إرسال التحديثات السريعة (Throttling) | `war_realistic_scenarios_and_retention_test.dart` |
-| **FEAT-WAR-02** | واجهة إدخال اللاعب في الحرب (Player War Submission) | Player | `lib/war/screens/player_war_view.dart` | `public.war_entries` | Both | Hybrid (Online-First + Offline Queue) | Mandatory | Local pending queue with retry | غير مطبق | Verified interval status & grace window | Carry-forward logic, audit log on rejection | Field visibility filtering | تكتيكية مشتركة | Implemented & Verified | تأكيد الاتصال قبل الاعتماد النهائي | `war_simplified_experience_and_alerts_test.dart` |
-| **FEAT-WAR-03** | تسوية استهلاك الحرب وقفل التكرار (War Settlement) | Coordinator | `lib/war/screens/war_management_screen.dart` | `public.war_settlements`, `security_audit_log` | Backend Verified | Cloud (Supabase DB) | Mandatory | لا يوجد | يمنعه القفل الذري Idempotent | Coordinator role check, Server transaction | DB unique constraint on `settlement_id`, Triggers | Single transaction execution | حساسة جداً (استهلاك) | Implemented & Verified | إتاحة تصحيح التسوية بنافذة تظلم محددة | `DECISIONS_LOG.md` (Q-36), `ARCHITECTURE.md` (§6.2) |
+| **FEAT-WAR-01** | إدارة الحروب التكتيكية (War Lifecycle & Setup) | Kingdom Owner, Coordinator, Player | `lib/war/screens/war_management_screen.dart`<br>`lib/war/widgets/coordinator_review_queue_panel.dart` | `public.wars`, `public.war_intervals`, `public.war_participants`, `public.coordinator_audit_logs` | Both | Hybrid (Online-First + Local Drafts) | Mandatory | Local draft cache with sync badges | غير مطبق | Server UTC clock enforcement (D-20) | **Optimistic locking (`version`), 3-way merge conflict log، `LocalWarRepository.resolveAuthoritativeWarRole` (D-114)، `syncAuthority` guard (D-115)، عزل القراءة عبر الممالك والرفض وطلب التصحيح والغلق اليدوي للفترات والأرشفة (D-118)** | Batched queries, filtered review workspace | تكتيكية حساسة للمملكة | Implemented & Verified Locally (SQL Pending Live) | تطبيق الترحيلات المحلية على Supabase الحي | `war_full_lifecycle_workspace_e2e_test.dart`, `phase4_multirole_end_to_end_integration_test.dart` |
+| **FEAT-WAR-02** | واجهة إدخال اللاعب في الحرب (Player War Submission) | Player | `lib/war/widgets/player_war_view.dart` | `public.war_entries` | Both | Hybrid (Online-First + Offline Queue) | Mandatory | Local pending queue with idempotency | حماية الإرسال المزدوج محلياً | Verified interval status, review status & grace window | قفل التعديل بعد الاعتماد + عرض سبب الرفض/طلب التصحيح + `idempotencyKey` | Field visibility filtering | تكتيكية مشتركة | Implemented & Verified | تطبيق الترحيل السحابي الحي `20261130000000` | `war_full_lifecycle_workspace_e2e_test.dart`, `war_simplified_experience_and_alerts_test.dart` |
+| **FEAT-WAR-03** | تسوية استهلاك الحرب وقفل التكرار (War Settlement) | Kingdom Owner, Coordinator | `lib/war/screens/war_management_screen.dart` | `public.war_settlements`, `security_audit_log` | Backend Pending Live | Cloud (Supabase DB) + Local Atomic Guard | Mandatory | لا يوجد | يمنعه القفل الذري Idempotent | Coordinator role check, Server transaction | DB unique constraint on `settlement_id`, archive seal (`isOneWayArchiveSeal`) | Single transaction execution | حساسة جداً (استهلاك) | Implemented Locally (SQL Pending Live) | تطبيق الترحيل `20261124000000` و`20261130000000` | `DECISIONS_LOG.md` (Q-36, D-118), `war_consumption_settlement_test.dart` |
 | **FEAT-NOTIF-01** | تنبيهات الخصم والمسيرات (Tactical Opponent Alerts) | Coordinator | `lib/war/widgets/opponents_tab.dart` | `public.war_opponents` | Both | Local state / Cloud record | Mandatory | In-Memory alert conditions | Not Applicable (Client evaluated) | Kingdom session scoped | Opponent isolation | Reactive state evaluation | تكتيكية | Implemented & Verified | ربط تنبيهات دفع خلفية عبر Service Worker مستقبلاً | `war_simplified_experience_and_alerts_test.dart` |
 | **FEAT-SRCH-01** | البحث المتقدم والتطبيع العربي (Universal Search) | All Roles | `lib/core/utils/input_utils.dart` | لا يوجد (محلي) | Frontend | Memory / Local | Not Needed | Search results memory cache | Not Applicable | None | Query normalization (همزات، تاء، أرقام) | 250ms Debounce, O(N) indexing | عامة | Implemented & Verified | لا ينقصها شيء | `input_utils_test.dart` |
-| **FEAT-LIB-01** | مكتبة الجداول وتيتان 300 (Evolution Tables & Titan 300) | All Roles | `lib/knowledge/screens/evolution_table_editor_screen.dart` | `public.evolution_tables` (سحابياً مستقبلاً) | Both | Local Storage (MVP) / Cloud (Future) | Optional (MVP) | Local SharedPreferences | غير مطبق | Owner role for editing, Public reading | Published vs Draft status, kingdom target options | Virtualized row rendering | عامة / تكتيكية | Implemented & Verified (Local) | ربط النشر بـ Supabase DB في مراحل لاحقة | `ocr_and_table_management_test.dart`, `titan_300_json_importer_test.dart` |
+| **FEAT-LIB-01** | مكتبة الجداول وتيتان 300 والإصدارات الثابتة (Evolution Tables & Versions) | Owner (Manage), All Roles (Read Published) | `lib/owner/screens/owner_evolution_management_screen.dart`<br>`lib/owner/screens/evolution_table_editor_screen.dart`<br>`lib/calculators/screens/evolution_calculator_screen.dart` | `public.evolution_categories`, `public.evolution_tables`, `public.evolution_table_versions` | Both | Hybrid (`OfflineFirstEvolutionTableRepository` + Cloud Cache) | Mandatory when Cloud Ready | Local SharedPreferences scoped cache | غير مطبق | Owner session Default-Deny guard (بدون `callerRole`) | عزل المسودات عن الإصدارات المنشورة الثابتة (`EvolutionTableVersion`)، حالة الأرشفة `archived` (D-119) | Virtualized row rendering & responsive mobile layout | عامة / تكتيكية | Implemented Locally (SQL Pending Live) | تطبيق الترحيلات `20261126000000` و`20261130000001` على Supabase الحي | `evolution_tables_versioning_and_sync_e2e_test.dart`, `titan_300_evolution_and_discount_test.dart` |
 | **FEAT-SET-01** | إعدادات الجلسة والنسخ الاحتياطي (Settings & Backup) | All Roles | `lib/settings/screens/settings_screen.dart` | لا يوجد (محلي) | Frontend | Secure Local Storage / JSON export | Optional (Manual Export) | SharedPreferences | Not Applicable | Session reset on logout | AES encrypted backup option | Direct file download / upload | شخصية | Implemented & Verified | لا ينقصها شيء | `local_backup_service_test.dart` |
 | **FEAT-AUC-01** | مزادات الميزات التكتيكية (Auctions) | All Roles | `lib/auctions/` (معزولة) | لا يوجد حالياً | Deferred | No Persistent Storage | Deferred | None | Deferred | Deferred | Deferred | Deferred | حساسة وتجارية | Not Implemented (Deferred D-107) | تأجيل كامل لما بعد MVP | `MVP_IMPLEMENTATION_PLAN.md` |
 | **FEAT-MKT-01** | السوق والتجارة (Marketplace) | All Roles | `lib/marketplace/` (معزولة) | لا يوجد حالياً | Deferred | No Persistent Storage | Deferred | None | Deferred | Deferred | Deferred | Deferred | تجارية | Not Implemented (Deferred D-107) | تأجيل كامل لما بعد MVP | `MVP_IMPLEMENTATION_PLAN.md` |
@@ -401,3 +434,11 @@ graph LR
 1. تفعيل نظام قاعدة البيانات المحلية المدمجة المتقدمة (Drift/SQLite) عند تجاوز السجلات المحلية 5000 سجل.
 2. دعم المزامنة بتقنية CRDTs أو 3-Way Merge المتقدم على مستوى الحقول للتعديلات المشتركة في وضع عدم الاتصال الطويل.
 3. تنفيذ بنية كاملة لإدارة المزارع والقلاع المتعددة بحساب واحد مع واجهات مستقلة.
+
+---
+
+### 11. التحديث المعماري للتشغيل الحالي (نوفمبر 2026 — الأدوار الأربعة وحرب الممالك)
+* **الأدوار التشغيلية المعتمدة:** `owner`، `kingdom_owner`، `coordinator`، `player` (مع عزل `assistantCoordinator` والأدوار المؤقتة/الخارجية في شاشة تأجيل صريحة داخل `AuthGate`).
+* **الحوكمة المركزية للميزات (`FeatureRegistryService`):** فصل إتاحة وإخفاء الميزات حسب الدور/المملكة/اللاعب (`feature_definitions` و`kingdom_feature_entitlements`) عن صلاحيات قراءة بيانات اللاعبين الخاصة.
+* **الحصص والعضوية الأحادية:** تفرض الهجرة المحلية `20261130000002` والمنطق المحلي حصص الممالك والعضوية النشطة الواحدة لغير `owner`، مع دالة التسجيل المعوضة `register-with-invitation`.
+* **دورة حياة `War of Kingdoms`:** تدعم `WarEntity` مراحل `draft -> setup -> preview -> approved -> published -> entry -> review -> close_intervals -> finish -> settlement -> archived` مع حقول `entryFieldDefinitions` و`customFieldValues`، ولا تظهر الحروب للاعبين قبل مرحلة `published`. (كافة الهجرات من `20261130000002` حتى `20261130000004` محلية وتنتظر التطبيق على Supabase الحي).

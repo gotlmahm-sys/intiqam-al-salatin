@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../../core/widgets/keyboard_accessory_bar.dart';
 import '../../theme.dart';
 
 /// مكوّن إدخال مدمج للأرقام الكبيرة مع دعم التحويل بالمضاعف (يدوي / 1K / 10K / 100K / 1M / 1B)
@@ -28,6 +28,7 @@ class MultiplierInputField extends StatefulWidget {
 class _MultiplierInputFieldState extends State<MultiplierInputField> {
   // المضاعف الحالي (1 = يدوي، 1000 = ألف، 10000 = 10 آلاف، 100000 = 100 ألف، 1000000 = مليون، 1000000000 = مليار)
   int _currentMultiplier = 1;
+  bool _hasInvalidInput = false;
   late final TextEditingController _displayController;
 
   static const _multipliers = <int, String>{
@@ -72,20 +73,16 @@ class _MultiplierInputFieldState extends State<MultiplierInputField> {
       return;
     }
 
-    if (_currentMultiplier > 1 &&
-        rawVal > 0 &&
-        rawVal % _currentMultiplier == 0) {
-      final baseVal = rawVal ~/ _currentMultiplier;
-      final expectedText = baseVal.toString();
-      if (_displayController.text != expectedText) {
+    if (_currentMultiplier > 1 && rawVal > 0) {
+      final baseVal = rawVal / _currentMultiplier;
+      final expectedText = baseVal == baseVal.toInt()
+          ? baseVal.toInt().toString()
+          : baseVal.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
+      if (_displayController.text != expectedText &&
+          DecimalInputParser.parse(_displayController.text) != baseVal) {
         _displayController.text = expectedText;
       }
     } else {
-      if (_currentMultiplier != 1 &&
-          rawVal > 0 &&
-          rawVal % _currentMultiplier != 0) {
-        _currentMultiplier = 1;
-      }
       if (_displayController.text != rawText) {
         _displayController.text = rawText;
       }
@@ -95,13 +92,19 @@ class _MultiplierInputFieldState extends State<MultiplierInputField> {
   void _onDisplayChanged(String val) {
     final trimmed = val.trim();
     if (trimmed.isEmpty) {
+      if (_hasInvalidInput) setState(() => _hasInvalidInput = false);
       widget.controller.text = '';
       widget.onChanged?.call(0);
       return;
     }
 
-    final baseNum = int.tryParse(trimmed) ?? 0;
-    final totalVal = baseNum * _currentMultiplier;
+    final parsed = DecimalInputParser.parse(trimmed);
+    if (parsed == null) {
+      if (!_hasInvalidInput) setState(() => _hasInvalidInput = true);
+      return;
+    }
+    if (_hasInvalidInput) setState(() => _hasInvalidInput = false);
+    final totalVal = (parsed * _currentMultiplier).round();
     widget.controller.text = totalVal.toString();
     widget.onChanged?.call(totalVal);
   }
@@ -220,13 +223,14 @@ class _MultiplierInputFieldState extends State<MultiplierInputField> {
         const SizedBox(height: 3),
         TextFormField(
           controller: _displayController,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [SingleDecimalTextInputFormatter()],
           onChanged: _onDisplayChanged,
           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           decoration: InputDecoration(
             isDense: true,
             hintText: widget.hint ?? '0',
+            errorText: _hasInvalidInput ? 'أدخل رقماً عشرياً صحيحاً' : null,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 8,
               vertical: 8,

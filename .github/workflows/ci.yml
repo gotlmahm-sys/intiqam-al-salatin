@@ -1,0 +1,41 @@
+name: CI — Analyze, Test & Secret Scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Analyze, Test & Secret Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js for secret scan
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run repository secret scan
+        run: node scripts/secret_scan.mjs
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run dart analyze
+        run: dart analyze
+
+      - name: Run flutter test
+        run: flutter test

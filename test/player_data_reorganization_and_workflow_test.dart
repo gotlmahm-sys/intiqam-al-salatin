@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,7 +6,7 @@ import 'package:intiqam_flutter/profile/models/player_profile.dart';
 import 'package:intiqam_flutter/profile/models/player_castle_template.dart';
 import 'package:intiqam_flutter/profile/screens/player_profile_screen.dart';
 import 'package:intiqam_flutter/profile/services/player_profile_repository.dart';
-import 'package:intiqam_flutter/profile/services/player_coordinator_sharing_service.dart';
+import 'package:intiqam_flutter/features/services/unified_feature_service.dart';
 import 'package:intiqam_flutter/profile/widgets/coordinator_player_detail_sheet.dart';
 import 'package:intiqam_flutter/coordinator/models/coordinator_army_models.dart';
 import 'package:intiqam_flutter/core/services/cloud_data_sync_service.dart';
@@ -57,31 +56,35 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 1. التحقق من ظهور لوحة بيانات اللاعب ومؤشر الاكتمال الأولي
-      expect(find.byKey(const Key('player_hub_overview_card')), findsOneWidget);
-      expect(find.textContaining('لوحة بيانات اللاعب ومؤشرات الاكتمال'), findsOneWidget);
-      expect(find.text('حساب جديد: بانتظار إدخال بيانات القلعة وحفظها'), findsOneWidget);
+      // 1. التحقق من ظهور الأقسام الأربعة وحقل اسم القلعة الفارغ
+      expect(find.byKey(const Key('profile_tab_castle')), findsOneWidget);
+      expect(find.byKey(const Key('profile_tab_resources')), findsOneWidget);
+      expect(find.byKey(const Key('profile_tab_speedups')), findsOneWidget);
+      expect(find.byKey(const Key('profile_tab_army')), findsOneWidget);
 
       // 2. إدخال بيانات القلعة
-      await tester.enterText(find.byKey(const Key('profile_castle_name_input')), 'قلعة الرشيد');
-      await tester.enterText(find.byKey(const Key('profile_uid_input')), 'UID_RASHID_101');
-      await tester.enterText(find.byKey(const Key('profile_kno_input')), '1205');
-      await tester.enterText(find.byKey(const Key('profile_castle_level_input')), '38');
+      await tester.enterText(find.byKey(const Key('castle_name_field')), 'قلعة الرشيد');
+      await tester.enterText(find.byKey(const Key('castle_uid_field')), 'UID_RASHID_101');
+      await tester.tap(find.byKey(const Key('castle_line_dual')));
       await tester.pumpAndSettle();
 
       // حفظ بيانات القلعة
-      final saveBtn = find.byKey(const Key('profile_save_btn'));
+      final saveBtn = find.byKey(const Key('save_castle_btn'));
       await tester.ensureVisible(saveBtn);
       await tester.tap(saveBtn);
       await tester.pumpAndSettle();
-      expect(find.text('تم حفظ بيانات القلعة والمملكة بنجاح.'), findsOneWidget);
+      expect(
+        find.text(
+          'تم حفظ بيانات القلعة محلياً فقط (المزامنة السحابية غير مفعلة).',
+        ),
+        findsOneWidget,
+      );
 
       // 3. التحقق من استرجاع البيانات المحفوظة محلياً بعد إعادة التحميل
       final savedProfile = await repo.getProfile();
       expect(savedProfile.castleName, 'قلعة الرشيد');
       expect(savedProfile.playerUid, 'UID_RASHID_101');
-      expect(savedProfile.kingdomNumber, 1205);
-      expect(savedProfile.castleLevel, 38);
+      expect(savedProfile.castleLine, 'dual');
       expect(savedProfile.isInitialized, isTrue);
     });
 
@@ -138,14 +141,11 @@ void main() {
       await tester.pumpAndSettle();
 
       // الانتقال لقسم التسريعات عبر التبويب
-      await tester.tap(find.byKey(const Key('profile_tab_2')));
+      await tester.tap(find.byKey(const Key('profile_tab_speedups')));
       await tester.pumpAndSettle();
 
-      // تعديل حقل تسريعات 24 ساعة
-      final h24Finder = find.descendant(
-        of: find.byKey(const Key('spd_input_h24')),
-        matching: find.byType(TextFormField),
-      );
+      // تعديل حقل تسريعات 24 ساعة للتسريعات الحرة
+      final h24Finder = find.byKey(const Key('speedup_tier_universal_h24'));
       expect(h24Finder, findsOneWidget);
       await tester.enterText(h24Finder, '20');
 
@@ -184,22 +184,21 @@ void main() {
       final isSyncEnabled = await syncService.isCloudSyncEnabled(userId: 'local_user_303');
       expect(isSyncEnabled, isFalse);
 
-      final profile = PlayerProfile(
-        id: 'local_user_303',
-        playerUid: 'UID_LOCAL_303',
-        castleName: 'قلعة العزلة',
-        kingdomNumber: 1205,
-        updatedAt: DateTime.now(),
-      );
-
       final syncResult = await syncService.syncCurrentPlayerProfile(
         targetUserId: 'local_user_303',
       );
       expect(syncResult, isFalse);
 
-      final sharingService = PlayerCoordinatorSharingService();
-      final sharedArmy = await sharingService.getLastSharedTimestamp('army', 'UID_LOCAL_303', kingdomNumber: 1205);
-      expect(sharedArmy, isNull);
+      final featureSvc = UnifiedFeatureService.instance..clearForTesting();
+      final access = featureSvc.resolveAccess(
+        viewerUserId: 'coord_1',
+        viewerRole: AppRole.coordinator,
+        viewerKingdomNumber: 1205,
+        ownerUserId: 'local_user_303',
+        ownerKingdomNumber: 1205,
+        featureKey: 'player_troops',
+      );
+      expect(access.canView, isFalse);
     });
 
     // -------------------------------------------------------------------------
@@ -223,9 +222,16 @@ void main() {
       expect(loadedPrefs.isCategoryEnabled(SyncDataCategory.armyInventory), isTrue);
       expect(loadedPrefs.isCategoryEnabled(SyncDataCategory.resourcesInventory), isFalse);
 
-      final sharingService = PlayerCoordinatorSharingService();
-      final coordinatorSharedArmy = await sharingService.getLastSharedTimestamp('army', 'UID_SYNC_404', kingdomNumber: 1205);
-      expect(coordinatorSharedArmy, isNull);
+      final featureSvc = UnifiedFeatureService.instance..clearForTesting();
+      final coordAccess = featureSvc.resolveAccess(
+        viewerUserId: 'coord_1',
+        viewerRole: AppRole.coordinator,
+        viewerKingdomNumber: 1205,
+        ownerUserId: 'sync_user_404',
+        ownerKingdomNumber: 1205,
+        featureKey: 'player_troops',
+      );
+      expect(coordAccess.canView, isFalse);
     });
 
     // -------------------------------------------------------------------------
@@ -284,7 +290,7 @@ void main() {
     // سيناريو 6: اللاعب يسحب المشاركة مع المنسق (Revoke Sharing)
     // -------------------------------------------------------------------------
     test('سيناريو 6: سحب المشاركة يلغي وصول المنسق دون حذف الملف الشخصي المحلي أو السحابي أو سجلات الحرب', () async {
-      final sharingService = PlayerCoordinatorSharingService();
+      final featureSvc = UnifiedFeatureService.instance..clearForTesting();
       final repo = LocalPlayerProfileRepository();
 
       final profile = PlayerProfile(
@@ -297,25 +303,42 @@ void main() {
       );
       await repo.saveProfile(profile);
 
-      final shareResult = await sharingService.shareArmyWithCoordinator(
-        profile: profile,
-        userId: 'user_revoke_606',
-      );
-      expect(shareResult.isSuccess, isTrue);
-
-      final lastSharedBefore = await sharingService.getLastSharedTimestamp('army', 'UID_REVOKE_606', kingdomNumber: 1205);
-      expect(lastSharedBefore, isNotNull);
-
-      final revokeSuccess = await sharingService.revokeShare(
-        dataType: 'army',
-        playerUid: 'UID_REVOKE_606',
+      final grant = await featureSvc.grantAccess(
+        ownerUserId: 'user_revoke_606',
+        ownerName: 'قلعة التضامن',
+        granteeUserId: 'coord_1',
+        granteeName: 'منسق',
         kingdomNumber: 1205,
-        userId: 'user_revoke_606',
+        featureKey: 'player_troops',
+        canView: true,
       );
-      expect(revokeSuccess, isTrue);
+      expect(
+        featureSvc.resolveAccess(
+          viewerUserId: 'coord_1',
+          viewerRole: AppRole.coordinator,
+          viewerKingdomNumber: 1205,
+          ownerUserId: 'user_revoke_606',
+          ownerKingdomNumber: 1205,
+          featureKey: 'player_troops',
+        ).canView,
+        isTrue,
+      );
 
-      final lastSharedAfter = await sharingService.getLastSharedTimestamp('army', 'UID_REVOKE_606', kingdomNumber: 1205);
-      expect(lastSharedAfter, isNull);
+      await featureSvc.revokeGrant(
+        grantId: grant.id,
+        actorUserId: 'user_revoke_606',
+      );
+      expect(
+        featureSvc.resolveAccess(
+          viewerUserId: 'coord_1',
+          viewerRole: AppRole.coordinator,
+          viewerKingdomNumber: 1205,
+          ownerUserId: 'user_revoke_606',
+          ownerKingdomNumber: 1205,
+          featureKey: 'player_troops',
+        ).canView,
+        isFalse,
+      );
 
       final playerLocalProfile = await repo.getProfile();
       expect(playerLocalProfile.castleName, 'قلعة التضامن');
@@ -438,17 +461,20 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final levelInput = find.byKey(const Key('profile_castle_level_input'));
-      await tester.enterText(levelInput, '-5');
-
-      final saveBtn = find.byKey(const Key('profile_save_btn'));
-      await tester.ensureVisible(saveBtn);
-      await tester.tap(saveBtn);
+      await tester.tap(find.byKey(const Key('profile_tab_resources')));
       await tester.pumpAndSettle();
 
-      final profile = await repo.getProfile();
-      expect(profile.castleLevel >= 0, isTrue);
-      expect(profile.castleLevel, isNot(-5));
+      final wheatField = find.byKey(const Key('res_direct_wheat'));
+      await tester.enterText(wheatField, '1.5');
+      await tester.pumpAndSettle();
+      // إدخال فاصلة ثانية يُرفض ولا يصفر القيمة الحالية
+      await tester.enterText(wheatField, '1.5.2');
+      await tester.pumpAndSettle();
+      expect(find.text('1.5'), findsWidgets);
+      // إدخال نقطة منفردة يظهر رسالة خطأ واضحة
+      await tester.enterText(wheatField, '.');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('أدخل قيمة رقمية صحيحة'), findsOneWidget);
     });
   });
 }

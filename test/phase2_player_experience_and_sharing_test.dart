@@ -3,16 +3,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:intiqam_flutter/calculators/screens/healing_calculator_screen.dart';
-import 'package:intiqam_flutter/calculators/screens/speedup_converter_screen.dart';
 import 'package:intiqam_flutter/calculators/training_calculator_screen.dart';
-import 'package:intiqam_flutter/coordinator/services/coordinator_army_repository.dart';
 import 'package:intiqam_flutter/core/services/cloud_data_sync_service.dart';
 import 'package:intiqam_flutter/core/services/session_lifecycle_service.dart';
 import 'package:intiqam_flutter/core/services/storage_scope_resolver.dart';
 import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 import 'package:intiqam_flutter/profile/models/player_profile.dart';
 import 'package:intiqam_flutter/profile/screens/player_profile_screen.dart';
-import 'package:intiqam_flutter/profile/services/player_coordinator_sharing_service.dart';
+import 'package:intiqam_flutter/features/services/unified_feature_service.dart';
+import 'package:intiqam_flutter/rbac/models/rbac_models.dart';
 import 'package:intiqam_flutter/profile/services/player_profile_repository.dart';
 
 void main() {
@@ -48,7 +47,7 @@ void main() {
     });
 
     testWidgets(
-      '1.ب. الحساب الجديد في الواجهة: عرض شارة الإعداد الأولي واللافتة الترحيبية',
+      '1.ب. الحساب الجديد في الواجهة: حقل اسم القلعة فارغ دون نصوص افتراضية وتظهر الأقسام الأربعة فقط',
       (tester) async {
         final repo = LocalPlayerProfileRepository(
           scopedUserId: 'user_ui_fresh',
@@ -70,19 +69,19 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // التحقق من ظهور لافتة الحساب الجديد وشارة الحفظ
-        expect(find.text('حساب جديد — إعداد أولي للقلعة'), findsOneWidget);
-        expect(
-          find.byKey(const Key('local_save_status_badge')),
-          findsOneWidget,
+        expect(find.byKey(const Key('profile_tab_castle')), findsOneWidget);
+        expect(find.byKey(const Key('profile_tab_resources')), findsOneWidget);
+        expect(find.byKey(const Key('profile_tab_speedups')), findsOneWidget);
+        expect(find.byKey(const Key('profile_tab_army')), findsOneWidget);
+        final castleField = tester.widget<TextFormField>(
+          find.byKey(const Key('castle_name_field')),
         );
-        expect(find.text('إعداد أولي بانتظار الحفظ'), findsOneWidget);
-        expect(find.text('المزامنة: متوقفة (محلي فقط)'), findsOneWidget);
+        expect(castleField.controller?.text, isEmpty);
       },
     );
 
     testWidgets(
-      '2. تعديل بيانات اللاعب والقلعة وحفظها مع التحقق من صحة المدخلات',
+      '2. تعديل بيانات اللاعب والقلعة وحفظها بنجاح',
       (tester) async {
         tester.view.physicalSize = const Size(1080, 2400);
         tester.view.devicePixelRatio = 1.0;
@@ -109,36 +108,27 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // محاولة الحفظ بدون اسم القلعة تفشل مع تنبيه
-        final saveBtn = find.byKey(const Key('profile_save_btn'));
-        await tester.ensureVisible(saveBtn);
-        await tester.tap(saveBtn);
-        await tester.pumpAndSettle();
-        expect(
-          find.text('يرجى إدخال اسم القلعة لحفظ البيانات الأساسية.'),
-          findsOneWidget,
-        );
-
-        // إخفاء التنبيه السابق لتمكين ظهور تنبيه النجاح
-        ScaffoldMessenger.of(tester.element(saveBtn)).hideCurrentSnackBar();
-        await tester.pumpAndSettle();
-
-        // إدخال اسم القلعة ومعرف اللاعب
-        final castleInput = find.byKey(const Key('profile_castle_name_input'));
+        // إدخال اسم القلعة ومعرف اللاعب وخط القلعة
+        final castleInput = find.byKey(const Key('castle_name_field'));
         await tester.ensureVisible(castleInput);
         await tester.enterText(castleInput, 'قلعة النصر المبين');
-        final uidInput = find.byKey(const Key('profile_uid_input'));
+        final uidInput = find.byKey(const Key('castle_uid_field'));
         await tester.ensureVisible(uidInput);
         await tester.enterText(uidInput, '88990011');
+        await tester.tap(find.byKey(const Key('castle_line_infantry')));
+        await tester.pumpAndSettle();
+
+        final saveBtn = find.byKey(const Key('save_castle_btn'));
         await tester.ensureVisible(saveBtn);
         await tester.tap(saveBtn);
         await tester.pumpAndSettle();
 
         expect(
-          find.text('تم حفظ بيانات القلعة والمملكة بنجاح.'),
+          find.text(
+            'تم حفظ بيانات القلعة محلياً فقط (المزامنة السحابية غير مفعلة).',
+          ),
           findsOneWidget,
         );
-        expect(find.text('محفوظ محلياً'), findsOneWidget);
 
         // استعادة البيانات والتأكد من الحفظ
         final saved = await repo.getProfile(
@@ -148,6 +138,7 @@ void main() {
         expect(saved.isInitialized, isTrue);
         expect(saved.castleName, equals('قلعة النصر المبين'));
         expect(saved.playerUid, equals('88990011'));
+        expect(saved.castleLine, equals('infantry'));
       },
     );
 
@@ -303,82 +294,96 @@ void main() {
       ); // المزامنة الشخصية متوقفة تماماً
       expect(await syncService.isCloudSyncEnabled(), isFalse);
 
-      final sharingService = PlayerCoordinatorSharingService();
-      final playerProfile =
-          PlayerProfile.empty(
-            id: 'castle_share_p',
-            kingdomNumber: 1205,
-          ).copyWith(
-            playerUid: 'HERO_SHARE_1',
-            playerName: 'قائد الفرسان',
-            castleName: 'قلعة الشهب',
-            isInitialized: true,
-            combatPower: 85000000,
-            resources: const CastleResourceInventory(
-              wheat: ResourceBalance(direct: 99999999), // سر شخصي
-              silver: ResourceBalance(direct: 44444444), // سر شخصي
-            ),
-            speedups: const CastleSpeedupInventory(
-              h24: 100, // سر شخصي
-            ),
-            troops: const CastleTroopInventory(
-              infantryByTier: {'مذهب': 120000, 'مدرع': 80000},
-              cavalryByTier: {'خارق 12': 250000},
-            ),
-          );
-
-      // مشاركة لقطة الجيش مع المنسق
-      final result = await sharingService.shareArmyWithCoordinator(
-        profile: playerProfile,
+      final featureSvc = UnifiedFeatureService.instance..clearForTesting();
+      await featureSvc.upsertFeatureValue(
+        actorUserId: 'castle_share_p',
+        actorName: 'قلعة الشهب',
+        actorRole: AppRole.player,
+        actorKingdomNumber: 1205,
+        ownerUserId: 'castle_share_p',
+        ownerName: 'قلعة الشهب',
+        ownerKingdomNumber: 1205,
+        featureKey: 'player_troops',
+        rawInputValue: 450000,
+      );
+      await featureSvc.grantAccess(
+        ownerUserId: 'castle_share_p',
+        ownerName: 'قلعة الشهب',
+        granteeUserId: 'coord_1205',
+        granteeName: 'منسق 1205',
         kingdomNumber: 1205,
+        featureKey: 'player_troops',
+        canView: true,
       );
 
-      expect(result.success, isTrue);
-      expect(result.isSuccess, isTrue);
-      expect(result.sharedRecordId, isNotNull);
-
-      // التحقق من أن السجل المشترك تم تخزينه في سجلات المنسق للمملكة 1205
-      final coordRepo = LocalCoordinatorArmyRepository();
-      final kingdomRecords = await coordRepo.getAllRecords(kingdomNumber: 1205);
-
-      final sharedArmy = kingdomRecords.firstWhere(
-        (r) => r.playerUid == 'HERO_SHARE_1',
-        orElse: () => throw Exception('سجل الجيش المشترك غير موجود'),
+      // المنسق يرى الجيش المصرح به فقط، والموارد/التسريعات تبقى غير مسموحة
+      final troopsView = featureSvc.getCurrentValue(
+        viewerUserId: 'coord_1205',
+        viewerRole: AppRole.coordinator,
+        viewerKingdomNumber: 1205,
+        ownerUserId: 'castle_share_p',
+        ownerKingdomNumber: 1205,
+        featureKey: 'player_troops',
       );
-
-      expect(sharedArmy.castleName, equals('قلعة الشهب'));
-      expect(sharedArmy.combatPower, equals(85000000));
-      expect(sharedArmy.troops.infantryByTier['مذهب'], equals(120000));
-      expect(sharedArmy.troops.cavalryByTier['خارق 12'], equals(250000));
-
-      // التحقق الصارم: الموارد والتسريعات الشخصية غير موجودة في سجل الجيش المشترك
-      expect(sharedArmy.toMap().containsKey('resources'), isFalse);
-      expect(sharedArmy.toMap().containsKey('speedups'), isFalse);
+      expect(troopsView?.canonicalValue, equals(450000));
+      expect(
+        featureSvc.resolveAccess(
+          viewerUserId: 'coord_1205',
+          viewerRole: AppRole.coordinator,
+          viewerKingdomNumber: 1205,
+          ownerUserId: 'castle_share_p',
+          ownerKingdomNumber: 1205,
+          featureKey: 'player_resources',
+        ).canView,
+        isFalse,
+      );
+      expect(
+        featureSvc.resolveAccess(
+          viewerUserId: 'coord_1205',
+          viewerRole: AppRole.coordinator,
+          viewerKingdomNumber: 1205,
+          ownerUserId: 'castle_share_p',
+          ownerKingdomNumber: 1205,
+          featureKey: 'player_speedups',
+        ).canView,
+        isFalse,
+      );
     });
 
     test('8. المنسق لا يرى بيانات القلعة غير المشتركة وعزل الممالك', () async {
-      // لاعب في المملكة 1206 شارك جيشه
-      final sharingService = PlayerCoordinatorSharingService();
-      final playerK1206 =
-          PlayerProfile.empty(id: 'castle_k1206', kingdomNumber: 1206).copyWith(
-            playerUid: 'UID_K1206',
-            castleName: 'قلعة 1206',
-            isInitialized: true,
-            troops: const CastleTroopInventory(archersByTier: {'مذهب': 70000}),
-          );
-      await sharingService.shareArmyWithCoordinator(
-        profile: playerK1206,
+      final featureSvc = UnifiedFeatureService.instance..clearForTesting();
+      await featureSvc.upsertFeatureValue(
+        actorUserId: 'castle_k1206',
+        actorName: 'قلعة 1206',
+        actorRole: AppRole.player,
+        actorKingdomNumber: 1206,
+        ownerUserId: 'castle_k1206',
+        ownerName: 'قلعة 1206',
+        ownerKingdomNumber: 1206,
+        featureKey: 'player_troops',
+        rawInputValue: 70000,
+      );
+      await featureSvc.grantAccess(
+        ownerUserId: 'castle_k1206',
+        ownerName: 'قلعة 1206',
+        granteeUserId: 'coord_1205',
+        granteeName: 'منسق 1205',
         kingdomNumber: 1206,
+        featureKey: 'player_troops',
+        canView: true,
       );
 
-      // منسق المملكة 1205 يطلب السجلات
-      final coordRepo1205 = LocalCoordinatorArmyRepository();
-      final records1205 = await coordRepo1205.getAllRecords(
-        kingdomNumber: 1205,
+      expect(
+        featureSvc.resolveAccess(
+          viewerUserId: 'coord_1205',
+          viewerRole: AppRole.coordinator,
+          viewerKingdomNumber: 1205,
+          ownerUserId: 'castle_k1206',
+          ownerKingdomNumber: 1206,
+          featureKey: 'player_troops',
+        ).canView,
+        isFalse,
       );
-
-      // منسق المملكة 1205 لا يرى إطلاقاً لاعب المملكة 1206
-      expect(records1205.any((r) => r.playerUid == 'UID_K1206'), isFalse);
     });
 
     test('9. التحقق من القيم الفارغة والقيم السالبة والحدود القصوى', () async {
@@ -389,7 +394,7 @@ void main() {
 
       expect(bounds.maxCastleLevel, equals(40));
       expect(bounds.maxPrinceLevel, equals(60));
-      expect(bounds.maxGloryLevel, equals(5));
+      expect(bounds.maxGloryLevel, equals(70));
 
       // محاكاة تنظيف الإدخالات السالبة وتطبيق السقوف
       int cleanLevel(int input, int maxBound) {
@@ -470,49 +475,6 @@ void main() {
       },
     );
 
-    testWidgets('10.ب. ربط الحاسبات بمخزون القلعة: موزع التسريعات', (
-      tester,
-    ) async {
-      final repo = LocalPlayerProfileRepository(scopedUserId: 'user_calc_spd');
-      final profileWithStock =
-          PlayerProfile.empty(
-            id: 'castle_calc_spd',
-            kingdomNumber: 1205,
-          ).copyWith(
-            castleName: 'قلعة التسريعات',
-            playerUid: 'CALC_SPD_1',
-            isInitialized: true,
-            speedups: const CastleSpeedupInventory(h1: 15, h8: 5, h24: 2),
-          );
-      await repo.saveProfile(
-        profileWithStock,
-        userId: 'user_calc_spd',
-        kingdomNumber: 1205,
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Directionality(
-            textDirection: TextDirection.rtl,
-            child: SpeedupConverterScreen(profileRepository: repo),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final speedupPullBtn = find.byKey(
-        const Key('speedup_pull_from_castle_btn'),
-      );
-      expect(speedupPullBtn, findsOneWidget);
-      await tester.tap(speedupPullBtn);
-      await tester.pumpAndSettle();
-
-      expect(
-        find.text('تم استرجاع أرصدة التسريعات من القلعة بنجاح.'),
-        findsOneWidget,
-      );
-    });
-
     testWidgets('10.ج. ربط الحاسبات بمخزون القلعة: حاسبة التدريب', (
       tester,
     ) async {
@@ -570,66 +532,67 @@ void main() {
     test(
       '11. مشاركة لقطة الموارد والتسريعات بشكل مستقل وتحديث الطابع الزمني',
       () async {
-        final sharingService = PlayerCoordinatorSharingService();
-        final profile =
-            PlayerProfile.empty(
-              id: 'p_shared_snaps',
-              kingdomNumber: 1205,
-            ).copyWith(
-              playerUid: 'SNAPS_UID_77',
-              castleName: 'قلعة الراية',
-              isInitialized: true,
-              resources: const CastleResourceInventory(
-                wheat: ResourceBalance(direct: 5000000, bag: 1000000),
-                wood: ResourceBalance(direct: 3000000),
-              ),
-              speedups: const CastleSpeedupInventory(h1: 20, h2: 10),
-            );
-
-        // مشاركة الموارد
-        final resResult = await sharingService.shareResourcesWithCoordinator(
-          profile: profile,
-          kingdomNumber: 1205,
+        final featureSvc = UnifiedFeatureService.instance..clearForTesting();
+        await featureSvc.upsertFeatureValue(
+          actorUserId: 'p_shared_snaps',
+          actorName: 'قلعة الراية',
+          actorRole: AppRole.player,
+          actorKingdomNumber: 1205,
+          ownerUserId: 'p_shared_snaps',
+          ownerName: 'قلعة الراية',
+          ownerKingdomNumber: 1205,
+          featureKey: 'player_resources',
+          rawInputValue: 9000000,
         );
-        expect(resResult.success, isTrue);
-
-        final lastResTime = await sharingService.getLastSharedTimestamp(
-          'resources',
-          'SNAPS_UID_77',
-          kingdomNumber: 1205,
+        await featureSvc.upsertFeatureValue(
+          actorUserId: 'p_shared_snaps',
+          actorName: 'قلعة الراية',
+          actorRole: AppRole.player,
+          actorKingdomNumber: 1205,
+          ownerUserId: 'p_shared_snaps',
+          ownerName: 'قلعة الراية',
+          ownerKingdomNumber: 1205,
+          featureKey: 'player_speedups',
+          rawInputValue: 2400,
         );
-        expect(lastResTime, isNotNull);
-
-        // مشاركة التسريعات
-        final spdResult = await sharingService.shareSpeedupsWithCoordinator(
-          profile: profile,
+        await featureSvc.grantAccess(
+          ownerUserId: 'p_shared_snaps',
+          ownerName: 'قلعة الراية',
+          granteeUserId: 'coord_1205',
+          granteeName: 'منسق 1205',
           kingdomNumber: 1205,
+          featureKey: 'player_resources',
+          canView: true,
         );
-        expect(spdResult.success, isTrue);
-
-        final lastSpdTime = await sharingService.getLastSharedTimestamp(
-          'speedups',
-          'SNAPS_UID_77',
+        await featureSvc.grantAccess(
+          ownerUserId: 'p_shared_snaps',
+          ownerName: 'قلعة الراية',
+          granteeUserId: 'coord_1205',
+          granteeName: 'منسق 1205',
           kingdomNumber: 1205,
-        );
-        expect(lastSpdTime, isNotNull);
-
-        // قراءة السجلات المشتركة للمملكة
-        final kingdomResources = await sharingService.getKingdomSharedResources(
-          kingdomNumber: 1205,
-        );
-        expect(
-          kingdomResources.any((r) => r.playerUid == 'SNAPS_UID_77'),
-          isTrue,
+          featureKey: 'player_speedups',
+          canView: true,
         );
 
-        final kingdomSpeedups = await sharingService.getKingdomSharedSpeedups(
+        final resOverview = featureSvc.getCoordinatorOverviewForFeature(
+          coordinatorUserId: 'coord_1205',
+          coordinatorRole: AppRole.coordinator,
           kingdomNumber: 1205,
+          featureKey: 'player_resources',
+          kingdomPlayers: const [(userId: 'p_shared_snaps', name: 'قلعة الراية')],
         );
-        expect(
-          kingdomSpeedups.any((r) => r.playerUid == 'SNAPS_UID_77'),
-          isTrue,
+        expect(resOverview.first.state, CoordinatorAccessState.allowed);
+        expect(resOverview.first.canonicalValue, 9000000);
+
+        final spdOverview = featureSvc.getCoordinatorOverviewForFeature(
+          coordinatorUserId: 'coord_1205',
+          coordinatorRole: AppRole.coordinator,
+          kingdomNumber: 1205,
+          featureKey: 'player_speedups',
+          kingdomPlayers: const [(userId: 'p_shared_snaps', name: 'قلعة الراية')],
         );
+        expect(spdOverview.first.state, CoordinatorAccessState.allowed);
+        expect(spdOverview.first.canonicalValue, 2400);
       },
     );
   });

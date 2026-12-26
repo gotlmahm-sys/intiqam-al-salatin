@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intiqam_flutter/core/errors/unauthorized_operation_exception.dart';
+import 'package:intiqam_flutter/coordinator/models/coordinator_army_models.dart';
+import 'package:intiqam_flutter/coordinator/services/coordinator_army_repository.dart';
 import 'package:intiqam_flutter/core/services/cloud_data_sync_service.dart';
 import 'package:intiqam_flutter/core/services/network_connectivity_service.dart';
 import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 import 'package:intiqam_flutter/home_screen.dart';
+import 'package:intiqam_flutter/kingdom/services/active_kingdom_service.dart';
 import 'package:intiqam_flutter/owner/screens/owner_dashboard_screen.dart';
+import 'package:intiqam_flutter/profile/models/player_profile.dart';
+import 'package:intiqam_flutter/features/services/unified_feature_service.dart';
 import 'package:intiqam_flutter/rbac/models/rbac_models.dart';
 import 'package:intiqam_flutter/war/models/war_models.dart';
 import 'package:intiqam_flutter/war/screens/assistant_war_matrix_screen.dart';
+import 'package:intiqam_flutter/war/services/offline_first_war_repository.dart';
 import 'package:intiqam_flutter/war/services/war_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -21,12 +26,14 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    ActiveKingdomService.resetForTesting();
     await SupabaseAuthService.instance.setSessionForTesting(
       UserSessionState.empty(),
     );
   });
 
   tearDown(() async {
+    ActiveKingdomService.resetForTesting();
     await SupabaseAuthService.instance.setSessionForTesting(
       UserSessionState.empty(),
     );
@@ -124,7 +131,7 @@ void main() {
           find.byKey(const Key('owner_access_denied_scaffold')),
           findsNothing,
         );
-        expect(find.text('لوحة مالك النظام (Owner Dashboard)'), findsOneWidget);
+        expect(find.text('لوحة المالك'), findsOneWidget);
         expect(find.text('الممالك المرخصة'), findsOneWidget);
         expect(find.text('مملكة المجد الأولى'), findsOneWidget);
       },
@@ -161,8 +168,8 @@ void main() {
       );
     });
 
-    // 5. اللاعب لا يستطيع إنشاء حرب عبر استدعاء العملية أو المستودع مباشرة
-    test('5. Player cannot create war via direct repository operation call (throws UnauthorizedOperationException)', () async {
+    // 5. اللاعب والمساعد لا يستطيعان إنشاء حرب، والمنسق المعتمد فقط ينجح
+    test('5. Player and assistant cannot create war via repository (authoritative session + kingdom)', () async {
       final repo = LocalWarRepository();
       final war = WarEntity(
         id: 'unauthorized-war-01',
@@ -173,27 +180,70 @@ void main() {
         startTime: DateTime.now(),
         durationHours: 2,
         updateCount: 2,
+        kingdomNumber: 1205,
       );
 
-      // أ) استدعاء صريح بدور اللاعب يجب أن يرمي استثناء UnauthorizedOperationException
-      expect(
-        () => repo.saveWar(war, callerRole: AppRole.player),
-        throwsA(isA<UnauthorizedOperationException>()),
+      // أ) جلسة لاعب معتمد يجب أن تُرفض
+      await SupabaseAuthService.instance.setSessionForTesting(
+        const UserSessionState(
+          userId: 'player-rbac-01',
+          email: 'player@kingdom1205.com',
+          primaryRole: AppRole.player,
+          isOwner: false,
+          accountStatus: AccountStatus.active,
+          rawRoles: ['player'],
+        ),
       );
-
-      // ب) استدعاء صريح بدور المساعد يجب أن يرمي استثناء أيضاً (الحروب للمنسق فقط)
-      expect(
-        () => repo.saveWar(war, callerRole: AppRole.assistantCoordinator),
-        throwsA(isA<UnauthorizedOperationException>()),
+      await ActiveKingdomService.instance.setActiveKingdomForTesting(
+        1205,
+        role: AppRole.player,
       );
-
-      // ج) استدعاء بدور المنسق ينجح دون استثناء
       await expectLater(
-        repo.saveWar(war, callerRole: AppRole.coordinator),
-        completes,
+        repo.saveWar(war, kingdomNumber: 1205),
+        throwsA(isA<UnauthorizedOperationException>()),
       );
 
-      final retrieved = await repo.getWarById('unauthorized-war-01');
+      // ب) جلسة مساعد منسق يجب أن تُرفض أيضاً (إنشاء الحروب للمنسق وصاحب المملكة فقط)
+      await SupabaseAuthService.instance.setSessionForTesting(
+        const UserSessionState(
+          userId: 'assistant-rbac-01',
+          email: 'assistant@kingdom1205.com',
+          primaryRole: AppRole.assistantCoordinator,
+          isOwner: false,
+          accountStatus: AccountStatus.active,
+          rawRoles: ['assistant_coordinator'],
+        ),
+      );
+      await ActiveKingdomService.instance.setActiveKingdomForTesting(
+        1205,
+        role: AppRole.assistantCoordinator,
+      );
+      await expectLater(
+        repo.saveWar(war, kingdomNumber: 1205),
+        throwsA(isA<UnauthorizedOperationException>()),
+      );
+
+      // ج) جلسة منسق معتمد في المملكة المستهدفة تنجح دون استثناء
+      await SupabaseAuthService.instance.setSessionForTesting(
+        const UserSessionState(
+          userId: 'coord-rbac-01',
+          email: 'coord@kingdom1205.com',
+          primaryRole: AppRole.coordinator,
+          isOwner: false,
+          accountStatus: AccountStatus.active,
+          rawRoles: ['coordinator'],
+        ),
+      );
+      await ActiveKingdomService.instance.setActiveKingdomForTesting(
+        1205,
+        role: AppRole.coordinator,
+      );
+      await expectLater(repo.saveWar(war, kingdomNumber: 1205), completes);
+
+      final retrieved = await repo.getWarById(
+        'unauthorized-war-01',
+        kingdomNumber: 1205,
+      );
       expect(retrieved, isNotNull);
       expect(retrieved!.id, equals('unauthorized-war-01'));
     });
@@ -342,5 +392,282 @@ void main() {
         );
       },
     );
+
+    // 8. Default Deny: رفض حفظ الحرب عند غياب الجلسة المصادق عليها
+    test('8. Default Deny: saveWar rejects unauthenticated call', () async {
+      await SupabaseAuthService.instance.setSessionForTesting(
+        UserSessionState.empty(),
+      );
+      final localRepo = LocalWarRepository();
+      final offlineRepo = OfflineFirstWarRepository();
+      addTearDown(offlineRepo.dispose);
+
+      final war = WarEntity(
+        id: 'default-deny-war-01',
+        title: 'محاولة حفظ بدون هوية أو دور',
+        warType: WarType.speedupsOnly,
+        status: WarStatus.active,
+        opponentKingdomNumber: 555,
+        startTime: DateTime.now(),
+        durationHours: 2,
+        updateCount: 2,
+        kingdomNumber: 1205,
+      );
+
+      await expectLater(
+        localRepo.saveWar(war),
+        throwsA(isA<UnauthorizedOperationException>()),
+      );
+      await expectLater(
+        offlineRepo.saveWar(war),
+        throwsA(isA<UnauthorizedOperationException>()),
+      );
+    });
+
+    // 9. حماية سجلات جيش المملكة: منع غير المصادق واللاعب والمالك من التعديل المباشر عبر CoordinatorArmyRepository
+    test('9. CoordinatorArmyRepository.saveNewRecord blocks unauthenticated, player, and owner roles', () async {
+      final armyRepo = LocalCoordinatorArmyRepository();
+      final record = CoordinatorArmyRecord(
+        id: 'rec_unauth_01',
+        playerUid: 'UID_100',
+        castleName: 'قلعة',
+        kingdomNumber: 1205,
+        allianceTag: 'TAG',
+        combatPower: 1000000,
+        troops: const CastleTroopInventory(),
+        recordedAt: DateTime.now().toUtc(),
+      );
+
+      await SupabaseAuthService.instance.setSessionForTesting(
+        UserSessionState.empty(),
+      );
+      await expectLater(
+        armyRepo.saveNewRecord(record, kingdomNumber: 1205),
+        throwsA(isA<UnauthorizedOperationException>()),
+      );
+
+      await SupabaseAuthService.instance.setSessionForTesting(
+        const UserSessionState(
+          userId: 'player-army-guard',
+          email: 'player@kingdom1205.com',
+          primaryRole: AppRole.player,
+          isOwner: false,
+          accountStatus: AccountStatus.active,
+          rawRoles: ['player'],
+        ),
+      );
+      await ActiveKingdomService.instance.setActiveKingdomForTesting(
+        1205,
+        role: AppRole.player,
+      );
+      await expectLater(
+        armyRepo.saveNewRecord(record, kingdomNumber: 1205),
+        throwsA(isA<UnauthorizedOperationException>()),
+      );
+
+      await SupabaseAuthService.instance.setSessionForTesting(
+        const UserSessionState(
+          userId: 'owner-army-guard',
+          email: 'owner@intiqam.app',
+          primaryRole: AppRole.owner,
+          isOwner: true,
+          accountStatus: AccountStatus.active,
+          rawRoles: ['owner'],
+        ),
+      );
+      ActiveKingdomService.resetForTesting();
+      await expectLater(
+        armyRepo.saveNewRecord(record, kingdomNumber: 1205),
+        throwsA(isA<UnauthorizedOperationException>()),
+      );
+
+      await SupabaseAuthService.instance.setSessionForTesting(
+        const UserSessionState(
+          userId: 'coord-army-guard',
+          email: 'coord@kingdom1205.com',
+          primaryRole: AppRole.coordinator,
+          isOwner: false,
+          accountStatus: AccountStatus.active,
+          rawRoles: ['coordinator'],
+        ),
+      );
+      await ActiveKingdomService.instance.setActiveKingdomForTesting(
+        1205,
+        role: AppRole.coordinator,
+      );
+      await expectLater(
+        armyRepo.saveNewRecord(record, kingdomNumber: 1205),
+        completes,
+      );
+    });
+
+    // 10. مالك النظام (Owner) لا يستطيع إنشاء حرب (Default Deny + Owner Isolation)
+    test('10. System Owner cannot create war via LocalWarRepository or OfflineFirstWarRepository', () async {
+      await SupabaseAuthService.instance.setSessionForTesting(
+        const UserSessionState(
+          userId: 'owner-rbac-01',
+          email: 'owner@intiqam.app',
+          primaryRole: AppRole.owner,
+          isOwner: true,
+          accountStatus: AccountStatus.active,
+          rawRoles: ['owner'],
+        ),
+      );
+
+      final localRepo = LocalWarRepository();
+      final offlineRepo = OfflineFirstWarRepository();
+      addTearDown(offlineRepo.dispose);
+
+      final war = WarEntity(
+        id: 'owner-denied-war-01',
+        title: 'محاولة مالك النظام إنشاء حرب',
+        warType: WarType.speedupsOnly,
+        status: WarStatus.active,
+        opponentKingdomNumber: 777,
+        startTime: DateTime.now(),
+        durationHours: 2,
+        updateCount: 2,
+        kingdomNumber: 1205,
+      );
+
+      await expectLater(
+        localRepo.saveWar(war, kingdomNumber: 1205),
+        throwsA(isA<UnauthorizedOperationException>()),
+      );
+      await expectLater(
+        offlineRepo.saveWar(war, kingdomNumber: 1205),
+        throwsA(isA<UnauthorizedOperationException>()),
+      );
+    });
+
+    // 11. منسق المملكة أ لا يستطيع إنشاء حرب في المملكة ب (عزل عضوية الممالك)
+    test(
+      '11. Coordinator of Kingdom 101 cannot save war in Kingdom 202',
+      () async {
+        await SupabaseAuthService.instance.setSessionForTesting(
+          const UserSessionState(
+            userId: 'coord-k101',
+            email: 'coord101@intiqam.app',
+            primaryRole: AppRole.coordinator,
+            isOwner: false,
+            accountStatus: AccountStatus.active,
+            rawRoles: ['coordinator'],
+          ),
+        );
+        await ActiveKingdomService.instance.setActiveKingdomForTesting(
+          101,
+          role: AppRole.coordinator,
+        );
+
+        final offlineRepo = OfflineFirstWarRepository();
+        addTearDown(offlineRepo.dispose);
+
+        final foreignWar = WarEntity(
+          id: 'cross-kingdom-war-01',
+          title: 'حرب مملكة أخرى',
+          warType: WarType.speedupsOnly,
+          status: WarStatus.active,
+          opponentKingdomNumber: 999,
+          startTime: DateTime.now(),
+          durationHours: 2,
+          updateCount: 2,
+          kingdomNumber: 202,
+        );
+
+        await expectLater(
+          offlineRepo.saveWar(foreignWar, kingdomNumber: 202),
+          throwsA(isA<UnauthorizedOperationException>()),
+        );
+      },
+    );
+
+    // 12. عزل cacheRemoteWar: منع الاستدعاء غير المصرح به لتخزين الحروب السحابية
+    test(
+      '12. LocalWarRepository.cacheRemoteWar rejects untrusted syncAuthority',
+      () async {
+        final localRepo = LocalWarRepository();
+        final war = WarEntity(
+          id: 'bypass-cache-war-01',
+          title: 'محاولة تجاوز عبر cacheRemoteWar',
+          warType: WarType.speedupsOnly,
+          status: WarStatus.active,
+          opponentKingdomNumber: 888,
+          startTime: DateTime.now(),
+          durationHours: 2,
+          updateCount: 2,
+          kingdomNumber: 1205,
+        );
+
+        await expectLater(
+          localRepo.cacheRemoteWar(
+            war,
+            syncAuthority: Object(),
+            kingdomNumber: 1205,
+          ),
+          throwsA(isA<UnauthorizedOperationException>()),
+        );
+      },
+    );
+
+    // 13. DEC-2: UnifiedFeatureService يمنع الكتابة عبر لاعب آخر أو مملكة أخرى ويسمح بمشاركة اللاعب لنفسه
+    test('13. UnifiedFeatureService enforces self-ownership and active kingdom membership', () async {
+      await SupabaseAuthService.instance.setSessionForTesting(
+        const UserSessionState(
+          userId: 'player-self-01',
+          email: 'player01@kingdom1205.com',
+          primaryRole: AppRole.player,
+          isOwner: false,
+          accountStatus: AccountStatus.active,
+          rawRoles: ['player'],
+        ),
+      );
+      await ActiveKingdomService.instance.setActiveKingdomForTesting(
+        1205,
+        role: AppRole.player,
+      );
+
+      final svc = UnifiedFeatureService.instance..clearForTesting();
+
+      // نجاح إدخال اللاعب لنفسه في مملكته النشطة
+      final ok = await svc.upsertFeatureValue(
+        actorUserId: 'player-self-01',
+        actorName: 'قلعة اللاعب الأول',
+        actorRole: AppRole.player,
+        actorKingdomNumber: 1205,
+        ownerUserId: 'player-self-01',
+        ownerName: 'قلعة اللاعب الأول',
+        ownerKingdomNumber: 1205,
+        featureKey: 'player_troops',
+        rawInputValue: 2500000,
+      );
+      expect(ok.canonicalValue, 2500000);
+
+      // رفض تعديل سجل باسم مستخدم آخر دون صلاحية
+      await expectLater(
+        () => svc.upsertFeatureValue(
+          actorUserId: 'other-player-99',
+          actorName: 'دخيل',
+          actorRole: AppRole.player,
+          actorKingdomNumber: 1205,
+          ownerUserId: 'player-self-01',
+          ownerName: 'قلعة اللاعب الأول',
+          ownerKingdomNumber: 1205,
+          featureKey: 'player_troops',
+          rawInputValue: 1,
+        ),
+        throwsException,
+      );
+
+      // رفض الوصول عبر مملكة أخرى
+      final crossKingdom = svc.resolveAccess(
+        viewerUserId: 'coord-9999',
+        viewerRole: AppRole.coordinator,
+        viewerKingdomNumber: 9999,
+        ownerUserId: 'player-self-01',
+        ownerKingdomNumber: 1205,
+        featureKey: 'player_troops',
+      );
+      expect(crossKingdom.canView, isFalse);
+    });
   });
 }

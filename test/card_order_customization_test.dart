@@ -45,10 +45,10 @@ void main() {
     test(
       '3. Reset to default clears custom order and returns default list',
       () async {
-        await service.saveCardOrder([CalculatorsHubCards.monsterEnergy]);
+        await service.saveCardOrder([CalculatorsHubCards.trainingCalc]);
         expect(
           (await service.getCardOrder()).first,
-          equals(CalculatorsHubCards.monsterEnergy),
+          equals(CalculatorsHubCards.trainingCalc),
         );
 
         final restored = await service.resetToDefault();

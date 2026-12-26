@@ -7,6 +7,9 @@ import 'package:intiqam_flutter/profile/models/player_profile.dart';
 import 'package:intiqam_flutter/war/models/war_models.dart';
 import 'package:intiqam_flutter/war/services/war_repository.dart';
 import 'package:intiqam_flutter/core/services/cloud_data_sync_service.dart';
+import 'package:intiqam_flutter/core/services/storage_scope_resolver.dart';
+import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
+import 'package:intiqam_flutter/rbac/models/rbac_models.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -17,7 +20,8 @@ void main() {
 
     setUp(() {
       SharedPreferences.setMockInitialValues({});
-      warRepository = LocalWarRepository();
+      final resolver = StorageScopeResolver(fixedUserId: 'req46_scope');
+      warRepository = LocalWarRepository(scopeResolver: resolver);
       armyRepository = LocalCoordinatorArmyRepository();
     });
 
@@ -135,6 +139,16 @@ void main() {
       await warRepository.saveEntry(playerEntry, isCoordinatorAction: false);
 
       // Coordinator submits authoritative correction with same revisionVersion 1
+      await SupabaseAuthService.instance.setSessionForTesting(
+        const UserSessionState(
+          userId: 'coord-77',
+          email: 'coord77@intiqam.app',
+          primaryRole: AppRole.coordinator,
+          isOwner: false,
+          accountStatus: AccountStatus.active,
+          rawRoles: ['coordinator'],
+        ),
+      );
       final coordCorrection = playerEntry.copyWith(
         armyLost: 450,
         entrySource: EntrySource.coordinatorOverride,
@@ -143,6 +157,9 @@ void main() {
       );
 
       await warRepository.saveEntry(coordCorrection, isCoordinatorAction: true);
+      await SupabaseAuthService.instance.setSessionForTesting(
+        UserSessionState.empty(),
+      );
 
       final entries = await warRepository.getEntries('war-100');
       final resolved = entries.firstWhere((e) => e.id == 'entry-conflict-1');
@@ -247,6 +264,21 @@ void main() {
     test(
       '7. CoordinatorArmyRecord enforces optimistic locking and UTC timestamps',
       () async {
+        await SupabaseAuthService.instance.setSessionForTesting(
+          const UserSessionState(
+            userId: 'coord-77',
+            email: 'coord77@intiqam.app',
+            primaryRole: AppRole.coordinator,
+            isOwner: false,
+            accountStatus: AccountStatus.active,
+            rawRoles: ['coordinator'],
+          ),
+        );
+        addTearDown(() async {
+          await SupabaseAuthService.instance.setSessionForTesting(
+            UserSessionState.empty(),
+          );
+        });
         final record1 = CoordinatorArmyRecord(
           id: 'army-rec-1',
           playerUid: 'uid-player-1',

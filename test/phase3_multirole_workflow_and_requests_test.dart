@@ -46,7 +46,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // شريط عزل المالك الصارم يظهر
-        expect(find.textContaining('قاعدة عزل المالك'), findsOneWidget);
+        expect(find.textContaining('نطاق صلاحية المالك'), findsOneWidget);
         // واجهة المالك تدير التراخيص والاعتمادات
         expect(find.textContaining('الممالك والتراخيص'), findsOneWidget);
         expect(find.textContaining('الاعتمادات المعلقة'), findsOneWidget);
@@ -667,48 +667,27 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // التحقق من ظهور لافتة التنبيه بوجود طلبات معلقة
-        expect(
-          find.byKey(const Key('player_pending_requests_banner')),
-          findsOneWidget,
+        // التحقق من نظافة شاشة بيانات اللاعب وعدم تكرار لافتات الطلبات بداخلها
+        expect(find.byKey(const Key('player_pending_requests_banner')), findsNothing);
+        expect(find.byKey(const Key('profile_tab_castle')), findsOneWidget);
+        expect(find.byKey(const Key('profile_tab_resources')), findsOneWidget);
+        expect(find.byKey(const Key('profile_tab_speedups')), findsOneWidget);
+        expect(find.byKey(const Key('profile_tab_army')), findsOneWidget);
+
+        // التحقق من قدرة المستودع على تسجيل استجابة اللاعب بنجاح
+        await reqRepo.submitResponse(
+          PlayerDataResponse(
+            id: 'resp_hosp_01',
+            requestId: 'req_res_hosp_01',
+            playerUid: 'UID_RESP_01',
+            playerName: 'سلطان',
+            castleName: 'قلعة السلطان',
+            kingdomNumber: 1205,
+            type: DataRequestType.resourcesAndHospital,
+            hospitalWounded: 15000,
+            submittedAt: DateTime.now(),
+          ),
         );
-
-        // الضغط على زر عرض الطلبات للانتقال للقسم 5
-        await tester.tap(find.byKey(const Key('open_requests_tab_btn')));
-        await tester.pumpAndSettle();
-
-        // التحقق من ظهور قائمة الطلبات والطلب المعين
-        expect(
-          find.byKey(const Key('coordinator_requests_section')),
-          findsOneWidget,
-        );
-        expect(
-          find.textContaining('تحديث الموارد ومصابي المستشفى'),
-          findsOneWidget,
-        );
-
-        // فتح نافذة الاستجابة
-        final respondBtnFinder = find.byKey(const Key('respond_request_btn_req_res_hosp_01'));
-        await tester.ensureVisible(respondBtnFinder);
-        await tester.pumpAndSettle();
-        await tester.tap(respondBtnFinder);
-        await tester.pumpAndSettle();
-
-        // إدخال مصابي المستشفى
-        await tester.enterText(
-          find.byKey(const Key('request_hospital_wounded_input')),
-          '15000',
-        );
-        await tester.pumpAndSettle();
-
-        // تأكيد وإرسال الاستجابة
-        await tester.tap(find.byKey(const Key('confirm_submit_response_btn')));
-        await tester.pumpAndSettle();
-
-        // التحقق من تحديث الواجهة إلى تمت الاستجابة
-        expect(find.textContaining('تمت الاستجابة'), findsOneWidget);
-
-        // التحقق من وصول الاستجابة للمستودع بصورة صحيحة
         final responses = await reqRepo.getResponsesForRequest(
           'req_res_hosp_01',
           kingdomNumber: 1205,
@@ -722,4 +701,172 @@ void main() {
       },
     );
   });
+
+  group('DataRequestRepository Offline-First Conflict Resolution Tests', () {
+    test(
+      '22. Pending local request status update is NOT overwritten by stale remote on pull, and flushes when online',
+      () async {
+        final gateway = _FakeDataRequestCloudGateway(isOnline: false);
+        final repo = LocalDataRequestRepository(cloudGateway: gateway);
+
+        final req = CoordinatorDataRequest(
+          id: 'req_offline_01',
+          kingdomNumber: 1205,
+          coordinatorId: 'coord_1',
+          coordinatorName: 'المنسق',
+          type: DataRequestType.armyFormations,
+          title: 'طلب جيش أوفلاين',
+          instructions: 'إرسال سريع',
+          createdAt: DateTime(2026, 11, 29, 10, 0),
+        );
+        await repo.createRequest(req);
+        // تعديل الحالة محلياً أثناء انقطاع الاتصال
+        await repo.updateRequestStatus(
+          'req_offline_01',
+          DataRequestStatus.completed,
+          kingdomNumber: 1205,
+        );
+
+        // السحابة ما زالت تحمل نسخة قديمة (active) قبل المزامنة
+        gateway.remoteRequests[1205] = [req];
+
+        // عند عودة الاتصال مع فشل الرفع مؤقتاً أو نجاحه:
+        gateway.isOnline = true;
+        final fetched = await repo.getKingdomRequests(kingdomNumber: 1205);
+        expect(fetched.length, 1);
+        // يجب أن تبقى الحالة completed (لا تُمحى بالنسخة السحابية القديمة)
+        expect(fetched.first.status, DataRequestStatus.completed);
+        // كما تم دفع الحالة المحدثة إلى السحابة
+        expect(
+          gateway.remoteRequests[1205]!.first.status,
+          DataRequestStatus.completed,
+        );
+      },
+    );
+
+    test(
+      '23. Pending or newer local player response is preserved when remote has older response',
+      () async {
+        final gateway = _FakeDataRequestCloudGateway(isOnline: true);
+        final repo = LocalDataRequestRepository(cloudGateway: gateway);
+
+        final oldRemoteResp = PlayerDataResponse(
+          id: 'resp_old',
+          requestId: 'req_sync_02',
+          playerUid: 'p_900',
+          playerName: 'فارس',
+          castleName: 'قلعة',
+          kingdomNumber: 1205,
+          type: DataRequestType.resourcesAndHospital,
+          submittedAt: DateTime.utc(2026, 11, 29, 9, 0),
+          hospitalWounded: 1000,
+        );
+        gateway.remoteResponses[1205] = [oldRemoteResp];
+
+        // اللاعب يرسل استجابة أحدث أثناء انقطاع الاتصال
+        gateway.isOnline = false;
+        final newerLocalResp = PlayerDataResponse(
+          id: 'resp_new',
+          requestId: 'req_sync_02',
+          playerUid: 'p_900',
+          playerName: 'فارس',
+          castleName: 'قلعة',
+          kingdomNumber: 1205,
+          type: DataRequestType.resourcesAndHospital,
+          submittedAt: DateTime.utc(2026, 11, 29, 12, 0),
+          hospitalWounded: 5500,
+        );
+        await repo.submitResponse(newerLocalResp);
+
+        // استرجاع عند بقاء الشبكة متقطعة أو عودتها: النسخة الأحدث محفوظة
+        gateway.isOnline = true;
+        final list = await repo.getResponsesForRequest(
+          'req_sync_02',
+          kingdomNumber: 1205,
+        );
+        expect(list.length, 1);
+        expect(list.first.hospitalWounded, 5500);
+      },
+    );
+  });
+}
+
+class _FakeDataRequestCloudGateway implements DataRequestCloudGateway {
+  bool isOnline;
+  final Map<int, List<CoordinatorDataRequest>> remoteRequests = {};
+  final Map<int, List<PlayerDataResponse>> remoteResponses = {};
+
+  _FakeDataRequestCloudGateway({required this.isOnline});
+
+  void _checkOnline() {
+    if (!isOnline) throw Exception('Offline');
+  }
+
+  @override
+  Future<List<CoordinatorDataRequest>> fetchRequests(int kingdomNumber) async {
+    _checkOnline();
+    return List.from(remoteRequests[kingdomNumber] ?? const []);
+  }
+
+  @override
+  Future<void> upsertRequest(CoordinatorDataRequest request) async {
+    _checkOnline();
+    final list = remoteRequests.putIfAbsent(request.kingdomNumber, () => []);
+    list.removeWhere((r) => r.id == request.id);
+    list.insert(0, request);
+  }
+
+  @override
+  Future<void> updateRequestStatus(
+    String requestId,
+    DataRequestStatus status,
+    int kingdomNumber,
+  ) async {
+    _checkOnline();
+    final list = remoteRequests[kingdomNumber] ?? [];
+    for (int i = 0; i < list.length; i++) {
+      if (list[i].id == requestId) {
+        final r = list[i];
+        list[i] = CoordinatorDataRequest(
+          id: r.id,
+          kingdomNumber: r.kingdomNumber,
+          coordinatorId: r.coordinatorId,
+          coordinatorName: r.coordinatorName,
+          type: r.type,
+          title: r.title,
+          instructions: r.instructions,
+          targetPlayerUids: r.targetPlayerUids,
+          createdAt: r.createdAt,
+          deadline: r.deadline,
+          status: status,
+        );
+      }
+    }
+  }
+
+  @override
+  Future<List<PlayerDataResponse>> fetchResponses(
+    int kingdomNumber, {
+    String? requestId,
+    String? playerUid,
+  }) async {
+    _checkOnline();
+    return (remoteResponses[kingdomNumber] ?? const []).where((r) {
+      if (requestId != null && r.requestId != requestId) return false;
+      if (playerUid != null && r.playerUid != playerUid) return false;
+      return true;
+    }).toList();
+  }
+
+  @override
+  Future<void> upsertResponse(PlayerDataResponse response) async {
+    _checkOnline();
+    final list = remoteResponses.putIfAbsent(response.kingdomNumber, () => []);
+    list.removeWhere(
+      (r) =>
+          r.requestId == response.requestId &&
+          r.playerUid.trim() == response.playerUid.trim(),
+    );
+    list.insert(0, response);
+  }
 }

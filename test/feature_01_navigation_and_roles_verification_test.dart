@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:intiqam_flutter/auth/widgets/auth_gate.dart';
-import 'package:intiqam_flutter/coordinator/screens/coordinator_army_screen.dart';
+import 'package:intiqam_flutter/coordinator/screens/coordinator_workspace_screen.dart';
 import 'package:intiqam_flutter/core/services/session_lifecycle_service.dart';
 import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 import 'package:intiqam_flutter/home_screen.dart';
@@ -240,19 +240,27 @@ void main() {
 
         // التحقق من بطاقة الجلسة
         expect(find.text('coord@kingdom.com'), findsOneWidget);
-        expect(find.text('الدور: coordinator'), findsOneWidget);
+        expect(find.text('الدور: ${AppRole.coordinator.titleArabic}'), findsOneWidget);
         expect(find.text('نشط'), findsOneWidget);
 
         // التحقق من محدد المملكة الفعالة
         expect(find.text('المملكة الفعالة الحالية:'), findsOneWidget);
 
-        // التحقق من زري تبديل الحساب وإدارة الحسابات
+        // التحقق من إخفاء تبديل الحساب وإدارة الحسابات وظهور زر النسخ وتسجيل الخروج
         expect(
           find.byKey(const Key('settings_account_switcher_btn')),
-          findsOneWidget,
+          findsNothing,
         );
         expect(
           find.byKey(const Key('settings_auth_management_btn')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('settings_copy_email_btn')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('settings_card_logout_btn')),
           findsOneWidget,
         );
 
@@ -262,9 +270,13 @@ void main() {
           findsOneWidget,
         );
 
-        // التحقق من بطاقتي النسخ الاحتياطي و RBAC
+        // التحقق من إخفاء النسخ الاحتياطي عن واجهة اللاعب العادية وظهور مركز الصلاحيات الموحد و RBAC
         expect(
           find.byKey(const Key('settings_backup_restore_tile')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('settings_permission_center_tile')),
           findsOneWidget,
         );
         expect(find.byKey(const Key('settings_rbac_tile')), findsOneWidget);
@@ -280,54 +292,13 @@ void main() {
         );
         expect(
           find.byKey(const Key('settings_portal_assistant_matrix_tile')),
-          findsOneWidget,
+          findsNothing,
         );
         // المنسق لا يملك صلاحية لوحة المالك
         expect(
           find.byKey(const Key('settings_portal_owner_tile')),
           findsNothing,
         );
-      },
-    );
-
-    testWidgets(
-      '5. Coordinator Army Screen has calculator button and PopScope protection',
-      (tester) async {
-        await tester.pumpWidget(
-          MaterialApp(
-            home: wrapWithRtl(
-              CoordinatorArmyScreen(
-                onToggleTheme: () {},
-                isDarkMode: true,
-                overrideRole: AppRole.coordinator,
-              ),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        // التحقق من ظهور زر فتح حاسبة التدريب والتطوير في شريط المنسق
-        expect(
-          find.byKey(const Key('coordinator_open_calculators_btn')),
-          findsOneWidget,
-        );
-
-        // عند الضغط على زر الحاسبة تفتح حاسبة التدريب
-        await tester.tap(
-          find.byKey(const Key('coordinator_open_calculators_btn')),
-        );
-        await tester.pumpAndSettle();
-        expect(find.byKey(const Key('cycle_seconds_input')), findsOneWidget);
-
-        // الرجوع من الحاسبة لشاشة المنسق
-        await tester.pageBack();
-        await tester.pumpAndSettle();
-        expect(find.text('متابعة جيوش المملكة (المنسق)'), findsOneWidget);
-
-        // عند محاكاة الرجوع من شاشة المنسق الجذرية -> حوار تأكيد الخروج
-        await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
-        expect(find.text('الخروج من المنصة'), findsOneWidget);
       },
     );
 
@@ -348,7 +319,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // التحقق من ظهور لوحة المالك
-        expect(find.text('لوحة مالك النظام (Owner Dashboard)'), findsOneWidget);
+        expect(find.text('لوحة المالك'), findsOneWidget);
         expect(find.text('الممالك المرخصة'), findsOneWidget);
 
         // التحقق من العزل الصارم: لا توجد واجهات قلاع لاعبين
@@ -426,7 +397,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.byType(CoordinatorArmyScreen), findsOneWidget);
+        expect(find.byType(CoordinatorWorkspaceScreen), findsOneWidget);
 
         // 3. Owner Session -> OwnerDashboardScreen
         const ownerSession = UserSessionState(
@@ -457,6 +428,12 @@ void main() {
           isOwner: false,
         );
         await SupabaseAuthService.instance.setSessionForTesting(asstSession);
+        await SupabaseAuthService.instance.saveAssistantPermission(
+          assistantUserId: 'a_user_1',
+          kingdomId: '',
+          permission: AssistantPermission.editWarMatrix,
+          isGranted: true,
+        );
 
         await tester.pumpWidget(
           MaterialApp(
@@ -465,6 +442,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.byType(AssistantWarMatrixScreen), findsOneWidget);
+        expect(find.text('مسار صلاحية مؤجل'), findsNothing);
       },
     );
   });

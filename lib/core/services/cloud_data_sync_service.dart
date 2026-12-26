@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../coordinator/services/coordinator_army_repository.dart';
 import '../../kingdom/services/active_kingdom_service.dart';
 import '../../profile/models/player_profile.dart';
+import '../../profile/models/resource_boxes_and_speedups.dart';
 import '../../profile/services/player_profile_repository.dart';
 import '../../war/models/war_models.dart';
 import '../../war/services/offline_first_war_repository.dart';
@@ -19,6 +20,14 @@ import 'data_ownership_service.dart';
 
 /// أنواع العمليات المعلقة في طابور المزامنة التلقائية (REQ-45)
 enum PendingSyncType { playerProfile, wars, coordinatorArmy, full }
+
+/// نتيجة مزامنة ملف اللاعب السحابية مع التمييز الدقيق بين المحلي والسحابي
+enum PlayerProfileSyncOutcome {
+  synced,
+  localOnlyDisabled,
+  localOnlyOffline,
+  failed,
+}
 
 /// مهمة معلقة في طابور المزامنة دون اتصال (Pending Sync Task / §3.1) مع حراسة نطاق المستخدم والمملكة
 class PendingSyncTask {
@@ -458,6 +467,10 @@ class CloudDataSyncService {
         playerUid: response['player_uid'] as String? ?? '',
         playerName: response['player_name'] as String? ?? '',
         castleName: response['castle_name'] as String? ?? '',
+        castleLine: response['castle_line'] as String? ?? '',
+        customFields: response['custom_fields'] is Map
+            ? Map<String, dynamic>.from(response['custom_fields'] as Map)
+            : const {},
         kingdomNumber:
             response['kingdom_number'] as int? ?? (initiatingKingdom ?? 700),
         allianceTag: response['alliance_tag'] as String? ?? '',
@@ -498,6 +511,19 @@ class CloudDataSyncService {
         userId: initiatingUserId,
         kingdomNumber: initiatingKingdom,
       );
+      if (response['resources'] is Map &&
+          (response['resources'] as Map)['detailed_boxes'] is Map) {
+        final boxes = DetailedResourceBoxes.fromMap(
+          Map<String, dynamic>.from(
+            (response['resources'] as Map)['detailed_boxes'] as Map,
+          ),
+        );
+        await _profileRepo.saveDetailedBoxes(
+          boxes,
+          userId: initiatingUserId,
+          kingdomNumber: initiatingKingdom,
+        );
+      }
       debugPrint('✅ [CloudSync] تمت استعادة ملف اللاعب من السحابة بنجاح.');
       return true;
     } catch (e) {
@@ -508,6 +534,18 @@ class CloudDataSyncService {
 
   /// 1. مزامنة ملف اللاعب الحالي ومخزون القلعة مع عزل نطاق المستخدم وسياق المملكة
   Future<bool> syncCurrentPlayerProfile({
+    String? targetUserId,
+    int? targetKingdomNumber,
+  }) async {
+    final outcome = await syncCurrentPlayerProfileWithStatus(
+      targetUserId: targetUserId,
+      targetKingdomNumber: targetKingdomNumber,
+    );
+    return outcome != PlayerProfileSyncOutcome.failed;
+  }
+
+  /// مزامنة ملف اللاعب مع إرجاع نتيجة دقيقة تفصل بين الحفظ المحلي والمزامنة السحابية
+  Future<PlayerProfileSyncOutcome> syncCurrentPlayerProfileWithStatus({
     String? targetUserId,
     int? targetKingdomNumber,
   }) async {
@@ -522,7 +560,7 @@ class CloudDataSyncService {
       debugPrint(
         '⚠️ [CloudSync] رفض المزامنة: تعارض بين هوية العملية ($initiatingUserId) وجلسة المستخدم الحالية (${session.userId}).',
       );
-      return false;
+      return PlayerProfileSyncOutcome.failed;
     }
 
     // جلب ملف اللاعب المقسم حصراً بالمستخدم المبادر والمملكة النشطة
@@ -536,7 +574,7 @@ class CloudDataSyncService {
       debugPrint(
         'ℹ️ [CloudSync] تم تخطي المزامنة: ملف اللاعب غير مهيأ بعد (حساب جديد/فارغ).',
       );
-      return true;
+      return PlayerProfileSyncOutcome.localOnlyDisabled;
     }
 
     // التحقق مجدداً بعد العملية غير المتزامنة من عدم تبديل الحساب أو المملكة
@@ -547,7 +585,7 @@ class CloudDataSyncService {
       debugPrint(
         '⚠️ [CloudSync] تم إلغاء مزامنة الملف: تغيرت جلسة المستخدم أو المملكة النشطة أثناء القراءة المحلية.',
       );
-      return false;
+      return PlayerProfileSyncOutcome.failed;
     }
 
     // التحقق من تفعيل المزامنة السحابية للبيانات الشخصية للحساب (التخزين المحلي هو الافتراضي)
@@ -556,13 +594,13 @@ class CloudDataSyncService {
       debugPrint(
         'ℹ️ [CloudSync] المزامنة السحابية للبيانات الشخصية غير مفعلة لهذا الحساب. تم الاكتفاء بالتخزين المحلي الآمن.',
       );
-      return true;
+      return PlayerProfileSyncOutcome.localOnlyDisabled;
     }
 
     // في وضع عدم الاتصال الحصري / غياب العميل السحابي (Offline-First)
     if (!isCloudAvailable) {
       debugPrint('ℹ️ [CloudSync] السحابة غير متصلة. تم حفظ ملف اللاعب محلياً.');
-      return true;
+      return PlayerProfileSyncOutcome.localOnlyOffline;
     }
 
     if (initiatingUserId == null ||
@@ -571,19 +609,19 @@ class CloudDataSyncService {
       debugPrint(
         '⚠️ [CloudSync] تم رفض المزامنة: لا توجد جلسة دخول صالحة أو غياب الهوية.',
       );
-      return false;
+      return PlayerProfileSyncOutcome.failed;
     }
 
     try {
       final client = _client;
-      if (client == null) return false;
+      if (client == null) return PlayerProfileSyncOutcome.failed;
 
       final user = client.auth.currentUser;
       if (user == null || user.id != initiatingUserId) {
         debugPrint(
           '⚠️ [CloudSync] تعارض في هوية الجلسة السحابية: الحساب السحابي لا يطابق المستخدم المبادر.',
         );
-        return false;
+        return PlayerProfileSyncOutcome.failed;
       }
 
       await _retry(() async {
@@ -647,7 +685,19 @@ class CloudDataSyncService {
         );
 
         final troopsMap = categoryPrefs.syncArmy ? localProfile.troops.toMap() : const <String, dynamic>{};
-        final resourcesMap = categoryPrefs.syncResources ? localProfile.resources.toMap() : const <String, dynamic>{};
+        final detailedBoxes = categoryPrefs.syncResources
+            ? await _profileRepo.getDetailedBoxes(
+                userId: initiatingUserId,
+                kingdomNumber: initiatingKingdom,
+              )
+            : null;
+        final resourcesMap = categoryPrefs.syncResources
+            ? {
+                ...localProfile.resources.toMap(),
+                if (detailedBoxes != null)
+                  'detailed_boxes': detailedBoxes.toMap(),
+              }
+            : const <String, dynamic>{};
         final speedupsMap = categoryPrefs.syncSpeedups ? localProfile.speedups.toMap() : const <String, dynamic>{};
 
         // المزامنة الفعلية لبيانات القلعة والمخزون في جدول player_castles تحت هوية المستخدم والمملكة
@@ -656,6 +706,8 @@ class CloudDataSyncService {
           'player_uid': localProfile.playerUid,
           'player_name': localProfile.playerName,
           'castle_name': localProfile.castleName,
+          'castle_line': localProfile.castleLine,
+          'custom_fields': localProfile.customFields,
           'kingdom_number': initiatingKingdom ?? localProfile.kingdomNumber,
           'alliance_tag': localProfile.allianceTag,
           'combat_power': categoryPrefs.syncCastleStats ? localProfile.combatPower : 0.0,
@@ -681,12 +733,12 @@ class CloudDataSyncService {
       await DataOwnershipService.instance.recordSuccessfulSyncTime(userId: initiatingUserId);
 
       debugPrint(
-        '✅ [CloudSync] تمت مزامنة قلعة اللاعب (${localProfile.playerUid}) للمملكة (#$initiatingKingdom) سحابياً للمستخدم ($initiatingUserId).',
+        '✅ [CloudSync] تمت مزامنة قلعة اللاعب للمملكة (#$initiatingKingdom) سحابياً.',
       );
-      return true;
+      return PlayerProfileSyncOutcome.synced;
     } catch (e) {
       debugPrint('⚠️ [CloudSync] فشلت مزامنة الملف الشخصي سحابياً: $e');
-      return false;
+      return PlayerProfileSyncOutcome.failed;
     }
   }
 
@@ -699,8 +751,9 @@ class CloudDataSyncService {
         targetKingdomNumber ?? _kingdomService.activeKingdomNumber;
     final initiatingEpoch = _kingdomService.activeEpoch;
 
-    if (initiatingUserId != null && initiatingUserId != session.userId)
+    if (initiatingUserId != null && initiatingUserId != session.userId) {
       return 0;
+    }
 
     final localWars = await _warRepo.getWars(
       userId: initiatingUserId,
@@ -927,8 +980,9 @@ class CloudDataSyncService {
         targetKingdomNumber ?? _kingdomService.activeKingdomNumber;
     final initiatingEpoch = _kingdomService.activeEpoch;
 
-    if (initiatingUserId != null && initiatingUserId != session.userId)
+    if (initiatingUserId != null && initiatingUserId != session.userId) {
       return 0;
+    }
 
     final records = await _armyRepo.getAllRecords(
       userId: initiatingUserId,

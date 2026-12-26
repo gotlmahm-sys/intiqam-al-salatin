@@ -235,8 +235,13 @@ void main() {
 
     setUp(() async {
       SharedPreferences.setMockInitialValues({});
+      SupabaseAuthService.allowOfflineMockForTesting = true;
       authService = SupabaseAuthService.instance;
       await authService.setSessionForTesting(UserSessionState.empty());
+    });
+
+    tearDown(() {
+      SupabaseAuthService.allowOfflineMockForTesting = false;
     });
 
     test(

@@ -5,7 +5,6 @@ import '../../coordinator/models/coordinator_army_models.dart';
 import '../../coordinator/services/data_request_repository.dart';
 import '../../core/services/data_ownership_service.dart';
 import '../../theme.dart';
-import '../services/player_coordinator_sharing_service.dart';
 
 /// واجهة استعراض بيانات اللاعب المخصصة للمنسق (CoordinatorPlayerDetailSheet)
 /// مصممة خصيصاً لدور المنسق:
@@ -15,14 +14,12 @@ import '../services/player_coordinator_sharing_service.dart';
 /// 4. تتيح للمنسق طلب تحديث البيانات التكتيكية دون انتهاك الخصوصية.
 class CoordinatorPlayerDetailSheet extends StatefulWidget {
   final CoordinatorArmyRecord record;
-  final PlayerCoordinatorSharingService? sharingService;
   final DataRequestRepository? requestRepository;
   final VoidCallback? onRequestUpdate;
 
   const CoordinatorPlayerDetailSheet({
     super.key,
     required this.record,
-    this.sharingService,
     this.requestRepository,
     this.onRequestUpdate,
   });
@@ -30,7 +27,6 @@ class CoordinatorPlayerDetailSheet extends StatefulWidget {
   static Future<void> show(
     BuildContext context, {
     required CoordinatorArmyRecord record,
-    PlayerCoordinatorSharingService? sharingService,
     DataRequestRepository? requestRepository,
     VoidCallback? onRequestUpdate,
   }) {
@@ -40,7 +36,6 @@ class CoordinatorPlayerDetailSheet extends StatefulWidget {
       backgroundColor: Colors.transparent,
       builder: (ctx) => CoordinatorPlayerDetailSheet(
         record: record,
-        sharingService: sharingService,
         requestRepository: requestRepository,
         onRequestUpdate: onRequestUpdate,
       ),
@@ -54,17 +49,12 @@ class CoordinatorPlayerDetailSheet extends StatefulWidget {
 
 class _CoordinatorPlayerDetailSheetState
     extends State<CoordinatorPlayerDetailSheet> {
-  late final PlayerCoordinatorSharingService _sharingService;
-  late final DataRequestRepository _requestRepo;
   bool _isLoading = true;
   List<DataShareRecord> _activeShares = [];
 
   @override
   void initState() {
     super.initState();
-    _sharingService =
-        widget.sharingService ?? PlayerCoordinatorSharingService();
-    _requestRepo = widget.requestRepository ?? LocalDataRequestRepository();
     _loadShares();
   }
 

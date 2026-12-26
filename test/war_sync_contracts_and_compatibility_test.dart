@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:intiqam_flutter/rbac/models/rbac_models.dart';
 import 'package:intiqam_flutter/war/models/war_models.dart';
 import 'package:intiqam_flutter/war/services/war_conflict_resolution_policy.dart';
 import 'package:intiqam_flutter/war/services/war_data_migration_service.dart';
@@ -14,7 +16,17 @@ void main() {
   group('War Sync Contracts, Backward Compatibility & Conflict Resolution Tests', () {
     late LocalWarRepository warRepository;
 
-    setUp(() {
+    setUp(() async {
+    await SupabaseAuthService.instance.setSessionForTesting(
+      const UserSessionState(
+        userId: 'coord_test_user',
+        email: 'coord@kingdom.com',
+        primaryRole: AppRole.coordinator,
+        isOwner: false,
+        accountStatus: AccountStatus.active,
+        rawRoles: ['coordinator'],
+      ),
+    );
       SharedPreferences.setMockInitialValues({});
       warRepository = LocalWarRepository();
     });
@@ -91,6 +103,9 @@ void main() {
     });
 
     test('3. LocalWarRepository.getWars seamlessly reads and migrates legacy data stored in SharedPreferences', () async {
+      await SupabaseAuthService.instance.setSessionForTesting(
+        UserSessionState.empty(),
+      );
       final prefs = await SharedPreferences.getInstance();
 
       // محاكاة كتابة بيانات قديمة في مفتاح الإرث intiqam_wars_list_v1
@@ -133,7 +148,10 @@ void main() {
 
       // محاولة حفظ حرب المملكة 200 في مساحة تخزين المملكة 100
       await expectLater(
-        () => warRepository.saveWar(warForKingdom200, kingdomNumber: 100),
+        () => warRepository.saveWar(
+          warForKingdom200,
+          kingdomNumber: 100,
+        ),
         throwsA(isA<KingdomMismatchException>()),
       );
     });
@@ -145,7 +163,10 @@ void main() {
         startTime: DateTime.utc(2026, 10, 20, 10, 0),
         kingdomNumber: 100,
       );
-      await warRepository.saveWar(parentWar, kingdomNumber: 100);
+      await warRepository.saveWar(
+        parentWar,
+        kingdomNumber: 100,
+      );
 
       final foreignEntry = WarEntry(
         id: 'foreign_entry_1',
@@ -315,7 +336,10 @@ void main() {
         startTime: DateTime.utc(2026, 10, 20, 10, 0),
         kingdomNumber: 100,
       );
-      await warRepository.saveWar(war, kingdomNumber: 100);
+      await warRepository.saveWar(
+        war,
+        kingdomNumber: 100,
+      );
 
       final entryV1 = WarEntry(
         id: 'entry_audit_conflict',

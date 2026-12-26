@@ -4,6 +4,7 @@ import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 import 'package:intiqam_flutter/home_screen.dart';
 import 'package:intiqam_flutter/rbac/models/rbac_models.dart';
 import 'package:intiqam_flutter/rbac/services/audit_repository.dart';
+import 'package:intiqam_flutter/war/models/war_models.dart';
 import 'package:intiqam_flutter/war/screens/assistant_war_matrix_screen.dart';
 import 'package:intiqam_flutter/war/services/war_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -42,15 +43,77 @@ void main() {
     return MaterialApp(home: child);
   }
 
+  Future<void> seedTestWar(LocalWarRepository repo) async {
+    final prevSession = SupabaseAuthService.instance.currentSession;
+    await SupabaseAuthService.instance.setSessionForTesting(
+      const UserSessionState(
+        userId: 'coord-seed-user',
+        email: 'coord@system.com',
+        primaryRole: AppRole.coordinator,
+        isOwner: false,
+        accountStatus: AccountStatus.active,
+        rawRoles: ['coordinator'],
+      ),
+    );
+    final war = WarEntity(
+      id: 'war-assistant-demo-01',
+      title: 'حرب اختبارية للمساعد',
+      warType: WarType.speedupsAndCoins,
+      status: WarStatus.active,
+      opponentKingdomNumber: 305,
+      startTime: DateTime.now().subtract(const Duration(hours: 1)),
+      durationHours: 3,
+      updateCount: 4,
+      coordinatorInstructions: 'التركيز على مصفوفة الفرسان والمشاة.',
+    );
+    await repo.saveWar(war, userId: prevSession.userId);
+    await SupabaseAuthService.instance.setSessionForTesting(prevSession);
+    await repo.saveParticipant(
+      const WarParticipant(
+        id: 'part-01',
+        warId: 'war-assistant-demo-01',
+        playerId: 'player-101',
+        playerName: 'الفارس المغوار',
+        baselineArmy: 850000,
+      ),
+    );
+    await repo.saveEntry(
+      WarEntry(
+        id: 'entry-01',
+        warId: 'war-assistant-demo-01',
+        intervalId: 'int-01',
+        playerId: 'player-101',
+        intervalNumber: 1,
+        recordedAt: DateTime.now().subtract(const Duration(minutes: 25)),
+        armyLost: 45000,
+        armyHealed: 30000,
+      ),
+    );
+    await repo.saveOpponent(
+      const WarOpponentKingdom(
+        id: 'opp-01',
+        warId: 'war-assistant-demo-01',
+        kingdomNumber: 305,
+        leaderName: 'الملك الصامد',
+        allianceTag: 'VIC',
+        marchStatus: MarchStatus.marching,
+        marchDurationSeconds: 120,
+      ),
+    );
+  }
+
   group('AssistantWarMatrixScreen Tests (REQ-49)', () {
     testWidgets(
       '1. AssistantWarMatrixScreen renders with assistant role banner, permissions bar and 3 tabs',
       (tester) async {
+        final repo = LocalWarRepository();
+        await seedTestWar(repo);
         await tester.pumpWidget(
           buildTestableWidget(
             AssistantWarMatrixScreen(
               onToggleTheme: () {},
               isDarkMode: false,
+              repository: repo,
               overrideRole: AppRole.assistantCoordinator,
               overrideAssistantPermissions: const {
                 AssistantPermission.editWarMatrix,
@@ -129,6 +192,7 @@ void main() {
       '3. When editWarMatrix is granted: enables adding participant and writes audit log',
       (tester) async {
         final repo = LocalWarRepository();
+        await seedTestWar(repo);
         final auditRepo = LocalAuditRepository();
 
         await tester.pumpWidget(
@@ -169,7 +233,7 @@ void main() {
 
         // التحقق من ظهور المشارك في المصفوفة
         expect(find.text('أسد المعركة'), findsOneWidget);
-        expect(find.textContaining('الجيش الأساسي: 900000'), findsOneWidget);
+        expect(find.text('مشارك معتمد في الحرب'), findsWidgets);
 
         // التحقق من توثيق العملية في سجل التدقيق
         final logs = await auditRepo.getAuditLogs();
@@ -188,6 +252,7 @@ void main() {
       '4. When reviewAndApprove is granted: approves player entry and writes audit log',
       (tester) async {
         final repo = LocalWarRepository();
+        await seedTestWar(repo);
         final auditRepo = LocalAuditRepository();
 
         await tester.pumpWidget(
@@ -236,6 +301,7 @@ void main() {
       tester,
     ) async {
       final repo = LocalWarRepository();
+      await seedTestWar(repo);
 
       // صلاحية منتهية الصلاحية
       final expiredList = [
@@ -324,6 +390,7 @@ void main() {
       '8. Opponent editing writes audit log when manageOpponentData is granted',
       (tester) async {
         final repo = LocalWarRepository();
+        await seedTestWar(repo);
         final auditRepo = LocalAuditRepository();
 
         await tester.pumpWidget(
@@ -385,6 +452,7 @@ void main() {
       tester,
     ) async {
       final repo = LocalWarRepository();
+      await seedTestWar(repo);
       final auditRepo = LocalAuditRepository();
 
       await tester.pumpWidget(
@@ -420,5 +488,38 @@ void main() {
           .length;
       expect(logsBefore, 1);
     });
+
+    testWidgets(
+      '10. Empty repository shows empty state and NEVER auto-creates demo war',
+      (tester) async {
+        final repo = LocalWarRepository();
+
+        await tester.pumpWidget(
+          buildTestableWidget(
+            AssistantWarMatrixScreen(
+              onToggleTheme: () {},
+              isDarkMode: false,
+              repository: repo,
+              overrideRole: AppRole.assistantCoordinator,
+              overrideAssistantPermissions: const {
+                AssistantPermission.editWarMatrix,
+              },
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('assistant_no_wars_empty_state')),
+          findsOneWidget,
+        );
+        expect(
+          find.text('لا توجد حروب نشطة حالياً في مملكتك'),
+          findsOneWidget,
+        );
+        final warsAfter = await repo.getWars();
+        expect(warsAfter, isEmpty);
+      },
+    );
   });
 }

@@ -222,6 +222,45 @@ class SessionLifecycleService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// إلغاء جلسة محددة أو كل الجلسات الأخرى عبر الخادم عند توفره
+  Future<int> revokeSessions({
+    String? sessionToken,
+    bool revokeAllOthers = false,
+    String? keepSessionToken,
+  }) async {
+    final current = _authService.currentSession;
+    if (current.userId.isEmpty) return 0;
+
+    if (revokeAllOthers && keepSessionToken != null) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          '$_activeSessionTokenPrefix${current.userId}',
+          keepSessionToken,
+        );
+      } catch (_) {}
+    } else if (sessionToken != null && sessionToken == current.sessionToken) {
+      await _authService.signOut();
+    }
+
+    if (SupabaseConfig.isConfigured && _authService.isAvailable) {
+      try {
+        final res = await _authService.client?.rpc(
+          'revoke_user_session',
+          params: {
+            'p_session_token': sessionToken,
+            'p_revoke_all_others': revokeAllOthers,
+            'p_keep_session_token': keepSessionToken,
+          },
+        );
+        if (res is int) return res;
+      } catch (e) {
+        debugPrint('⚠️ [SessionLifecycle] revokeSessions RPC fallback: $e');
+      }
+    }
+    return 1;
+  }
+
   @override
   void dispose() {
     _periodicCheckTimer?.cancel();

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:intiqam_flutter/core/errors/war_settlement_exception.dart';
 import 'package:intiqam_flutter/core/services/storage_scope_resolver.dart';
 import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 import 'package:intiqam_flutter/kingdom/services/active_kingdom_service.dart';
@@ -95,6 +94,17 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
+    ActiveKingdomService.resetForTesting();
+    await SupabaseAuthService.instance.setSessionForTesting(
+      const UserSessionState(
+        userId: testUserId,
+        email: 'phase1@kingdom.com',
+        primaryRole: AppRole.coordinator,
+        isOwner: false,
+        accountStatus: AccountStatus.active,
+        rawRoles: ['coordinator'],
+      ),
+    );
 
     scopeResolver = StorageScopeResolver(fixedUserId: testUserId);
     speedupRepo = LocalSpeedupConsumptionRepository(
@@ -217,16 +227,8 @@ void main() {
         kingdomNumber: otherKingdom,
       );
 
-      await localRepo.saveWar(
-        warK1,
-        callerRole: AppRole.coordinator,
-        kingdomNumber: testKingdom,
-      );
-      await localRepo.saveWar(
-        warK2,
-        callerRole: AppRole.coordinator,
-        kingdomNumber: otherKingdom,
-      );
+      await localRepo.saveWar(warK1, kingdomNumber: testKingdom);
+      await localRepo.saveWar(warK2, kingdomNumber: otherKingdom);
 
       final warsK1 = await localRepo.getWars(kingdomNumber: testKingdom);
       final warsK2 = await localRepo.getWars(kingdomNumber: otherKingdom);
@@ -244,11 +246,7 @@ void main() {
         startTime: DateTime.now().toUtc(),
         kingdomNumber: testKingdom,
       );
-      await localRepo.saveWar(
-        war,
-        callerRole: AppRole.coordinator,
-        kingdomNumber: testKingdom,
-      );
+      await localRepo.saveWar(war, kingdomNumber: testKingdom);
 
       final entryAlienKingdom = WarEntry(
         id: 'entry_alien',
@@ -274,11 +272,7 @@ void main() {
         startTime: DateTime.now().toUtc(),
         kingdomNumber: testKingdom,
       );
-      await localRepo.saveWar(
-        war,
-        callerRole: AppRole.coordinator,
-        kingdomNumber: testKingdom,
-      );
+      await localRepo.saveWar(war, kingdomNumber: testKingdom);
 
       final foundCorrect = await localRepo.getWarById(
         war.id,
@@ -306,16 +300,8 @@ void main() {
         startTime: DateTime.now().toUtc(),
         kingdomNumber: otherKingdom,
       );
-      await localRepo.saveWar(
-        war1,
-        callerRole: AppRole.coordinator,
-        kingdomNumber: testKingdom,
-      );
-      await localRepo.saveWar(
-        war2,
-        callerRole: AppRole.coordinator,
-        kingdomNumber: otherKingdom,
-      );
+      await localRepo.saveWar(war1, kingdomNumber: testKingdom);
+      await localRepo.saveWar(war2, kingdomNumber: otherKingdom);
 
       await localRepo.logCoordinatorAction(
         CoordinatorAuditLog(
@@ -357,11 +343,7 @@ void main() {
         startTime: DateTime.now().toUtc(),
         kingdomNumber: testKingdom,
       );
-      await offlineRepo.saveWar(
-        war,
-        callerRole: AppRole.coordinator,
-        kingdomNumber: testKingdom,
-      );
+      await offlineRepo.saveWar(war, kingdomNumber: testKingdom);
 
       final localWars = await offlineRepo.getWars(kingdomNumber: testKingdom);
       expect(localWars.any((w) => w.id == 'war_sync_ctx'), isTrue);
@@ -380,11 +362,7 @@ void main() {
         startTime: DateTime.now().toUtc(),
         kingdomNumber: otherKingdom,
       );
-      await localRepo.saveWar(
-        warAlien,
-        callerRole: AppRole.coordinator,
-        kingdomNumber: otherKingdom,
-      );
+      await localRepo.saveWar(warAlien, kingdomNumber: otherKingdom);
 
       final entryWrongKingdom = WarEntry(
         id: 'entry_wrong_ctx',
@@ -618,7 +596,7 @@ void main() {
           title: 'حرب الحماية',
           startTime: DateTime.now().toUtc(),
         );
-        await localRepo.saveWar(war, callerRole: AppRole.coordinator);
+        await localRepo.saveWar(war);
 
         final spoofedEntry = WarEntry(
           id: 'e_spoofed',
@@ -650,11 +628,11 @@ void main() {
         isSettled: true,
         settlementId: 'settle_18',
       );
-      await localRepo.saveWar(settledWar, callerRole: AppRole.coordinator);
+      await localRepo.saveWar(settledWar);
 
       final modified = settledWar.copyWith(title: 'تعديل ممنوع');
       expect(
-        () => localRepo.saveWar(modified, callerRole: AppRole.coordinator),
+        () => localRepo.saveWar(modified),
         throwsA(isA<WarSettlementException>()),
       );
     });
@@ -667,7 +645,7 @@ void main() {
         isSettled: true,
         settlementId: 'settle_19',
       );
-      await localRepo.saveWar(settledWar, callerRole: AppRole.coordinator);
+      await localRepo.saveWar(settledWar);
 
       expect(
         () => localRepo.deleteWar(settledWar.id),
@@ -683,7 +661,7 @@ void main() {
         isSettled: true,
         settlementId: 'settle_20',
       );
-      await localRepo.saveWar(settledWar, callerRole: AppRole.coordinator);
+      await localRepo.saveWar(settledWar);
 
       final newEntry = WarEntry(
         id: 'e_late_settled',
@@ -709,7 +687,7 @@ void main() {
         isSettled: true,
         settlementId: 'settle_21',
       );
-      await localRepo.saveWar(settledWar, callerRole: AppRole.coordinator);
+      await localRepo.saveWar(settledWar);
 
       expect(
         () => localRepo.saveSnapshot(
@@ -794,11 +772,7 @@ void main() {
         startTime: DateTime.now().toUtc(),
         kingdomNumber: testKingdom,
       );
-      await localRepo.saveWar(
-        war,
-        callerRole: AppRole.coordinator,
-        kingdomNumber: testKingdom,
-      );
+      await localRepo.saveWar(war, kingdomNumber: testKingdom);
       await localRepo.saveParticipant(
         WarParticipant(
           id: 'part_idem',
@@ -824,7 +798,6 @@ void main() {
       final r1 = await localRepo.settleWarConsumption(
         war.id,
         settledBy: 'coord_admin',
-        callerRole: AppRole.coordinator,
         kingdomNumber: testKingdom,
       );
       expect(r1.totalSpeedupHours, 10.0);
@@ -832,7 +805,6 @@ void main() {
       final r2 = await localRepo.settleWarConsumption(
         war.id,
         settledBy: 'coord_admin',
-        callerRole: AppRole.coordinator,
         kingdomNumber: testKingdom,
       );
       expect(r2.id, r1.id);
@@ -864,11 +836,7 @@ void main() {
         startTime: DateTime.now().toUtc(),
         kingdomNumber: testKingdom,
       );
-      await localRepo.saveWar(
-        war,
-        callerRole: AppRole.coordinator,
-        kingdomNumber: testKingdom,
-      );
+      await localRepo.saveWar(war, kingdomNumber: testKingdom);
       await localRepo.saveParticipant(
         WarParticipant(
           id: 'part_short',
@@ -895,7 +863,6 @@ void main() {
         () => localRepo.settleWarConsumption(
           war.id,
           settledBy: 'coord',
-          callerRole: AppRole.coordinator,
           kingdomNumber: testKingdom,
         ),
         throwsA(isA<InsufficientInventoryException>()),
@@ -918,7 +885,7 @@ void main() {
         title: 'حرب التنقية',
         startTime: DateTime.now().toUtc(),
       );
-      await localRepo.saveWar(war, callerRole: AppRole.coordinator);
+      await localRepo.saveWar(war);
 
       await localRepo.saveEntry(
         WarEntry(
@@ -965,7 +932,7 @@ void main() {
         title: 'حرب المعتمد فقط',
         startTime: DateTime.now().toUtc(),
       );
-      await localRepo.saveWar(war, callerRole: AppRole.coordinator);
+      await localRepo.saveWar(war);
 
       await localRepo.saveEntry(
         WarEntry(
@@ -1002,7 +969,7 @@ void main() {
         title: 'حرب فك التكرار',
         startTime: DateTime.now().toUtc(),
       );
-      await localRepo.saveWar(war, callerRole: AppRole.coordinator);
+      await localRepo.saveWar(war);
 
       final older = WarEntry(
         id: 'e_rev1',
@@ -1039,7 +1006,7 @@ void main() {
         title: 'حرب موروثة قديمة',
         startTime: DateTime.now().toUtc(),
       );
-      await localRepo.saveWar(war, callerRole: AppRole.coordinator);
+      await localRepo.saveWar(war);
 
       final legacy1 = WarEntry(
         id: 'leg_1',
@@ -1074,7 +1041,7 @@ void main() {
         title: 'حرب فلترة الأدوار',
         startTime: DateTime.now().toUtc(),
       );
-      await localRepo.saveWar(war, callerRole: AppRole.coordinator);
+      await localRepo.saveWar(war);
 
       final otherApproved = WarEntry(
         id: 'e_oth_appr',

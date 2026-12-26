@@ -53,30 +53,30 @@ class KingdomSelectorWidget extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
             onTap: () => _showNoKingdomsDialog(context),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
               decoration: BoxDecoration(
-                color: isDark ? Colors.grey[850] : Colors.grey[200],
+                color: isDark ? Colors.grey[850] : const Color(0xFFE2E8F0),
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
-                  color: AppColors.statusWarning.withValues(alpha: 0.6),
+                  color: isDark ? Colors.grey[700]! : const Color(0xFF94A3B8),
                 ),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
                     Icons.lock_outline,
-                    size: 14,
-                    color: AppColors.statusWarning,
+                    size: 13,
+                    color: isDark ? Colors.grey[300] : const Color(0xFF1E293B),
                   ),
-                  SizedBox(width: 6),
+                  const SizedBox(width: 4),
                   Text(
                     'بلا مملكة',
                     style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.statusWarning,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? Colors.grey[200] : const Color(0xFF0F172A),
                     ),
                   ),
                 ],
@@ -174,6 +174,7 @@ class KingdomSelectorWidget extends StatelessWidget {
       case AppRole.coordinator:
         return AppColors.statusSuccess;
       case AppRole.assistantCoordinator:
+      case AppRole.assistantKingdom:
         return AppColors.statusInfo;
       case AppRole.player:
       case AppRole.temporaryPlayer:

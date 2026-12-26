@@ -3,9 +3,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/config/supabase_config.dart';
 import '../../core/services/account_manager_service.dart';
-import '../../core/services/realistic_test_environment_service.dart';
 import '../../core/services/supabase_auth_service.dart';
-import '../../coordinator/screens/coordinator_army_screen.dart';
+import '../../coordinator/screens/coordinator_workspace_screen.dart';
 import '../../kingdom/models/kingdom_models.dart';
 import '../../kingdom/services/active_kingdom_service.dart';
 import '../../main_navigation_shell.dart';
@@ -14,15 +13,16 @@ import '../../profile/screens/player_profile_screen.dart';
 import '../../rbac/models/rbac_models.dart';
 import '../../theme.dart';
 import '../../war/screens/assistant_war_matrix_screen.dart';
+import '../services/hierarchical_invite_service.dart';
 import '../services/kingdom_approval_service.dart';
 import '../services/login_rate_limiter_service.dart';
 
 /// شاشة تسجيل الدخول وإدارة جلسة Supabase Auth
 /// تدعم:
 /// 1. تسجيل الدخول بالبريد وكلمة المرور
-/// 2. تسجيل الدخول عبر Google و Apple ورقم الهاتف (OTP)
+/// 2. تسجيل الدخول بالبريد وكلمة المرور فقط (لا تسجيل اجتماعي/OTP)
 /// 3. استعراض والتبديل بين الحسابات المحفوظة على الجهاز محلياً
-/// 4. إنشاء حساب جديد مع خيار إدخال رمز دعوة أو تقديم طلب اعتماد صاحب مملكة
+/// 4. إنشاء حساب جديد بكود دعوة صالح فقط (لا تسجيل مفتوح)
 /// 5. وضع التجربة المحلية الآمن عند غياب المفاتيح السحابية
 /// 6. حراسة حالة الحساب والصلاحيات وفق مواصفات المشروع
 class SupabaseAuthScreen extends StatefulWidget {
@@ -52,6 +52,7 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
   final _signUpEmailController = TextEditingController();
   final _signUpPasswordController = TextEditingController();
   final _signUpNameController = TextEditingController();
+  final _signUpGameUidController = TextEditingController();
 
   final _inviteCodeController = TextEditingController();
 
@@ -67,42 +68,14 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
   bool _isLoading = false;
   String? _errorMessage;
   String? _successMessage;
-  bool _showDevTestTools = false;
 
   UserSessionState? _sessionState;
-  bool _isTestEnvSeeded = false;
-  bool _showTestAccountsTable = false;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
     _checkCurrentSession();
-    _initTestEnvironment();
-  }
-
-  Future<void> _initTestEnvironment() async {
-    try {
-      final isFlutterTest = WidgetsBinding.instance.runtimeType
-          .toString()
-          .contains('Test');
-      final seeded = await RealisticTestEnvironmentService.instance
-          .isTestEnvironmentSeeded();
-      if (!seeded && !isFlutterTest) {
-        await RealisticTestEnvironmentService.instance
-            .seedRealisticTestEnvironment();
-        await _accountManager.loadSavedAccounts();
-      }
-      final updated = await RealisticTestEnvironmentService.instance
-          .isTestEnvironmentSeeded();
-      if (mounted) {
-        setState(() {
-          _isTestEnvSeeded = updated;
-        });
-      }
-    } catch (e) {
-      debugPrint('Error initializing realistic test environment: $e');
-    }
   }
 
   @override
@@ -113,6 +86,7 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
     _signUpEmailController.dispose();
     _signUpPasswordController.dispose();
     _signUpNameController.dispose();
+    _signUpGameUidController.dispose();
     _inviteCodeController.dispose();
     _kingdomNumberController.dispose();
     _kingdomNameController.dispose();
@@ -155,9 +129,9 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
       return;
     }
 
-    // فحص حد المحاولات: 10 محاولات في الساعة و 15 في اليوم
+    // فحص حد المحاولات من الخادم + المحلي (تقييد تدريجي بعد 10 محاولات فاشلة)
     final rateLimiter = await LoginRateLimiterService.create();
-    final status = rateLimiter.checkRateLimit(email);
+    final status = await rateLimiter.checkServerRateLimit(email);
     if (!status.isAllowed) {
       setState(() {
         _errorMessage = status.message;
@@ -181,15 +155,20 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
         state,
         provider: AuthProviderType.emailPassword,
       );
-      await rateLimiter.recordAttempt(email, isSuccess: true);
+      await rateLimiter.recordServerAttempt(email, isSuccess: true);
       setState(() {
         _sessionState = state;
         _successMessage = 'تم تسجيل الدخول بنجاح';
       });
     } catch (e) {
-      await rateLimiter.recordAttempt(email, isSuccess: false);
+      final updatedLimit = await rateLimiter.recordServerAttempt(
+        email,
+        isSuccess: false,
+      );
       setState(() {
-        _errorMessage = e.toString().replaceAll('Exception:', '').trim();
+        _errorMessage = !updatedLimit.isAllowed && updatedLimit.message != null
+            ? updatedLimit.message
+            : e.toString().replaceAll('Exception:', '').trim();
       });
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -200,9 +179,13 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
     final email = _signUpEmailController.text.trim();
     final password = _signUpPasswordController.text;
     final name = _signUpNameController.text.trim();
+    final inviteCode = _inviteCodeController.text.trim();
 
-    if (email.isEmpty || password.isEmpty) {
-      setState(() => _errorMessage = 'يرجى ملء البريد الإلكتروني وكلمة المرور');
+    if (email.isEmpty || password.isEmpty || inviteCode.isEmpty) {
+      setState(
+        () => _errorMessage =
+            'يرجى إدخال البريد وكلمة المرور وكود الدعوة الصالح',
+      );
       return;
     }
 
@@ -218,90 +201,30 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
     });
 
     try {
-      UserSessionState state;
-      if (_authService.isAvailable) {
-        state = await _authService.signUp(
-          email: email,
-          password: password,
-          displayName: name.isNotEmpty ? name : null,
-          userData: _isKingdomOwnerRequest
-              ? {
-                  'requested_role': 'kingdom_owner',
-                  'target_kingdom_number': _kingdomNumberController.text.trim(),
-                  'notes': _kingdomNotesController.text.trim(),
-                }
-              : null,
-        );
-      } else {
-        // الوضع المحلي الآمن: إنشاء مستخدم معلق محلياً للاختبارات والمحاكاة
-        state = UserSessionState(
-          userId: 'usr-${DateTime.now().millisecondsSinceEpoch}',
-          email: email,
-          displayName: name.isNotEmpty ? name : null,
-          accountStatus: AccountStatus.pendingApproval,
-          rawRoles: const ['player'],
-          primaryRole: AppRole.player,
-          isOwner: false,
-        );
-        _authService.registerLocalPendingUser(
-          PendingApprovalUser(
-            id: state.userId,
-            email: email,
-            displayName: name.isNotEmpty ? name : null,
-            createdAt: DateTime.now(),
-          ),
+      final regRes = await _authService.registerWithInvitationCode(
+        rawCode: inviteCode,
+        email: email,
+        password: password,
+        displayName: name.isNotEmpty ? name : null,
+        inGameUid: _signUpGameUidController.text.trim().isEmpty
+            ? null
+            : _signUpGameUidController.text.trim(),
+      );
+      if (!regRes.success) {
+        throw Exception(
+          regRes.errorMessage ?? 'تعذر إتمام التسجيل برمز الدعوة.',
         );
       }
-
-      // إذا اختار المستخدم طلب اعتماد صاحب مملكة
-      if (_isKingdomOwnerRequest) {
-        final kdNum = _kingdomNumberController.text.trim();
-        if (kdNum.isEmpty) {
-          throw Exception('يرجى تحديد رقم المملكة لطلب الاعتماد');
-        }
-        final notes = _kingdomNotesController.text.trim();
-        if (notes.length > 200) {
-          throw Exception('ملاحظات الطلب يجب ألا تتجاوز 200 حرف أو رمز');
-        }
-        await _approvalService.submitKingdomOwnerRequest(
-          userId: state.userId.isNotEmpty
-              ? state.userId
-              : 'usr-${DateTime.now().millisecondsSinceEpoch}',
-          userEmail: email,
-          displayName: name.isNotEmpty ? name : null,
-          kingdomId: kdNum,
-          lineId: _kingdomLineController.text.trim().isEmpty
-              ? null
-              : _kingdomLineController.text.trim(),
-          whatsappNumber: _kingdomWhatsappController.text.trim().isEmpty
-              ? null
-              : _kingdomWhatsappController.text.trim(),
-          qrCodeUrl: _kingdomQrController.text.trim().isEmpty
-              ? null
-              : _kingdomQrController.text.trim(),
-          notes: notes.isEmpty ? null : notes,
-        );
-        setState(() {
-          _sessionState = state;
-          _successMessage =
-              'تم تسجيل الحساب وإرسال طلب اعتماد صاحب المملكة رقم #$kdNum للمالك بنجاح!';
-        });
-      } else {
-        // فحص رمز الدعوة إن وُجد
-        final inviteCode = _inviteCodeController.text.trim();
-        if (inviteCode.isNotEmpty) {
-          await _authService.redeemInvitationCode(inviteCode);
-        }
-        setState(() {
-          _sessionState = state;
-          _successMessage = 'تم إنشاء الحساب بنجاح.';
-        });
-      }
-
+      final activeState = _authService.currentSession;
       await _accountManager.saveAccount(
-        state,
+        activeState,
         provider: AuthProviderType.emailPassword,
       );
+      setState(() {
+        _sessionState = activeState;
+        _successMessage =
+            'تم إنشاء الحساب وتفعيل الدور (${regRes.role ?? activeState.primaryRole.apiKey}) بنجاح!';
+      });
     } catch (e) {
       setState(() {
         _errorMessage = e.toString().replaceAll('Exception:', '').trim();
@@ -338,6 +261,21 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
     });
 
     try {
+      if (code.length >= 32) {
+        final verified = await HierarchicalInviteService.instance
+            .verifyInvitationToken(code);
+        if (!verified.valid) {
+          setState(() {
+            _errorMessage = verified.errorMessage ?? 'رمز الدعوة غير صالح أو منتهٍ';
+          });
+          return;
+        }
+        setState(() {
+          _successMessage =
+              'تم التحقق من رمز الدعوة (${verified.kingdomName ?? 'المملكة ${verified.kingdomNumber ?? ''}'}) — يرجى إكمال التسجيل أو الدخول.';
+        });
+        return;
+      }
       final result = await _authService.redeemInvitationCode(code);
       if (result.success) {
         _inviteCodeController.clear();
@@ -393,14 +331,7 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
 
     return Scaffold(
       appBar: AppBar(
-        title: GestureDetector(
-          onTap: () {
-            if (kReleaseMode) {
-              setState(() => _showDevTestTools = !_showDevTestTools);
-            }
-          },
-          child: const Text('المصادقة والحساب السحابي'),
-        ),
+        title: const Text('المصادقة والحساب السحابي'),
         actions: [
           IconButton(
             tooltip: isDark ? 'الوضع الفاتح' : 'الوضع الداكن',
@@ -438,12 +369,6 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                     Icons.check_circle_outline,
                   ),
 
-                // قسم الحسابات المحفوظة على هذا الجهاز
-                if (_accountManager.savedAccounts.isNotEmpty) ...[
-                  _buildSavedAccountsCard(cardBg, borderColor, textMuted),
-                  const SizedBox(height: 16),
-                ],
-
                 // في حال وجود جلسة مسجلة
                 if (_sessionState != null && _sessionState!.userId.isNotEmpty)
                   _buildActiveSessionView(cardBg, borderColor, textMuted)
@@ -451,9 +376,10 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                   _buildAuthForm(cardBg, borderColor, textMuted),
                 const SizedBox(height: 16),
 
-                // بطاقة بيئة الاختبار الواقعية (محمية في الإنتاج ولا تظهر لزوار الويب الإنتاجي إلا في وضع التطوير أو الاختبار)
-                if (!kReleaseMode || _showDevTestTools)
-                  _buildTestEnvironmentCard(cardBg, borderColor, textMuted),
+                // قسم الحسابات المحفوظة على هذا الجهاز (أسفل أزرار الدخول لمنع التكدس)
+                if (_accountManager.savedAccounts.isNotEmpty) ...[
+                  _buildSavedAccountsCard(cardBg, borderColor, textMuted),
+                ],
               ],
             ),
           ),
@@ -501,16 +427,15 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                       spacing: 6,
                       children: [
                         const Text(
-                          'مشروع Supabase المعتمد:',
+                          'حالة الخدمة السحابية:',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                         Text(
-                          SupabaseConfig.projectId,
+                          isConfigured ? 'متصل' : 'وضع محلي',
                           style: const TextStyle(
-                            fontFamily: 'monospace',
                             fontWeight: FontWeight.bold,
                             color: AppColors.primaryBronze,
                           ),
@@ -519,7 +444,7 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      isConfigured ? 'الاتصال السحابي مهيأ وجاهز.' : 'المشروع محدد. بانتظار تزويد المفتاح العام (SUPABASE_ANON_KEY).',
+                      isConfigured ? 'الاتصال السحابي مهيأ وجاهز للمزامنة.' : 'التطبيق يعمل حالياً في الوضع المحلي دون ربط سحابي.',
                       style: TextStyle(fontSize: 12, color: textMuted),
                     ),
                   ],
@@ -580,11 +505,14 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                 color: AppColors.primaryBronze,
               ),
               const SizedBox(width: 8),
-              const Text(
-                'الحسابات المحفوظة على هذا الجهاز',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+              const Expanded(
+                child: Text(
+                  'الحسابات المحفوظة على هذا الجهاز',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                ),
               ),
-              const Spacer(),
               Text(
                 '${accounts.length} حساب',
                 style: TextStyle(fontSize: 11, color: textMuted),
@@ -686,469 +614,6 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
               ),
             );
           }),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTestEnvironmentCard(
-    Color cardBg,
-    Color borderColor,
-    Color textMuted,
-  ) {
-    final definitions = RealisticTestEnvironmentService.testAccountsDefinitions;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: _isTestEnvSeeded
-              ? AppColors.primaryBronze.withValues(alpha: 0.6)
-              : borderColor,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryBronze.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.science_outlined,
-                  size: 20,
-                  color: AppColors.primaryBronze,
-                ),
-              ),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'بيئة الاختبار الواقعية (مملكة 999 و 7 حسابات)',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Text(
-                      'دفعة: test_env_intiqam_v1 • عزل تام عن البيانات الحقيقية',
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: AppColors.primaryBronze,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: _isTestEnvSeeded
-                      ? AppColors.statusSuccess.withValues(alpha: 0.15)
-                      : Colors.grey.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  _isTestEnvSeeded ? 'جاهزة ونشطة' : 'غير مجهزة',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: _isTestEnvSeeded
-                        ? AppColors.statusSuccess
-                        : textMuted,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'حسابات اختبار قابلة لتسجيل الدخول الفعلي مع مملكة #999، و3 لاعبين بجيوش ومخزون مستقل، ومعدلات تدريب، و3 حروب (حرب جارية جاهزة للتسوية اليدوية، حرب مكتملة ومسواة، وأرشيف).',
-            style: TextStyle(fontSize: 11, color: textMuted, height: 1.35),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ElevatedButton.icon(
-                key: const Key('seed_realistic_test_env_btn'),
-                onPressed: _isLoading
-                    ? null
-                    : () async {
-                        setState(() => _isLoading = true);
-                        try {
-                          await RealisticTestEnvironmentService.instance
-                              .seedRealisticTestEnvironment();
-                          await _accountManager.loadSavedAccounts();
-                          setState(() {
-                            _isTestEnvSeeded = true;
-                            _successMessage = 'تم تجهيز بيئة الاختبار بنجاح: 7 حسابات، مملكة #999، 3 حروب، لقطات جيوش ومخزون.';
-                          });
-                        } catch (e) {
-                          setState(
-                            () => _errorMessage = 'فشل تجهيز البيئة: $e',
-                          );
-                        } finally {
-                          if (mounted) setState(() => _isLoading = false);
-                        }
-                      },
-                icon: const Icon(Icons.refresh, size: 14),
-                label: const Text(
-                  'تجهيز / إعادة ضبط',
-                  style: TextStyle(fontSize: 11),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primaryBronze,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                ),
-              ),
-              OutlinedButton.icon(
-                key: const Key('dry_run_cleanup_btn'),
-                onPressed: _isLoading ? null : _showCleanupDryRunDialog,
-                icon: const Icon(Icons.preview_outlined, size: 14),
-                label: const Text(
-                  'معاينة التنظيف التجريبي',
-                  style: TextStyle(fontSize: 11),
-                ),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                ),
-              ),
-              OutlinedButton.icon(
-                key: const Key('cleanup_realistic_test_env_btn'),
-                onPressed: _isLoading ? null : _showCleanupConfirmationDialog,
-                icon: const Icon(Icons.delete_sweep_outlined, size: 14),
-                label: const Text(
-                  'تنظيف وحذف البيئة',
-                  style: TextStyle(fontSize: 11),
-                ),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.statusDanger,
-                  side: const BorderSide(color: AppColors.statusDanger),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          InkWell(
-            key: const Key('toggle_test_accounts_btn'),
-            onTap: () => setState(
-              () => _showTestAccountsTable = !_showTestAccountsTable,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                children: [
-                  Icon(
-                    _showTestAccountsTable
-                        ? Icons.keyboard_arrow_up
-                        : Icons.keyboard_arrow_down,
-                    size: 16,
-                    color: AppColors.primaryBronze,
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      _showTestAccountsTable ? 'إخفاء تفاصيل الحسابات السبعة' : 'عرض بيانات الحسابات السبعة وكلمة المرور المشتركة (Test@123456)',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.primaryBronze,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (_showTestAccountsTable) ...[
-            const SizedBox(height: 8),
-            Container(
-              decoration: BoxDecoration(
-                color: borderColor.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Column(
-                children: definitions.map((acc) {
-                  final email = acc['email'] as String;
-                  final name = acc['name'] as String;
-                  final desc = acc['description'] as String;
-                  final role = acc['role'] as AppRole;
-                  return Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          color: borderColor.withValues(alpha: 0.4),
-                          width: 0.5,
-                        ),
-                      ),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        CircleAvatar(
-                          radius: 12,
-                          backgroundColor: AppColors.primaryBronze.withValues(
-                            alpha: 0.2,
-                          ),
-                          child: Text(
-                            name.isNotEmpty ? name[0] : '?',
-                            style: const TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.primaryBronze,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Wrap(
-                                spacing: 6,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  Text(
-                                    name,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 5,
-                                      vertical: 1,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primaryBronze.withValues(
-                                        alpha: 0.1,
-                                      ),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                      role.titleArabic,
-                                      style: const TextStyle(
-                                        fontSize: 9,
-                                        color: AppColors.primaryBronze,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              Text(
-                                email,
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  fontFamily: 'monospace',
-                                ),
-                              ),
-                              Text(
-                                desc,
-                                style: TextStyle(fontSize: 9, color: textMuted),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        ElevatedButton(
-                          onPressed: () async {
-                            _signInEmailController.text = email;
-                            _signInPasswordController.text =
-                                RealisticTestEnvironmentService
-                                    .defaultTestPassword;
-                            await _handleSignIn();
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primaryBronze,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            minimumSize: const Size(50, 26),
-                          ),
-                          child: const Text(
-                            'دخول',
-                            style: TextStyle(fontSize: 10),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showCleanupDryRunDialog() async {
-    setState(() => _isLoading = true);
-    try {
-      final summary = await RealisticTestEnvironmentService.instance
-          .previewCleanup();
-      if (!mounted) return;
-      showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Row(
-            children: [
-              Icon(Icons.preview_outlined, color: AppColors.primaryBronze),
-              SizedBox(width: 8),
-              Text(
-                'معاينة تنظيف بيئة الاختبار (Dry Run)',
-                style: TextStyle(fontSize: 14),
-              ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'معرّف دفعة الاختبار: ${summary.batchId}',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '• الحسابات المستهدفة بالحذف: ${summary.testAccountsCount} حسابات',
-                style: const TextStyle(fontSize: 12),
-              ),
-              Text(
-                '• المملكة المستهدفة: مملكة #999',
-                style: const TextStyle(fontSize: 12),
-              ),
-              Text(
-                '• مفاتيح التخزين المحلي التجريبية: ${summary.testKeysCount} مفتاح',
-                style: const TextStyle(fontSize: 12),
-              ),
-              const Divider(height: 16),
-              const Row(
-                children: [
-                  Icon(
-                    Icons.shield_outlined,
-                    color: AppColors.statusSuccess,
-                    size: 16,
-                  ),
-                  SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'الحسابات والبيانات الحقيقية المتأثرة: 0 (محمية تماماً)',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: AppColors.statusSuccess,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'ملاحظة: هذا الفحص استطلاعي فقط، لم يتم حذف أي سجل من قاعدة البيانات أو التخزين.',
-                style: TextStyle(fontSize: 11, color: Colors.grey),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('إغلاق'),
-            ),
-          ],
-        ),
-      );
-    } catch (e) {
-      setState(() => _errorMessage = 'فشل تشغيل المعاينة: $e');
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  Future<void> _showCleanupConfirmationDialog() async {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.warning_amber_rounded, color: AppColors.statusDanger),
-            SizedBox(width: 8),
-            Text('تأكيد تنظيف بيئة الاختبار', style: TextStyle(fontSize: 14)),
-          ],
-        ),
-        content: const Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'هل أنت متأكد من رغبتك في حذف بيئة الاختبار ومملكة #999 وحساباتها السبعة؟',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-            ),
-            SizedBox(height: 8),
-            Text(
-              'سيتم حذف السجلات المرتبطة بالدفعة test_env_intiqam_v1 فقط، ولن يتم المساس بأي حساب حقيقي أو مملكة أخرى.',
-              style: TextStyle(fontSize: 11, color: Colors.grey),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('إلغاء'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.statusDanger,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () async {
-              Navigator.of(ctx).pop();
-              setState(() => _isLoading = true);
-              try {
-                final res = await RealisticTestEnvironmentService.instance
-                    .cleanupTestEnvironment(confirm: true);
-                await _accountManager.loadSavedAccounts();
-                setState(() {
-                  _isTestEnvSeeded = false;
-                  _sessionState = null;
-                  _successMessage =
-                      'تم تنظيف بيئة الاختبار بنجاح: تم حذف ${res.deletedKeysCount} مفتاح محلي و ${res.removedAccountsCount} حساب تجريبي.';
-                });
-              } catch (e) {
-                setState(() => _errorMessage = 'فشل التنظيف: $e');
-              } finally {
-                if (mounted) setState(() => _isLoading = false);
-              }
-            },
-            child: const Text('تأكيد الحذف الفعلي'),
-          ),
         ],
       ),
     );
@@ -1613,8 +1078,8 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
         text = 'نشط ومفعل';
         break;
       case AccountStatus.pendingApproval:
-        bg = Colors.amber.withValues(alpha: 0.15);
-        fg = Colors.amber.shade700;
+        bg = AppColors.statusWarning.withValues(alpha: 0.15);
+        fg = AppColors.statusWarning;
         text = 'قيد الاعتماد';
         break;
       case AccountStatus.suspended:
@@ -1676,13 +1141,13 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
 
       case AppRole.kingdomOwner:
       case AppRole.coordinator:
-        dashboardTitle = 'متابعة جيوش المملكة (Coordinator Army)';
-        dashboardDesc = 'متابعة سجلات قلاع اللاعبين، تصحيح الأرقام غير المدمر، وإدارة دورة حياة المعارك واللقطات.';
+        dashboardTitle = 'مساحة عمل المنسق (Coordinator Workspace)';
+        dashboardDesc = 'متابعة بيانات لاعبي المملكة، إدارة الحروب، الجداول الديناميكية، وطلبات البيانات.';
         dashboardIcon = Icons.military_tech;
         onOpenDashboard = () {
           Navigator.of(context).push(
             MaterialPageRoute(
-              builder: (_) => CoordinatorArmyScreen(
+              builder: (_) => CoordinatorWorkspaceScreen(
                 onToggleTheme: widget.onToggleTheme,
                 isDarkMode: widget.isDarkMode,
               ),
@@ -1692,6 +1157,7 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
         break;
 
       case AppRole.assistantCoordinator:
+      case AppRole.assistantKingdom:
         dashboardTitle = 'لوحة مصفوفة الحرب للمساعد (Assistant War Matrix)';
         dashboardDesc = 'مصفوفة المشاركين، تدقيق اللقطات، والخصوم وفق الصلاحيات المفوضة للمساعد.';
         dashboardIcon = Icons.assignment_turned_in_outlined;
@@ -1795,9 +1261,9 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
       return Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.amber.withValues(alpha: 0.12),
+          color: AppColors.statusWarning.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.amber.shade700, width: 1.5),
+          border: Border.all(color: AppColors.statusWarning, width: 1.5),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1806,7 +1272,7 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
               children: [
                 Icon(
                   Icons.hourglass_top,
-                  color: Colors.amber.shade800,
+                  color: AppColors.statusWarning,
                   size: 24,
                 ),
                 const SizedBox(width: 8),
@@ -1816,7 +1282,7 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
-                      color: Colors.amber.shade900,
+                      color: AppColors.statusWarning,
                     ),
                   ),
                 ),
@@ -1826,7 +1292,7 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.amber.withValues(alpha: 0.2),
+                    color: AppColors.statusWarning.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
@@ -1834,7 +1300,7 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
-                      color: Colors.amber.shade900,
+                      color: AppColors.statusWarning,
                     ),
                   ),
                 ),
@@ -2041,100 +1507,110 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
         const SizedBox(height: 10),
         Center(
           child: TextButton(
-            onPressed: () {
-              final email = _signInEmailController.text.trim();
-              if (email.isEmpty) {
-                setState(
-                  () => _errorMessage =
-                      'يرجى إدخال البريد الإلكتروني لإرسال رابط الاستعادة',
-                );
-                return;
-              }
-              _authService.sendPasswordResetEmail(email);
-              setState(
-                () => _successMessage =
-                    'تم إرسال رابط إعادة تعيين كلمة المرور إلى $email',
-              );
-            },
+            onPressed: _isLoading
+                ? null
+                : () async {
+                    final email = _signInEmailController.text.trim();
+                    if (email.isEmpty) {
+                      setState(
+                        () => _errorMessage =
+                            'يرجى إدخال البريد الإلكتروني لإرسال رابط الاستعادة',
+                      );
+                      return;
+                    }
+                    setState(() {
+                      _isLoading = true;
+                      _errorMessage = null;
+                      _successMessage = null;
+                    });
+                    try {
+                      await _authService.sendPasswordResetEmail(email);
+                      if (!mounted) return;
+                      // رسالة موحدة تمنع كشف وجود الحساب من عدمه
+                      setState(
+                        () => _successMessage =
+                            'إذا كان البريد الإلكتروني مسجلاً لدينا، فسيتم إرسال رابط إعادة تعيين كلمة المرور إليه.',
+                      );
+                    } catch (e) {
+                      if (!mounted) return;
+                      setState(
+                        () => _errorMessage = e
+                            .toString()
+                            .replaceAll('Exception:', '')
+                            .trim(),
+                      );
+                    } finally {
+                      if (mounted) setState(() => _isLoading = false);
+                    }
+                  },
             child: const Text('نسيت كلمة المرور؟'),
           ),
         ),
-
-        const Divider(height: 24),
-        Center(
-          child: Text(
-            'أو تسجيل الدخول عبر الوسائل المعتمدة:',
-            style: TextStyle(fontSize: 11, color: textMuted),
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // أزرار الدخول السريع Google / Apple / Phone
+        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
               child: OutlinedButton.icon(
-                onPressed: () async {
-                  setState(() => _isLoading = true);
-                  try {
-                    final res = await _authService.signInWithGoogle();
-                    await _accountManager.saveAccount(
-                      res,
-                      provider: AuthProviderType.google,
-                    );
-                    setState(() => _sessionState = res);
-                  } catch (e) {
-                    setState(() => _errorMessage = e.toString());
-                  } finally {
-                    if (mounted) setState(() => _isLoading = false);
-                  }
-                },
-                icon: const Icon(
-                  Icons.g_mobiledata,
-                  size: 20,
-                  color: Colors.blue,
-                ),
+                onPressed: _isLoading
+                    ? null
+                    : () async {
+                        setState(() {
+                          _isLoading = true;
+                          _errorMessage = null;
+                        });
+                        try {
+                          await _authService.signInWithGoogle();
+                        } catch (e) {
+                          if (!mounted) return;
+                          setState(
+                            () => _errorMessage = e
+                                .toString()
+                                .replaceAll('Exception:', '')
+                                .trim(),
+                          );
+                        } finally {
+                          if (mounted) setState(() => _isLoading = false);
+                        }
+                      },
+                icon: const Icon(Icons.g_mobiledata, size: 22),
                 label: const Text('Google', style: TextStyle(fontSize: 12)),
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
               child: OutlinedButton.icon(
-                onPressed: () async {
-                  setState(() => _isLoading = true);
-                  try {
-                    final res = await _authService.signInWithApple();
-                    await _accountManager.saveAccount(
-                      res,
-                      provider: AuthProviderType.apple,
-                    );
-                    setState(() => _sessionState = res);
-                  } catch (e) {
-                    setState(() => _errorMessage = e.toString());
-                  } finally {
-                    if (mounted) setState(() => _isLoading = false);
-                  }
-                },
+                onPressed: _isLoading
+                    ? null
+                    : () async {
+                        setState(() {
+                          _isLoading = true;
+                          _errorMessage = null;
+                        });
+                        try {
+                          await _authService.signInWithApple();
+                        } catch (e) {
+                          if (!mounted) return;
+                          setState(
+                            () => _errorMessage = e
+                                .toString()
+                                .replaceAll('Exception:', '')
+                                .trim(),
+                          );
+                        } finally {
+                          if (mounted) setState(() => _isLoading = false);
+                        }
+                      },
                 icon: const Icon(Icons.apple, size: 18),
                 label: const Text('Apple', style: TextStyle(fontSize: 12)),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: _showPhoneOtpDialog,
-          icon: const Icon(
-            Icons.phone_android,
-            size: 18,
-            color: AppColors.primaryBronze,
-          ),
-          label: const Text('الدخول برقم الهاتف ورمز التحقق'),
-        ),
       ],
     );
   }
 
+  // ignore: unused_element
   void _showPhoneOtpDialog() {
     final phoneController = TextEditingController();
     final otpController = TextEditingController();
@@ -2225,6 +1701,96 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
   }
 
   Widget _buildSignUpTab(Color textMuted) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _signUpNameController,
+          decoration: InputDecoration(
+            labelText: 'الاسم المعروض (اختياري)',
+            prefixIcon: const Icon(Icons.badge_outlined, size: 20),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _signUpEmailController,
+          keyboardType: TextInputType.emailAddress,
+          decoration: InputDecoration(
+            labelText: 'البريد الإلكتروني',
+            prefixIcon: const Icon(Icons.email_outlined, size: 20),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _signUpPasswordController,
+          obscureText: true,
+          decoration: InputDecoration(
+            labelText: 'كلمة المرور (6 أحرف على الأقل)',
+            prefixIcon: const Icon(Icons.lock_outline, size: 20),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _inviteCodeController,
+          decoration: InputDecoration(
+            labelText: 'كود الدعوة (مطلوب)',
+            hintText: 'أدخل الكود الصالح الذي استلمته من Owner أو قائد المملكة',
+            prefixIcon: const Icon(Icons.vpn_key_outlined, size: 20),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _signUpGameUidController,
+          decoration: InputDecoration(
+            labelText: 'Game UID (اختياري، مطلوب لقائد المملكة/المساعد)',
+            hintText: 'معرف اللاعب الفريد في اللعبة',
+            prefixIcon: const Icon(Icons.badge_outlined, size: 20),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'إنشاء حساب جديد يتطلب اعتماد المنسق أو إدخال كود دعوة صالح. لا يوجد تسجيل مفتوح.',
+          style: TextStyle(fontSize: 11, color: textMuted),
+        ),
+        const SizedBox(height: 16),
+        ElevatedButton(
+          onPressed: _isLoading ? null : _handleSignUp,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primaryBronze,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          child: _isLoading
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Text(
+                  'إنشاء حساب بكود الدعوة',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+
+  // ignore: unused_element
+  Widget _buildLegacySignUpTab(Color textMuted) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

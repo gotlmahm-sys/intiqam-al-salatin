@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../config/demo_mode_config.dart';
 import '../config/supabase_config.dart';
 import '../services/supabase_auth_service.dart';
 import '../../theme.dart';
@@ -15,6 +16,7 @@ class CloudSyncStatusBadge extends StatelessWidget {
     return ValueListenableBuilder<UserSessionState>(
       valueListenable: SupabaseAuthService.instance.sessionNotifier,
       builder: (context, session, _) {
+        final isDemoMode = DemoModeConfig.isEnabled;
         final isConfigured = SupabaseConfig.isConfigured;
         final isAvailable = SupabaseAuthService.instance.isAvailable;
         final isAuthenticated = session.isAuthenticated;
@@ -24,7 +26,13 @@ class CloudSyncStatusBadge extends StatelessWidget {
         String statusLabel;
         String detailedDescription;
 
-        if (isConfigured && isAvailable) {
+        if (isDemoMode) {
+          badgeColor = AppColors.lightPrimary;
+          badgeIcon = Icons.science_outlined;
+          statusLabel = 'معاينة محلية';
+          detailedDescription =
+              'وضع المعاينة التجريبي (Demo Mode): البيانات تجريبية ومحلية فقط، وقاعدة Supabase Live معزولة تماماً.';
+        } else if (isConfigured && isAvailable) {
           if (isAuthenticated) {
             badgeColor = AppColors.statusSuccess;
             badgeIcon = Icons.cloud_done_outlined;

@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:intiqam_flutter/coordinator/screens/coordinator_admin_panel.dart';
 import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 import 'package:intiqam_flutter/profile/models/player_profile.dart';
 import 'package:intiqam_flutter/profile/screens/player_profile_screen.dart';
 import 'package:intiqam_flutter/profile/services/player_profile_repository.dart';
+import 'package:intiqam_flutter/rbac/models/rbac_models.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -125,7 +125,7 @@ void main() {
       await repository.saveProfile(updatedProfile);
 
       // Verify that castle data and history remain identical, and only coordinator changed
-      final loaded = await repository.getProfile();
+      final loaded = await repository.getProfile(kingdomNumber: 1001);
       expect(loaded.coordinatorName, 'منسق النصر الجديد');
       expect(loaded.playerUid, 'UID-5544');
       expect(loaded.castleName, 'حصن الصمود');
@@ -160,62 +160,20 @@ void main() {
 
   group('UI Tests: Coordinator Linking & Transfer', () {
     testWidgets(
-      '1. CoordinatorAdminPanel displays target coordinator dropdown, code, status, and revoke button',
+      '2. PlayerProfileScreen displays read-only kingdom from membership without legacy coordinator-change clutter',
       (tester) async {
         final service = SupabaseAuthService();
-
-        await tester.pumpWidget(
-          MaterialApp(
-            home: CoordinatorAdminPanel(
-              onToggleTheme: () {},
-              isDarkMode: true,
-              kingdomId: 'k-1001',
-              authService: service,
-            ),
+        await service.setSessionForTesting(
+          const UserSessionState(
+            userId: 'ko-1001',
+            email: 'ko1001@intiqam.app',
+            displayName: 'قائد مملكة 1001',
+            primaryRole: AppRole.kingdomOwner,
+            isOwner: false,
+            accountStatus: AccountStatus.active,
+            rawRoles: ['kingdom_owner'],
           ),
         );
-        await tester.pumpAndSettle();
-
-        // Switch to Tab 2 (الدعوات والربط السريع)
-        await tester.tap(find.text('الدعوات والربط السريع'));
-        await tester.pumpAndSettle();
-
-        // Verify Target Coordinator dropdown exists
-        expect(
-          find.byKey(const Key('target_coordinator_dropdown')),
-          findsOneWidget,
-        );
-
-        // Generate Fast Code
-        await tester.tap(find.byKey(const Key('generate_fast_code_btn')));
-        await tester.pumpAndSettle();
-
-        // Verify Code display and Revoke button exist
-        expect(
-          find.byKey(const Key('fast_linking_code_display')),
-          findsOneWidget,
-        );
-        expect(find.byKey(const Key('copy_fast_code_btn')), findsOneWidget);
-        expect(find.byKey(const Key('revoke_fast_code_btn')), findsOneWidget);
-
-        // Tap Revoke button and confirm dialog
-        await tester.tap(find.byKey(const Key('revoke_fast_code_btn')));
-        await tester.pumpAndSettle();
-
-        expect(find.text('تأكيد إلغاء الرمز'), findsOneWidget);
-        await tester.tap(find.text('إلغاء الرمز').last);
-        await tester.pumpAndSettle();
-
-        // Verify status turns into Revoked
-        expect(find.text('تم إلغاء الرمز (Revoked)'), findsOneWidget);
-        expect(find.byKey(const Key('renew_fast_code_btn')), findsOneWidget);
-      },
-    );
-
-    testWidgets(
-      '2. PlayerProfileScreen displays read-only coordinator and supports coordinator change via code',
-      (tester) async {
-        final service = SupabaseAuthService();
         final repository = LocalPlayerProfileRepository();
 
         await repository.saveProfile(
@@ -223,15 +181,11 @@ void main() {
             id: 'player-ui-01',
             playerUid: 'UID-12345',
             playerName: 'أمير الصمود',
-            coordinatorName: 'المنسق القديم',
+            castleName: 'قلعة الصمود',
+            isInitialized: true,
+            kingdomNumber: 1001,
             updatedAt: DateTime(2026, 10, 13),
           ),
-        );
-
-        // Create a valid linking code
-        final codeRecord = await service.createFastLinkingCode(
-          kingdomId: 'k-1001',
-          targetCoordinatorId: 'المنسق الجديد المعتمد',
         );
 
         await tester.pumpWidget(
@@ -245,41 +199,16 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Verify current coordinator is displayed read-only
+        final expectedKd = repository.getProfile();
         expect(
-          find.byKey(const Key('player_current_coordinator_display')),
+          find.byKey(const Key('castle_kingdom_readonly_box')),
           findsOneWidget,
         );
-        expect(find.text('المنسق القديم'), findsOneWidget);
-
-        // Verify change coordinator input and submit button exist
+        expect(find.text('#${(await expectedKd).kingdomNumber}'), findsOneWidget);
         expect(
           find.byKey(const Key('coordinator_link_code_input')),
-          findsOneWidget,
+          findsNothing,
         );
-        expect(
-          find.byKey(const Key('submit_coordinator_change_btn')),
-          findsOneWidget,
-        );
-
-        // Enter valid fast linking code and submit
-        await tester.enterText(
-          find.byKey(const Key('coordinator_link_code_input')),
-          codeRecord.rawCode!,
-        );
-        await tester.pumpAndSettle();
-
-        await tester.tap(
-          find.byKey(const Key('submit_coordinator_change_btn')),
-        );
-        await tester.pumpAndSettle();
-
-        // Verify that coordinator is updated to new coordinator
-        expect(find.text('المنسق الجديد المعتمد'), findsOneWidget);
-
-        // Verify profile in repository was updated
-        final updated = await repository.getProfile();
-        expect(updated.coordinatorName, 'المنسق الجديد المعتمد');
       },
     );
   });

@@ -1,8 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:intiqam_flutter/core/errors/unauthorized_operation_exception.dart';
-import 'package:intiqam_flutter/core/errors/war_settlement_exception.dart';
 import 'package:intiqam_flutter/core/services/storage_scope_resolver.dart';
 import 'package:intiqam_flutter/profile/models/player_profile.dart';
 import 'package:intiqam_flutter/profile/models/speedup_consumption_record.dart';
@@ -24,6 +23,16 @@ void main() {
   final testKingdom = 888;
 
   setUp(() async {
+    await SupabaseAuthService.instance.setSessionForTesting(
+      const UserSessionState(
+        userId: 'coord_test_user',
+        email: 'coord@kingdom.com',
+        primaryRole: AppRole.coordinator,
+        isOwner: false,
+        accountStatus: AccountStatus.active,
+        rawRoles: ['coordinator'],
+      ),
+    );
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
@@ -275,7 +284,6 @@ void main() {
       );
       await warRepo.saveWar(
         war,
-        callerRole: AppRole.coordinator,
         userId: testUserId,
         kingdomNumber: testKingdom,
       );
@@ -348,7 +356,6 @@ void main() {
       );
       await warRepo.saveWar(
         war,
-        callerRole: AppRole.coordinator,
         userId: testUserId,
         kingdomNumber: testKingdom,
       );
@@ -385,7 +392,6 @@ void main() {
       final settlement = await warRepo.settleWarConsumption(
         war.id,
         settledBy: 'coord_tester',
-        callerRole: AppRole.coordinator,
         userId: testUserId,
         kingdomNumber: testKingdom,
       );
@@ -442,7 +448,6 @@ void main() {
       );
       await warRepo.saveWar(
         war,
-        callerRole: AppRole.coordinator,
         userId: testUserId,
         kingdomNumber: testKingdom,
       );
@@ -472,7 +477,6 @@ void main() {
       await warRepo.settleWarConsumption(
         war.id,
         settledBy: 'coord_tester',
-        callerRole: AppRole.coordinator,
         userId: testUserId,
         kingdomNumber: testKingdom,
       );
@@ -505,7 +509,6 @@ void main() {
         );
         await warRepo.saveWar(
           war,
-          callerRole: AppRole.coordinator,
           userId: testUserId,
           kingdomNumber: testKingdom,
         );
@@ -540,7 +543,6 @@ void main() {
         );
         await warRepo.saveWar(
           war,
-          callerRole: AppRole.coordinator,
           userId: testUserId,
           kingdomNumber: testKingdom,
         );
@@ -568,7 +570,6 @@ void main() {
         final settlement1 = await warRepo.settleWarConsumption(
           war.id,
           settledBy: 'coord_tester',
-          callerRole: AppRole.coordinator,
           userId: testUserId,
           kingdomNumber: testKingdom,
         );
@@ -582,7 +583,6 @@ void main() {
         final settlement2 = await warRepo.settleWarConsumption(
           war.id,
           settledBy: 'coord_tester',
-          callerRole: AppRole.coordinator,
           userId: testUserId,
           kingdomNumber: testKingdom,
         );
@@ -611,7 +611,6 @@ void main() {
       );
       await warRepo.saveWar(
         war,
-        callerRole: AppRole.coordinator,
         userId: testUserId,
         kingdomNumber: testKingdom,
       );
@@ -642,7 +641,6 @@ void main() {
       await warRepo.settleWarConsumption(
         war.id,
         settledBy: 'coord_tester',
-        callerRole: AppRole.coordinator,
         userId: testUserId,
         kingdomNumber: testKingdom,
       );
@@ -663,7 +661,6 @@ void main() {
       final reloadedSettlement = await reloadedWarRepo.settleWarConsumption(
         war.id,
         settledBy: 'coord_tester',
-        callerRole: AppRole.coordinator,
         userId: testUserId,
         kingdomNumber: testKingdom,
       );
@@ -706,7 +703,6 @@ void main() {
         );
         await warRepo.saveWar(
           war,
-          callerRole: AppRole.coordinator,
           userId: poorUserId,
           kingdomNumber: testKingdom,
         );
@@ -749,7 +745,6 @@ void main() {
           () => warRepo.settleWarConsumption(
             war.id,
             settledBy: 'coord_tester',
-            callerRole: AppRole.coordinator,
             userId: poorUserId,
             kingdomNumber: testKingdom,
           ),
@@ -782,7 +777,6 @@ void main() {
       );
       await warRepo.saveWar(
         war,
-        callerRole: AppRole.coordinator,
         userId: testUserId,
         kingdomNumber: testKingdom,
       );
@@ -837,7 +831,6 @@ void main() {
         );
         await warRepo.saveWar(
           war,
-          callerRole: AppRole.coordinator,
           userId: testUserId,
           kingdomNumber: testKingdom,
         );
@@ -872,7 +865,6 @@ void main() {
         await warRepo.settleWarConsumption(
           war.id,
           settledBy: 'coord_tester',
-          callerRole: AppRole.coordinator,
           userId: testUserId,
           kingdomNumber: testKingdom,
         );
@@ -900,16 +892,24 @@ void main() {
         );
         await warRepo.saveWar(
           war,
-          callerRole: AppRole.coordinator,
           userId: testUserId,
           kingdomNumber: testKingdom,
         );
 
-        expect(
+        await SupabaseAuthService.instance.setSessionForTesting(
+          const UserSessionState(
+            userId: 'player_intruder',
+            email: 'player_intruder@kingdom.com',
+            primaryRole: AppRole.player,
+            isOwner: false,
+            accountStatus: AccountStatus.active,
+            rawRoles: ['player'],
+          ),
+        );
+        await expectLater(
           () => warRepo.settleWarConsumption(
             war.id,
             settledBy: 'player_intruder',
-            callerRole: AppRole.player,
             userId: testUserId,
             kingdomNumber: testKingdom,
           ),
@@ -932,13 +932,11 @@ void main() {
 
       await warRepo.saveWar(
         warKingdom888,
-        callerRole: AppRole.coordinator,
         userId: testUserId,
         kingdomNumber: 888,
       );
       await warRepo.saveWar(
         warKingdom999,
-        callerRole: AppRole.coordinator,
         userId: testUserId,
         kingdomNumber: 999,
       );

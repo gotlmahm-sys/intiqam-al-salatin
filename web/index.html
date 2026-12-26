@@ -31,68 +31,18 @@
 
   <title>intiqam_flutter</title>
   <link rel="manifest" href="manifest.json">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
-  <!-- Tesseract.js WebAssembly OCR Engine (Client-side, private, zero external server) -->
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script>
-    window.performOcrOnImage = async function(base64Data, mimeType, languages) {
-      try {
-        if (typeof Tesseract === 'undefined') {
-          return JSON.stringify({
-            success: false,
-            error: 'محرك Tesseract OCR غير متوفر. تحقق من اتصال الإنترنت لتحميل مكتبة التعرف الضوئي.'
-          });
-        }
-        const dataUrl = 'data:' + (mimeType || 'image/png') + ';base64,' + base64Data;
-        const requestedLang = languages || 'ara+eng';
-        console.log('[Tesseract] بدء استخراج النصوص والأرقام من بكسلات الصورة (' + requestedLang + ')...');
-
-        let worker = null;
-        const workerOptions = {
-          logger: m => {
-            if (m && m.status === 'recognizing text') {
-              console.log('[Tesseract Progress]', Math.round((m.progress || 0) * 100) + '%');
-            }
-          }
-        };
-
-        // محاولة التحميل عبر مسار tessdata المحلي أولاً ثم عبر CDN الافتراضي
-        try {
-          const localLangPath = (window.location.origin || '') + '/tessdata';
-          worker = await Tesseract.createWorker(requestedLang, 1, {
-            ...workerOptions,
-            langPath: localLangPath,
-            gzip: false
-          });
-        } catch (eLocal) {
-          console.warn('[Tesseract] فشل تحميل القواميس المحلية، تجربة خوادم CDN...', eLocal);
-          try {
-            worker = await Tesseract.createWorker(requestedLang, 1, workerOptions);
-          } catch (eCdn) {
-            console.warn('[Tesseract] تعذر تحميل ara+eng، تجربة القاموس العربي فقط ara...', eCdn);
-            worker = await Tesseract.createWorker('ara', 1, workerOptions);
-          }
-        }
-
-        const result = await worker.recognize(dataUrl);
-        await worker.terminate();
-
-        const recognizedText = result.data.text ? result.data.text.trim() : '';
-        console.log('[Tesseract] اكتملت معالجة بكسلات الصورة بنجاح. طول النص المستخرج:', recognizedText.length);
-
-        return JSON.stringify({
-          success: true,
-          text: recognizedText,
-          confidence: result.data.confidence || 0
-        });
-      } catch (err) {
-        console.error('[Tesseract Error]', err);
-        return JSON.stringify({
-          success: false,
-          error: 'فشل استخراج النصوص من بكسلات الصورة: ' + (err.message || String(err))
-        });
-      }
+    // OCR deferred in current MVP scope (D-108); safe stub prevents runtime errors
+    window.performOcrOnImage = async function() {
+      return JSON.stringify({
+        success: false,
+        error: 'ميزة التعرف الضوئي OCR مؤجلة في الإصدار الحالي.'
+      });
     };
   </script>
 

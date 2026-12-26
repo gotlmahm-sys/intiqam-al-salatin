@@ -8,6 +8,7 @@ enum EvolutionTableStatus {
   approved, // معتمد من المالك ولم يُنشر بعد
   published, // منشور ومتاح لجميع اللاعبين في قسم الحاسبات
   hidden, // مخفي وموقوف مؤقتاً دون حذف بياناته
+  archived, // مؤرشف مع إبقاء الإصدارات التاريخية للحسابات السابقة
 }
 
 extension EvolutionTableStatusExt on EvolutionTableStatus {
@@ -21,6 +22,8 @@ extension EvolutionTableStatusExt on EvolutionTableStatus {
         return 'منشور للجميع';
       case EvolutionTableStatus.hidden:
         return 'مخفي';
+      case EvolutionTableStatus.archived:
+        return 'مؤرشف';
     }
   }
 }
@@ -242,6 +245,7 @@ class TableFieldDefinition {
   final num? maxValue;
   final List<String>? dropdownOptions;
   final int displayOrder;
+  final bool isVisible;
   final String? helpText;
   final String? linkedResourceId; // معرّف المورد المرتبط إن وجد
 
@@ -255,6 +259,7 @@ class TableFieldDefinition {
     this.maxValue,
     this.dropdownOptions,
     this.displayOrder = 0,
+    this.isVisible = true,
     this.helpText,
     this.linkedResourceId,
   });
@@ -269,6 +274,7 @@ class TableFieldDefinition {
     num? maxValue,
     List<String>? dropdownOptions,
     int? displayOrder,
+    bool? isVisible,
     String? helpText,
     String? linkedResourceId,
   }) {
@@ -282,6 +288,7 @@ class TableFieldDefinition {
       maxValue: maxValue ?? this.maxValue,
       dropdownOptions: dropdownOptions ?? this.dropdownOptions,
       displayOrder: displayOrder ?? this.displayOrder,
+      isVisible: isVisible ?? this.isVisible,
       helpText: helpText ?? this.helpText,
       linkedResourceId: linkedResourceId ?? this.linkedResourceId,
     );
@@ -297,6 +304,7 @@ class TableFieldDefinition {
     'maxValue': maxValue,
     'dropdownOptions': dropdownOptions,
     'displayOrder': displayOrder,
+    'isVisible': isVisible,
     'helpText': helpText,
     'linkedResourceId': linkedResourceId,
   };
@@ -317,6 +325,7 @@ class TableFieldDefinition {
           ?.map((e) => e.toString())
           .toList(),
       displayOrder: (map['displayOrder'] as num?)?.toInt() ?? 0,
+      isVisible: map['isVisible'] != false,
       helpText: map['helpText']?.toString(),
       linkedResourceId: map['linkedResourceId']?.toString(),
     );
@@ -669,6 +678,12 @@ class EvolutionTable {
   supportedCalculationMethods; // طرق الحساب المدعومة لهذا الجدول
   final int sortOrder; // ترتيب عرض الجدول للاعب
   final int schemaVersion; // إصدار مخطط البيانات
+  final int contentVersion; // رقم إصدار المحتوى
+  final int publishedVersion; // رقم آخر إصدار منشور معتمد للاعبين
+  final String? activePublishedVersionId; // معرّف لقطة الإصدار المنشور النشط
+  final DateTime? archivedAt; // وقت الأرشفة
+  final List<int> targetKingdomNumbers; // الممالك المستهدفة (فارغ = للجميع)
+  final List<String> targetPlayerIds; // اللاعبون المستهدفون (فارغ = للجميع)
   final DateTime createdAt;
   final DateTime updatedAt;
   final String ownerUserId;
@@ -701,10 +716,36 @@ class EvolutionTable {
     ],
     this.sortOrder = 0,
     this.schemaVersion = 1,
+    this.contentVersion = 1,
+    this.publishedVersion = 0,
+    this.activePublishedVersionId,
+    this.archivedAt,
+    this.targetKingdomNumbers = const [],
+    this.targetPlayerIds = const [],
     required this.createdAt,
     required this.updatedAt,
     required this.ownerUserId,
   });
+
+  bool get isArchived => status == EvolutionTableStatus.archived;
+
+  /// التحقق من أهلية المستخدم/المملكة لرؤية الجدول المنشور حسب الاستهداف
+  bool isTargetedFor({int? kingdomNumber, String? playerId}) {
+    if (targetKingdomNumbers.isNotEmpty) {
+      if (kingdomNumber == null ||
+          !targetKingdomNumbers.contains(kingdomNumber)) {
+        return false;
+      }
+    }
+    if (targetPlayerIds.isNotEmpty) {
+      if (playerId == null ||
+          playerId.isEmpty ||
+          !targetPlayerIds.contains(playerId)) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   /// الحصول على تعريف مورد معين بمعرّفه الثابت أو اسمه المعروض
   TableResourceDefinition? getResourceDefinition(String resourceIdOrName) {
@@ -724,12 +765,15 @@ class EvolutionTable {
   /// التحقق من صحة واكتمال تعريف الجدول وصفوفه قبل الاعتماد أو النشر
   List<String> validateDefinition() {
     final errors = <String>[];
-    if (tableName.trim().isEmpty)
+    if (tableName.trim().isEmpty) {
       errors.add('اسم الجدول مطلوب ولا يمكن تركه فارغاً.');
-    if (categoryId.trim().isEmpty)
+    }
+    if (categoryId.trim().isEmpty) {
       errors.add('يجب تحديد قسم التطوير التابع له الجدول.');
-    if (rows.isEmpty)
+    }
+    if (rows.isEmpty) {
       errors.add('يجب أن يحتوي الجدول على صف ومستوى واحد على الأقل.');
+    }
     if (resources.isEmpty && resourceDefinitions.isEmpty) {
       errors.add('يجب تحديد مورد واحد على الأقل للاستهلاك.');
     }
@@ -997,6 +1041,12 @@ class EvolutionTable {
     List<TableCalculationMethod>? supportedCalculationMethods,
     int? sortOrder,
     int? schemaVersion,
+    int? contentVersion,
+    int? publishedVersion,
+    String? activePublishedVersionId,
+    DateTime? archivedAt,
+    List<int>? targetKingdomNumbers,
+    List<String>? targetPlayerIds,
     DateTime? createdAt,
     DateTime? updatedAt,
     String? ownerUserId,
@@ -1035,6 +1085,13 @@ class EvolutionTable {
           supportedCalculationMethods ?? this.supportedCalculationMethods,
       sortOrder: sortOrder ?? this.sortOrder,
       schemaVersion: schemaVersion ?? this.schemaVersion,
+      contentVersion: contentVersion ?? this.contentVersion,
+      publishedVersion: publishedVersion ?? this.publishedVersion,
+      activePublishedVersionId:
+          activePublishedVersionId ?? this.activePublishedVersionId,
+      archivedAt: archivedAt ?? this.archivedAt,
+      targetKingdomNumbers: targetKingdomNumbers ?? this.targetKingdomNumbers,
+      targetPlayerIds: targetPlayerIds ?? this.targetPlayerIds,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       ownerUserId: ownerUserId ?? this.ownerUserId,
@@ -1067,6 +1124,12 @@ class EvolutionTable {
         .toList(),
     'sortOrder': sortOrder,
     'schemaVersion': schemaVersion,
+    'contentVersion': contentVersion,
+    'publishedVersion': publishedVersion,
+    'activePublishedVersionId': activePublishedVersionId,
+    'archivedAt': archivedAt?.toIso8601String(),
+    'targetKingdomNumbers': targetKingdomNumbers,
+    'targetPlayerIds': targetPlayerIds,
     'createdAt': createdAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
     'ownerUserId': ownerUserId,
@@ -1177,6 +1240,22 @@ class EvolutionTable {
       supportedCalculationMethods: parsedMethods,
       sortOrder: (map['sortOrder'] as num?)?.toInt() ?? 0,
       schemaVersion: (map['schemaVersion'] as num?)?.toInt() ?? 1,
+      contentVersion: (map['contentVersion'] as num?)?.toInt() ?? 1,
+      publishedVersion: (map['publishedVersion'] as num?)?.toInt() ?? 0,
+      activePublishedVersionId: map['activePublishedVersionId']?.toString(),
+      archivedAt: map['archivedAt'] != null
+          ? DateTime.tryParse(map['archivedAt'].toString())?.toUtc()
+          : null,
+      targetKingdomNumbers:
+          (map['targetKingdomNumbers'] as List<dynamic>?)
+              ?.map((e) => (e as num).toInt())
+              .toList() ??
+          const [],
+      targetPlayerIds:
+          (map['targetPlayerIds'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const [],
       createdAt:
           DateTime.tryParse(map['createdAt']?.toString() ?? '') ??
           DateTime.now().toUtc(),
@@ -1191,4 +1270,90 @@ class EvolutionTable {
 
   factory EvolutionTable.fromJson(String source) =>
       EvolutionTable.fromMap(jsonDecode(source) as Map<String, dynamic>);
+}
+
+/// لقطة إصدار منشور ثابت (Immutable Published Version Snapshot)
+/// تضمن ثبات حسابات اللاعبين عند تعديل المالك لمسودة مستقبلية من الجدول
+class EvolutionTableVersion {
+  final String id;
+  final String tableId;
+  final int versionNumber;
+  final EvolutionTable snapshot;
+  final String? changelog;
+  final bool isActive;
+  final String publishedBy;
+  final DateTime publishedAt;
+
+  const EvolutionTableVersion({
+    required this.id,
+    required this.tableId,
+    required this.versionNumber,
+    required this.snapshot,
+    this.changelog,
+    this.isActive = true,
+    required this.publishedBy,
+    required this.publishedAt,
+  });
+
+  EvolutionTableVersion copyWith({
+    String? id,
+    String? tableId,
+    int? versionNumber,
+    EvolutionTable? snapshot,
+    String? changelog,
+    bool? isActive,
+    String? publishedBy,
+    DateTime? publishedAt,
+  }) {
+    return EvolutionTableVersion(
+      id: id ?? this.id,
+      tableId: tableId ?? this.tableId,
+      versionNumber: versionNumber ?? this.versionNumber,
+      snapshot: snapshot ?? this.snapshot,
+      changelog: changelog ?? this.changelog,
+      isActive: isActive ?? this.isActive,
+      publishedBy: publishedBy ?? this.publishedBy,
+      publishedAt: publishedAt ?? this.publishedAt,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'table_id': tableId,
+    'version_number': versionNumber,
+    'snapshot': snapshot.toMap(),
+    'changelog': changelog,
+    'is_active': isActive,
+    'published_by': publishedBy,
+    'published_at': publishedAt.toUtc().toIso8601String(),
+  };
+
+  factory EvolutionTableVersion.fromMap(Map<String, dynamic> map) {
+    final rawSnap = map['snapshot'];
+    final snapMap = rawSnap is String
+        ? jsonDecode(rawSnap) as Map<String, dynamic>
+        : (rawSnap as Map<String, dynamic>);
+    return EvolutionTableVersion(
+      id: map['id']?.toString() ?? '',
+      tableId: map['table_id']?.toString() ?? map['tableId']?.toString() ?? '',
+      versionNumber:
+          (map['version_number'] as num? ?? map['versionNumber'] as num?)
+              ?.toInt() ??
+          1,
+      snapshot: EvolutionTable.fromMap(snapMap),
+      changelog: map['changelog']?.toString(),
+      isActive: map['is_active'] as bool? ?? map['isActive'] as bool? ?? true,
+      publishedBy:
+          map['published_by']?.toString() ??
+          map['publishedBy']?.toString() ??
+          '',
+      publishedAt:
+          DateTime.tryParse(
+            map['published_at']?.toString() ??
+                map['publishedAt']?.toString() ??
+                '',
+          )?.toUtc() ??
+          DateTime.now().toUtc(),
+    );
+  }
 }

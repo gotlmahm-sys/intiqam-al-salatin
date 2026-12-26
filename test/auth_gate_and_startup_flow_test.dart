@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:intiqam_flutter/auth/screens/supabase_auth_screen.dart';
-import 'package:intiqam_flutter/coordinator/screens/coordinator_army_screen.dart';
+import 'package:intiqam_flutter/coordinator/screens/coordinator_workspace_screen.dart';
 import 'package:intiqam_flutter/core/services/account_manager_service.dart';
 import 'package:intiqam_flutter/core/services/session_lifecycle_service.dart';
 import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
@@ -73,7 +73,7 @@ void main() {
           expect(find.byType(MainNavigationShell), findsOneWidget);
           expect(find.byType(SupabaseAuthScreen), findsNothing);
           expect(find.text('بيانات اللاعب'), findsWidgets);
-          expect(find.text('حاسبات التطوير'), findsWidgets);
+          expect(find.text('تطوير القلعة'), findsWidgets);
         },
       );
 
@@ -114,9 +114,9 @@ void main() {
           await tester.pumpWidget(const IntiqamApp());
           await tester.pumpAndSettle();
 
-          // لا ينهار التطبيق ويعرض بطاقة المشروع بوضوح
-          expect(find.text('مشروع Supabase المعتمد:'), findsOneWidget);
-          expect(find.text('ojvavmvpddswjbjxhjzh'), findsOneWidget);
+          // لا ينهار التطبيق ويعرض حالة الخدمة السحابية دون كشف معرف المشروع الداخلي
+          expect(find.text('حالة الخدمة السحابية:'), findsOneWidget);
+          expect(find.text('ojvavmvpddswjbjxhjzh'), findsNothing);
           expect(find.text('تجربة محلية'), findsOneWidget);
         },
       );
@@ -139,8 +139,8 @@ void main() {
           await tester.pumpWidget(const IntiqamApp());
           await tester.pumpAndSettle();
 
-          // دور المنسق يوجهه حصراً إلى واجهة متابعة الجيوش الحاكمة
-          expect(find.byType(CoordinatorArmyScreen), findsOneWidget);
+          // دور المنسق يوجهه حصراً إلى مساحة عمل المنسق الموحدة
+          expect(find.byType(CoordinatorWorkspaceScreen), findsOneWidget);
           expect(find.byType(MainNavigationShell), findsNothing);
 
           // محاكاة تسجيل الخروج
@@ -149,7 +149,7 @@ void main() {
 
           // العودة الفورية لشاشة تسجيل الدخول
           expect(find.byType(SupabaseAuthScreen), findsOneWidget);
-          expect(find.byType(CoordinatorArmyScreen), findsNothing);
+          expect(find.byType(CoordinatorWorkspaceScreen), findsNothing);
           expect(find.byType(MainNavigationShell), findsNothing);
         },
       );
@@ -191,6 +191,13 @@ void main() {
           );
 
           await tester.pumpWidget(const IntiqamApp());
+          await tester.pumpAndSettle();
+
+          await tester.drag(
+            find.byType(SupabaseAuthScreen),
+            const Offset(0, -400),
+          );
+          await tester.pumpAndSettle();
           await tester.pumpAndSettle();
 
           expect(find.text('الحسابات المحفوظة على هذا الجهاز'), findsOneWidget);

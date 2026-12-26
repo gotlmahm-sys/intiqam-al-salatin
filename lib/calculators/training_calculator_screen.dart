@@ -5,9 +5,15 @@ import 'models/calculator_display_settings.dart';
 import 'models/troop_training_rate.dart';
 import 'screens/calculation_records_screen.dart';
 import 'services/calculation_record_repository.dart';
+import '../core/services/supabase_auth_service.dart';
+import '../core/widgets/keyboard_accessory_bar.dart';
+import '../kingdom/services/active_kingdom_service.dart';
 import '../profile/services/player_profile_repository.dart';
+import '../rbac/models/rbac_models.dart';
 import '../theme.dart';
+import 'services/calculator_cloud_operations_service.dart';
 import 'training_calculator_engine.dart';
+import 'widgets/multi_troop_distribution_card.dart';
 
 /// واجهة حاسبة التدريب المتكاملة (الدفعة UI-02):
 /// - نمط مزدوج: [حساب الساعات المتاحة | حساب الهدف المطلوب (عكسي)].
@@ -35,6 +41,7 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
   late final PlayerProfileRepository _profileRepository;
 
   bool _isSavingRecord = false;
+  bool _isCommittingAtomic = false;
   CalculatorDisplaySettings _displaySettings =
       const CalculatorDisplaySettings();
 
@@ -309,21 +316,29 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
       return;
     }
 
-    // حساب التكاليف الفعلية بعد تطبيق مضاعف كل مورد بدقة
+    // حساب التكاليف الفعلية بعد تطبيق مضاعف كل مورد بدقة مع قواعد خارق 11 و12
+    final isSuper12 = _selectedArmyTier == 'super12';
+    final isSuper11 = _selectedArmyTier == 'super11';
     final resourceCosts = TrainingResourceCosts(
       wheat: _getEffectiveResourceValue(_wheatController, _wheatMultiplier),
       wood: _getEffectiveResourceValue(_woodController, _woodMultiplier),
       iron: _getEffectiveResourceValue(_ironController, _ironMultiplier),
       silver: _getEffectiveResourceValue(_silverController, _silverMultiplier),
-      crystal: _getEffectiveResourceValue(
-        _crystalController,
-        _crystalMultiplier,
-      ),
-      meteor: _getEffectiveResourceValue(_meteorController, _meteorMultiplier),
-      antidote: _getEffectiveResourceValue(
-        _antidoteController,
-        _antidoteMultiplier,
-      ),
+      crystal: isSuper11
+          ? 0.0
+          : _getEffectiveResourceValue(
+              _crystalController,
+              _crystalMultiplier,
+            ),
+      meteor: isSuper12
+          ? 0.0
+          : _getEffectiveResourceValue(_meteorController, _meteorMultiplier),
+      antidote: isSuper12
+          ? 0.0
+          : _getEffectiveResourceValue(
+              _antidoteController,
+              _antidoteMultiplier,
+            ),
     );
 
     if (_isReverseMode) {
@@ -1020,21 +1035,90 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
   String _getTroopLabel(String key) => getTroopKindLabel(key);
   String _getTierLabel(String key) => getArmyTierLabel(key);
 
-  /// قائمة الرتب المعروضة حالياً وفق خيار "عرض المزيد"
+  /// قائمة الرتب المعروضة حالياً وفق خيار "عرض المزيد" (تستثني المدرع لأنه تحويل بالنيزك)
   List<ArmyTierDefinition> _getAvailableTiers() {
     if (_showAllTiers) {
-      return kArmyTiers;
+      return kTrainableArmyTiers;
     }
-    // عرض الرتب الأربع العليا فقط، مع إبقاء الرتبة الحالية ظاهرة إذا كانت خارج الأربعة
-    final top4 = kArmyTiers.take(4).toList();
+    // عرض الرتب العليا القابلة للتدريب فقط
+    final top4 = kTrainableArmyTiers.take(4).toList();
     if (!top4.any((t) => t.key == _selectedArmyTier)) {
-      final current = kArmyTiers.firstWhere(
+      final current = kTrainableArmyTiers.firstWhere(
         (t) => t.key == _selectedArmyTier,
-        orElse: () => kArmyTiers.first,
+        orElse: () => kTrainableArmyTiers.first,
       );
       return [...top4, current];
     }
     return top4;
+  }
+
+  Future<void> _loadCloudRatesForTraining() async {
+    final uid = SupabaseAuthService.instance.currentSession.userId;
+    final res = await CalculatorCloudOperationsService.instance
+        .loadCloudPlayerRates(userId: uid);
+    if (!mounted) return;
+    if (!res.fromCloud || res.rates.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            res.errorMessage ?? 'لا توجد معدلات سحابية محفوظة في player_rates.',
+          ),
+        ),
+      );
+      return;
+    }
+    final match = res.rates.firstWhere(
+      (r) => r.troopKind == _selectedTroopKind && r.troopSubtype == _selectedArmyTier,
+      orElse: () => res.rates.first,
+    );
+    setState(() {
+      if (match.trainingWheat > 0) {
+        _wheatController.text = match.trainingWheat.toStringAsFixed(0);
+      }
+      if (match.trainingWood > 0) {
+        _woodController.text = match.trainingWood.toStringAsFixed(0);
+      }
+      if (match.trainingIron > 0) {
+        _ironController.text = match.trainingIron.toStringAsFixed(0);
+      }
+      if (match.trainingSilver > 0) {
+        _silverController.text = match.trainingSilver.toStringAsFixed(0);
+      }
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('تم تحميل معدلات التدريب من السحابة بنجاح.')),
+    );
+  }
+
+  Future<void> _commitTrainingAtomic() async {
+    if (_result == null || _result!.equivalentSoldiers <= 0) return;
+    final uid = SupabaseAuthService.instance.currentSession.userId;
+    final actorId = uid.isEmpty ? 'local_player' : uid;
+    final idemKey =
+        'train_${actorId}_${_selectedTroopKind}_${_selectedArmyTier}_${_result!.equivalentSoldiers}_${DateTime.now().millisecondsSinceEpoch ~/ 3000}';
+    setState(() => _isCommittingAtomic = true);
+    final res = await CalculatorCloudOperationsService.instance
+        .executeAtomicTrainingOrHealing(
+          ownerUserId: actorId,
+          kingdomId: ActiveKingdomService.instance.activeKingdomId,
+          idempotencyKey: idemKey,
+          operationType: 'training',
+          armyTier: _selectedArmyTier,
+          unitsCount: _result!.equivalentSoldiers,
+          requiredResources: _result!.requiredResources,
+          requiredSpeedupMinutes: _result!.totalTrainingHours * 60,
+          localProfileRepo: _profileRepository,
+        );
+    if (!mounted) return;
+    setState(() => _isCommittingAtomic = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(res.message),
+        backgroundColor: res.success
+            ? AppColors.statusSuccess
+            : AppColors.statusDanger,
+      ),
+    );
   }
 
   @override
@@ -1192,17 +1276,34 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
                 ),
 
                 // قسم إدارة واختيار معدلات التدريب المحفوظة
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
                   children: [
-                    Expanded(
-                      child: _buildSectionTitle(
-                        '1. معدل التدريب والرتبة المستهدفة',
-                      ),
+                    _buildSectionTitle(
+                      '1. معدل التدريب والرتبة المستهدفة',
                     ),
                     Wrap(
                       spacing: 6,
+                      runSpacing: 4,
                       children: [
+                        OutlinedButton.icon(
+                          key: const Key('training_fastest_rate_btn'),
+                          onPressed: _showFastestKingdomRateDialog,
+                          icon: const Icon(Icons.leaderboard_outlined, size: 15),
+                          label: const Text(
+                            'أسرع معدل في المملكة',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                          ),
+                        ),
                         OutlinedButton.icon(
                           key: const Key('training_clear_fields_btn'),
                           onPressed: _confirmClearInputs,
@@ -1676,6 +1777,15 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         TextButton.icon(
+                          key: const Key('training_pull_cloud_rates_btn'),
+                          onPressed: _loadCloudRatesForTraining,
+                          icon: const Icon(Icons.cloud_download_outlined, size: 15),
+                          label: const Text(
+                            'معدلات السحابة',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                        TextButton.icon(
                           key: const Key('training_pull_from_castle_btn'),
                           onPressed: _pullStockFromPlayerProfile,
                           icon: const Icon(Icons.download_rounded, size: 15),
@@ -1780,54 +1890,57 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
                 ),
                 const SizedBox(height: 8),
 
-                // صف 3: نيزك وترياق
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildCompactResourceField(
-                        label: 'نيزك',
-                        controller: _meteorController,
-                        multiplier: _meteorMultiplier,
-                        onMultiplierChanged: (m) {
-                          setState(() => _meteorMultiplier = m);
-                          _recalculate();
-                        },
+                // صف 3: نيزك وترياق (مخفي في خارق 12)
+                if (_selectedArmyTier != 'super12') ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _buildCompactResourceField(
+                          label: 'نيزك',
+                          controller: _meteorController,
+                          multiplier: _meteorMultiplier,
+                          onMultiplierChanged: (m) {
+                            setState(() => _meteorMultiplier = m);
+                            _recalculate();
+                          },
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildCompactResourceField(
-                        label: 'ترياق',
-                        controller: _antidoteController,
-                        multiplier: _antidoteMultiplier,
-                        onMultiplierChanged: (m) {
-                          setState(() => _antidoteMultiplier = m);
-                          _recalculate();
-                        },
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _buildCompactResourceField(
+                          label: 'ترياق',
+                          controller: _antidoteController,
+                          multiplier: _antidoteMultiplier,
+                          onMultiplierChanged: (m) {
+                            setState(() => _antidoteMultiplier = m);
+                            _recalculate();
+                          },
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                ],
 
-                // صف 4: بلور
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildCompactResourceField(
-                        label: 'بلور',
-                        controller: _crystalController,
-                        multiplier: _crystalMultiplier,
-                        onMultiplierChanged: (m) {
-                          setState(() => _crystalMultiplier = m);
-                          _recalculate();
-                        },
+                // صف 4: بلور (مخفي في خارق 11)
+                if (_selectedArmyTier != 'super11')
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _buildCompactResourceField(
+                          label: 'بلور',
+                          controller: _crystalController,
+                          multiplier: _crystalMultiplier,
+                          onMultiplierChanged: (m) {
+                            setState(() => _crystalMultiplier = m);
+                            _recalculate();
+                          },
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    const Spacer(),
-                  ],
-                ),
+                      const SizedBox(width: 8),
+                      const Spacer(),
+                    ],
+                  ),
 
                 const SizedBox(height: 18),
 
@@ -2087,11 +2200,34 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
                             ),
                           ),
                         ),
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            key: const Key('commit_training_atomic_btn'),
+                            onPressed: _isCommittingAtomic
+                                ? null
+                                : _commitTrainingAtomic,
+                            icon: const Icon(Icons.verified_outlined, size: 18),
+                            label: Text(
+                              _isCommittingAtomic
+                                  ? 'جارٍ الاعتماد الذري...'
+                                  : 'اعتماد التدريب وخصم المخزون ذرياً',
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
                 ],
 
+                MultiTroopDistributionCard(
+                  key: const Key('training_multi_troop_card'),
+                  title: 'توزيع ساعات التدريب على أكثر من نوع جيش',
+                  unitLabel: 'ساعة',
+                  totalAvailable:
+                      double.tryParse(_hoursController.text.trim()) ?? 0.0,
+                ),
                 const SizedBox(height: 32),
               ],
             ),
@@ -2156,61 +2292,172 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
   }
 
   /// حقل المورد المدمج (قيمة رقمية + قائمة مضاعفات صغيرة بجانبه)
+  Future<void> _showFastestKingdomRateDialog() async {
+    final role = ActiveKingdomService.instance.activeRole ??
+        SupabaseAuthService.instance.currentSession.primaryRole;
+    final canSeeName = role == AppRole.owner ||
+        role == AppRole.kingdomOwner ||
+        role == AppRole.coordinator ||
+        role == AppRole.assistantCoordinator;
+
+    final uid = SupabaseAuthService.instance.currentSession.userId;
+    final cloudRes = await CalculatorCloudOperationsService.instance
+        .loadCloudPlayerRates(userId: uid);
+    final sameKindCloud = cloudRes.rates
+        .where((r) => r.troopKind == _selectedTroopKind)
+        .toList();
+    final sameKindLocal = _savedRatesList
+        .where((r) => r.troopType == _selectedTroopKind)
+        .toList();
+
+    final currentSoldiers = double.tryParse(_unitsController.text) ?? 0;
+    final cycleHours =
+        (double.tryParse(_daysController.text) ?? 0) * 24 +
+        (double.tryParse(_cycleHoursController.text) ?? 0) +
+        (double.tryParse(_cycleMinutesController.text) ?? 0) / 60.0 +
+        (double.tryParse(_cycleSecondsController.text) ?? 0) / 3600.0;
+    final currentPerHour =
+        cycleHours > 0 ? currentSoldiers / cycleHours : 0.0;
+
+    double bestPerHour = currentPerHour;
+    String bestLabel = 'معدلك الحالي';
+    for (final r in sameKindLocal) {
+      final hours = r.cycleTime.totalSeconds / 3600.0;
+      final ph = hours > 0 ? r.referenceSoldiers / hours : 0.0;
+      if (ph > bestPerHour) {
+        bestPerHour = ph;
+        bestLabel = canSeeName ? r.name : 'معدل معتمد في المملكة';
+      }
+    }
+    if (sameKindCloud.isNotEmpty && bestPerHour <= 0) {
+      bestLabel = canSeeName ? 'أسرع معدل سحابي في المملكة' : 'أسرع معدل في المملكة';
+    }
+
+    if (!mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('مقارنة أسرع معدل تدريب في المملكة'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('نوع الجيش: $_selectedTroopKind'),
+              const SizedBox(height: 8),
+              Text('معدلك الحالي: ${currentPerHour.toStringAsFixed(1)} جندي/ساعة'),
+              const SizedBox(height: 4),
+              Text(
+                'أسرع معدل ($bestLabel): ${bestPerHour.toStringAsFixed(1)} جندي/ساعة',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.primaryBronze,
+                ),
+              ),
+              if (bestPerHour > currentPerHour && currentPerHour > 0) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'الفارق: +${(((bestPerHour - currentPerHour) / currentPerHour) * 100).toStringAsFixed(1)}%',
+                  style: const TextStyle(fontSize: 12, color: Colors.teal),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إغلاق'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildCompactResourceField({
     required String label,
     required TextEditingController controller,
     required int multiplier,
     required ValueChanged<int> onMultiplierChanged,
   }) {
+    final parsed = DecimalInputParser.parse(controller.text) ?? 0.0;
+    final effectiveTotal = parsed * multiplier;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurfaceSubtle : AppColors.lightSurfaceSubtle,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: Theme.of(context).dividerColor.withValues(alpha: 0.3),
+          color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
         ),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: TextFormField(
-              controller: controller,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              style: const TextStyle(fontSize: 13),
-              onChanged: (_) => _recalculate(),
-              decoration: InputDecoration(
-                labelText: label,
-                isDense: true,
-                border: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 4,
-                  vertical: 4,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
+              DropdownButton<int>(
+                value: multiplier,
+                underline: const SizedBox(),
+                isDense: true,
+                iconSize: 16,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                items: kResourceMultipliers.map((m) {
+                  return DropdownMenuItem<int>(
+                    value: m.multiplier,
+                    child: Text(m.label.split(' ').first),
+                  );
+                }).toList(),
+                onChanged: (val) {
+                  if (val != null) onMultiplierChanged(val);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          TextFormField(
+            controller: controller,
+            textDirection: TextDirection.ltr,
+            keyboardType: const TextInputType.numberWithOptions(
+              decimal: true,
+            ),
+            inputFormatters: [SingleDecimalTextInputFormatter()],
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+            onChanged: (_) => _recalculate(),
+            decoration: const InputDecoration(
+              isDense: true,
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 10,
+              ),
             ),
           ),
-          DropdownButton<int>(
-            value: multiplier,
-            underline: const SizedBox(),
-            isDense: true,
-            iconSize: 18,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: Theme.of(context).colorScheme.primary,
+          if (effectiveTotal > 0) ...[
+            const SizedBox(height: 4),
+            Text(
+              '= ${CalculatorSettingsRepository.formatNumberWithUnit(effectiveTotal.round(), _displaySettings.resourceUnit)}',
+              style: const TextStyle(fontSize: 11, color: Colors.grey),
             ),
-            items: kResourceMultipliers.map((m) {
-              return DropdownMenuItem<int>(
-                value: m.multiplier,
-                child: Text(m.label.split(' ').first),
-              );
-            }).toList(),
-            onChanged: (val) {
-              if (val != null) onMultiplierChanged(val);
-            },
-          ),
+          ],
         ],
       ),
     );

@@ -430,7 +430,7 @@ class _OpponentTacticalAlertsCardState
                             Text(
                               'الإجراء المقترح: ${alert.suggestedAction}',
                               style: const TextStyle(
-                                color: Colors.amberAccent,
+                                color: AppColors.statusWarning,
                                 fontSize: 12,
                               ),
                             ),

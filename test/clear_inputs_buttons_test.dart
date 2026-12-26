@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -13,7 +14,17 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Clear Inputs Buttons Tests (تصفير حقول الإدخال بضغطة زر واحدة)', () {
-    setUp(() {
+    setUp(() async {
+    await SupabaseAuthService.instance.setSessionForTesting(
+      const UserSessionState(
+        userId: 'coord_test_user',
+        email: 'coord@kingdom.com',
+        primaryRole: AppRole.coordinator,
+        isOwner: false,
+        accountStatus: AccountStatus.active,
+        rawRoles: ['coordinator'],
+      ),
+    );
       SharedPreferences.setMockInitialValues({});
     });
 
@@ -126,7 +137,7 @@ void main() {
           graceMinutes: 10,
           entryMode: EntryMode.afterInterval,
         );
-        await repo.saveWar(war, callerRole: AppRole.coordinator);
+        await repo.saveWar(war);
         await repo.generateDefaultIntervals(war);
 
         await tester.pumpWidget(
@@ -141,8 +152,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // الانتقال إلى تبويب المشاركين لفتح حوار إضافة مشارك
-        await tester.tap(find.text('المشاركون والميزانية'));
+        // الانتقال إلى المشاركين عبر أيقونة مملكتي
+        await tester.tap(find.byKey(const Key('war_hub_kingdom_icon')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('kingdom_sub_groups_btn')));
         await tester.pumpAndSettle();
 
         // فتح حوار إضافة مشارك
@@ -160,27 +173,13 @@ void main() {
         await tester.tap(partClearBtn);
         await tester.pumpAndSettle();
 
-        // إغلاق الحوار
+        // إغلاق الحوار والتأكد من عدم وجود زر تسجيل اللقطة اليدوي
         await tester.tap(find.text('إلغاء'));
         await tester.pumpAndSettle();
 
-        // الانتقال إلى تبويب نظرة عامة لفتح حوار اللقطة
-        await tester.tap(find.text('نظرة عامة ودورة الحياة'));
+        await tester.tap(find.byKey(const Key('war_back_to_hub_btn')));
         await tester.pumpAndSettle();
-
-        final addSnapshotHeaderBtn = find.byKey(const Key('add_snapshot_btn'));
-        await tester.tap(addSnapshotHeaderBtn);
-        await tester.pumpAndSettle();
-
-        // التحقق من زر تصفير الأرقام في حوار اللقطة
-        final snapClearBtn = find.byKey(const Key('snapshot_clear_fields_btn'));
-        expect(snapClearBtn, findsOneWidget);
-
-        await tester.tap(snapClearBtn);
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.text('إلغاء'));
-        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('add_snapshot_btn')), findsNothing);
       },
     );
   });

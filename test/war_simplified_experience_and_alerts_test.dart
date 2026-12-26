@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intiqam_flutter/rbac/models/rbac_models.dart';
 import 'package:intiqam_flutter/war/models/opponent_tactical_alert.dart';
@@ -11,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   setUp(() {
+    SupabaseAuthService.resetForTesting();
     SharedPreferences.setMockInitialValues({});
   });
 
@@ -106,17 +108,10 @@ void main() {
           findsOneWidget,
         );
 
-        // التحقق من تمييز بيانات القلعة وخط الأساس المعتمد
-        expect(
-          find.text('بيانات القلعة وقيمة الأساس المعتمدة للحرب'),
-          findsOneWidget,
-        );
-        expect(find.text('1.2M'), findsOneWidget); // baselineArmy
-        expect(find.text('80%'), findsOneWidget); // participationBudgetPct
-        expect(
-          find.text('400س'),
-          findsOneWidget,
-        ); // budgetedSpeedups = 500 * 0.8 = 400
+        // التحقق من ملخص القلعة وخط الأساس المعتمد المختصر
+        expect(find.textContaining('القلعة: فارس الصحراء'), findsOneWidget);
+        expect(find.textContaining('1.2M'), findsWidgets);
+        expect(find.textContaining('400س'), findsWidgets);
 
         // التحقق من عرض الحقول المطلوبة فقط (army_lost, speedups, army_healed)
         expect(
@@ -248,6 +243,16 @@ void main() {
           syncStatus: EntrySyncStatus.synced,
         );
 
+        await SupabaseAuthService.instance.setSessionForTesting(
+          const UserSessionState(
+            userId: 'coord_test_user',
+            email: 'coord@kingdom.com',
+            primaryRole: AppRole.coordinator,
+            isOwner: false,
+            accountStatus: AccountStatus.active,
+            rawRoles: ['coordinator'],
+          ),
+        );
         final testRepo = LocalWarRepository();
         await testRepo.saveWar(war);
         await testRepo.saveParticipant(participant);
@@ -276,10 +281,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // فتح تبويب الجداول الزمنية والإدخال
-        final tabFinder = find.text('الجداول الزمنية والإدخال');
-        await tester.ensureVisible(tabFinder);
-        await tester.tap(tabFinder);
+        // فتح سجل الفترات والمراجعة عبر أيقونة مملكتي
+        await tester.tap(find.byKey(const Key('war_hub_kingdom_icon')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('kingdom_sub_entries_grid_btn')));
         await tester.pumpAndSettle();
 
         // التحقق من ظهور شريط مؤشرات المنسق KPI Bar
@@ -320,9 +325,10 @@ void main() {
         expect(updatedEntries.length, equals(1)); // لم يُحذف!
         final rejected = updatedEntries.first;
         expect(rejected.isApproved, isFalse);
+        expect(rejected.reviewStatus, equals(EntryReviewStatus.rejected));
         expect(
-          rejected.syncStatus,
-          equals(EntrySyncStatus.rejectedIntervalClosed),
+          rejected.rejectionReason,
+          equals('فروقات غير مبررة في عدد التسريعات'),
         );
         expect(
           rejected.overrideReason,

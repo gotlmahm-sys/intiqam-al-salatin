@@ -110,8 +110,8 @@ void main() {
       );
 
       final repo = LocalEvolutionTableRepository();
-      await repo.saveCategory(cat, callerRole: AppRole.owner);
-      await repo.saveTable(tableWithFields, callerRole: AppRole.owner);
+      await repo.saveCategory(cat);
+      await repo.saveTable(tableWithFields);
 
       await tester.pumpWidget(
         buildTestableWidget(
@@ -304,7 +304,7 @@ void main() {
           createdAt: DateTime.parse('2026-01-01T00:00:00Z'),
           updatedAt: DateTime.parse('2026-01-01T00:00:00Z'),
         );
-        await repo.saveCategory(cat, callerRole: AppRole.owner);
+        await repo.saveCategory(cat);
 
         final initialTable = EvolutionTable(
           id: 'table_persistent_01',
@@ -330,7 +330,7 @@ void main() {
         );
 
         // حفظ كمسودة
-        await repo.saveTable(initialTable, callerRole: AppRole.owner);
+        await repo.saveTable(initialTable);
 
         // استرجاع
         final fetched1 = await repo.getTableById('table_persistent_01');
@@ -363,7 +363,7 @@ void main() {
           ],
         );
 
-        await repo.saveTable(updatedTable, callerRole: AppRole.owner);
+        await repo.saveTable(updatedTable);
 
         // إنشاء instance جديد للمستودع لإثبات التحميل من التخزين الدائم
         final freshRepo = LocalEvolutionTableRepository();
@@ -400,21 +400,20 @@ void main() {
         ownerUserId: 'owner-test-user-id',
       );
 
-      await repo.saveTable(draftTable, callerRole: AppRole.owner);
+      await repo.saveTable(draftTable);
 
       // 1. فحص getPublishedTables (واجهة اللاعب)
       final published = await repo.getPublishedTables();
       expect(published.any((t) => t.id == 'table_secret_draft'), isFalse);
 
       // 2. فحص getAllTables (لوحة المالك)
-      final allTables = await repo.getAllTables(callerRole: AppRole.owner);
+      final allTables = await repo.getAllTables();
       expect(allTables.any((t) => t.id == 'table_secret_draft'), isTrue);
 
       // 3. اعتماد ونشر الجدول
       await repo.updateTableStatus(
         'table_secret_draft',
         EvolutionTableStatus.published,
-        callerRole: AppRole.owner,
       );
 
       // 4. الآن يظهر للاعب
@@ -636,7 +635,7 @@ void main() {
           createdAt: DateTime.parse('2026-01-01T00:00:00Z'),
           updatedAt: DateTime.parse('2026-01-01T00:00:00Z'),
         );
-        await repo.saveCategory(cat, callerRole: AppRole.owner);
+        await repo.saveCategory(cat);
 
         final starStoneLevelCosts = <int, int>{
           1: 0,
@@ -713,7 +712,7 @@ void main() {
         );
 
         // حفظ المسودة وإعادة تحميلها
-        await repo.saveTable(starStoneTable, callerRole: AppRole.owner);
+        await repo.saveTable(starStoneTable);
         final draftLoaded = await repo.getTableById('tbl_star_stone_full');
         expect(draftLoaded, isNotNull);
         expect(draftLoaded!.status, equals(EvolutionTableStatus.draft));
@@ -723,7 +722,7 @@ void main() {
           status: EvolutionTableStatus.published,
         );
         expect(publishedStarStone.validateDefinition(), isEmpty);
-        await repo.saveTable(publishedStarStone, callerRole: AppRole.owner);
+        await repo.saveTable(publishedStarStone);
 
         // --- 2. الجدول الثاني: «ترقية أوسمة التنين» ---
         // 5 مستويات بموردين مختلفين: dragon_badge (وسام) و gold (مليون)
@@ -810,7 +809,7 @@ void main() {
           updatedAt: now,
           ownerUserId: 'owner-test-user-id',
         );
-        await repo.saveTable(dragonTable, callerRole: AppRole.owner);
+        await repo.saveTable(dragonTable);
 
         // --- 3. تشغيل واجهة اللاعب والتأكد من نتائج جدول حجر النجم ---
         await tester.pumpWidget(
@@ -883,7 +882,7 @@ void main() {
             ),
           ],
         );
-        await repo.saveTable(modifiedStar, callerRole: AppRole.owner);
+        await repo.saveTable(modifiedStar);
 
         // التأكد من أن جدول أوسمة التنين في المستودع لم يتأثر مطلقاً
         final dragonVerified = await repo.getTableById('tbl_dragon_badge_full');

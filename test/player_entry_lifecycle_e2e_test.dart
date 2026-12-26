@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:intiqam_flutter/core/errors/unauthorized_operation_exception.dart';
 import 'package:intiqam_flutter/rbac/models/rbac_models.dart';
 import 'package:intiqam_flutter/war/models/war_models.dart';
 import 'package:intiqam_flutter/war/services/war_repository.dart';
@@ -12,6 +12,16 @@ void main() {
   late LocalWarRepository repository;
 
   setUp(() async {
+    await SupabaseAuthService.instance.setSessionForTesting(
+      const UserSessionState(
+        userId: 'coord_test_user',
+        email: 'coord@kingdom.com',
+        primaryRole: AppRole.coordinator,
+        isOwner: false,
+        accountStatus: AccountStatus.active,
+        rawRoles: ['coordinator'],
+      ),
+    );
     SharedPreferences.setMockInitialValues({});
     repository = LocalWarRepository();
   });
@@ -39,7 +49,7 @@ void main() {
         submissionFrequency: WarSubmissionFrequency.perInterval,
       );
 
-      await repository.saveWar(war, callerRole: AppRole.coordinator);
+      await repository.saveWar(war);
       final savedWar = await repository.getWarById('war_palace_test_01');
 
       expect(savedWar, isNotNull);
@@ -70,7 +80,7 @@ void main() {
         optionalFields: const ['resources'],
         submissionFrequency: WarSubmissionFrequency.perInterval,
       );
-      await repository.saveWar(war, callerRole: AppRole.coordinator);
+      await repository.saveWar(war);
 
       final interval = WarInterval(
         id: 'interval_cycle_01',
@@ -122,7 +132,7 @@ void main() {
           status: WarStatus.active,
           startTime: now,
         );
-        await repository.saveWar(war, callerRole: AppRole.coordinator);
+        await repository.saveWar(war);
 
         final entry = WarEntry(
           id: 'entry_pending_03',
@@ -140,22 +150,40 @@ void main() {
         await repository.saveEntry(entry);
 
         // محاولة لاعب عادي اعتماد السجل -> رفض برمي UnauthorizedOperationException
-        expect(
+        await SupabaseAuthService.instance.setSessionForTesting(
+          const UserSessionState(
+            userId: 'regular_player',
+            email: 'player@kingdom.com',
+            primaryRole: AppRole.player,
+            isOwner: false,
+            accountStatus: AccountStatus.active,
+            rawRoles: ['player'],
+          ),
+        );
+        await expectLater(
           () async => await repository.approveEntry(
             entry.id,
             coordinatorId: 'regular_player',
             warId: war.id,
-            callerRole: AppRole.player,
           ),
           throwsA(isA<UnauthorizedOperationException>()),
         );
 
         // اعتماد المنسق المصرح له -> ينجح
+        await SupabaseAuthService.instance.setSessionForTesting(
+          const UserSessionState(
+            userId: 'coord_test_user',
+            email: 'coord@kingdom.com',
+            primaryRole: AppRole.coordinator,
+            isOwner: false,
+            accountStatus: AccountStatus.active,
+            rawRoles: ['coordinator'],
+          ),
+        );
         await repository.approveEntry(
           entry.id,
           coordinatorId: 'coord_master_01',
           warId: war.id,
-          callerRole: AppRole.coordinator,
         );
 
         final approvedList = await repository.getAuthoritativeEntries(war.id);
@@ -178,7 +206,7 @@ void main() {
           status: WarStatus.active,
           startTime: now,
         );
-        await repository.saveWar(war, callerRole: AppRole.coordinator);
+        await repository.saveWar(war);
 
         final p1 = WarParticipant(
           id: 'p_1',

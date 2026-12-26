@@ -4,6 +4,7 @@ enum AppRole {
   kingdomOwner, // صاحب المملكة
   coordinator, // المنسق الميداني
   assistantCoordinator, // مساعد المنسق
+  assistantKingdom, // مساعد المملكة
   player, // اللاعب
   temporaryPlayer, // لاعب مؤقت
   externalPlayer, // لاعب خارجي
@@ -23,6 +24,8 @@ extension AppRoleExtension on AppRole {
         return 'المنسق';
       case AppRole.assistantCoordinator:
         return 'مساعد المنسق';
+      case AppRole.assistantKingdom:
+        return 'مساعد المملكة';
       case AppRole.player:
         return 'لاعب';
       case AppRole.temporaryPlayer:
@@ -45,6 +48,8 @@ extension AppRoleExtension on AppRole {
         return 'coordinator';
       case AppRole.assistantCoordinator:
         return 'assistant';
+      case AppRole.assistantKingdom:
+        return 'assistant_kingdom';
       case AppRole.player:
         return 'player';
       case AppRole.temporaryPlayer:
@@ -54,6 +59,14 @@ extension AppRoleExtension on AppRole {
       case AppRole.temporaryExternal:
         return 'temporary_external';
     }
+  }
+
+  static AppRole fromApiKey(String? raw) {
+    final clean = (raw ?? '').trim().toLowerCase();
+    for (final role in AppRole.values) {
+      if (role.apiKey == clean) return role;
+    }
+    return AppRole.player;
   }
 }
 
@@ -340,8 +353,9 @@ class RBACAuthorityManager {
     required AppRole role,
     required Set<AssistantPermission> assistantPermissions,
   }) {
-    if (role == AppRole.kingdomOwner || role == AppRole.coordinator)
+    if (role == AppRole.kingdomOwner || role == AppRole.coordinator) {
       return true;
+    }
     if (role == AppRole.assistantCoordinator) {
       return assistantPermissions.contains(AssistantPermission.editWarMatrix);
     }
@@ -368,8 +382,9 @@ class RBACAuthorityManager {
     required AppRole role,
     required Set<AssistantPermission> assistantPermissions,
   }) {
-    if (role == AppRole.kingdomOwner || role == AppRole.coordinator)
+    if (role == AppRole.kingdomOwner || role == AppRole.coordinator) {
       return true;
+    }
     if (role == AppRole.assistantCoordinator) {
       return assistantPermissions.contains(AssistantPermission.inputOnBehalf);
     }
@@ -381,8 +396,9 @@ class RBACAuthorityManager {
     required AppRole role,
     required Set<AssistantPermission> assistantPermissions,
   }) {
-    if (role == AppRole.kingdomOwner || role == AppRole.coordinator)
+    if (role == AppRole.kingdomOwner || role == AppRole.coordinator) {
       return true;
+    }
     if (role == AppRole.assistantCoordinator) {
       return assistantPermissions.contains(
         AssistantPermission.openCloseIntervals,
@@ -396,8 +412,9 @@ class RBACAuthorityManager {
     required AppRole role,
     required Set<AssistantPermission> assistantPermissions,
   }) {
-    if (role == AppRole.kingdomOwner || role == AppRole.coordinator)
+    if (role == AppRole.kingdomOwner || role == AppRole.coordinator) {
       return true;
+    }
     if (role == AppRole.assistantCoordinator) {
       return assistantPermissions.contains(
         AssistantPermission.exportWarReports,
@@ -411,8 +428,9 @@ class RBACAuthorityManager {
     required AppRole role,
     required Set<AssistantPermission> assistantPermissions,
   }) {
-    if (role == AppRole.kingdomOwner || role == AppRole.coordinator)
+    if (role == AppRole.kingdomOwner || role == AppRole.coordinator) {
       return true;
+    }
     if (role == AppRole.assistantCoordinator) {
       return assistantPermissions.contains(
         AssistantPermission.manageOpponentData,
@@ -426,8 +444,9 @@ class RBACAuthorityManager {
     required AppRole role,
     required Set<AssistantPermission> assistantPermissions,
   }) {
-    if (role == AppRole.kingdomOwner || role == AppRole.coordinator)
+    if (role == AppRole.kingdomOwner || role == AppRole.coordinator) {
       return true;
+    }
     if (role == AppRole.assistantCoordinator) {
       return assistantPermissions.contains(
         AssistantPermission.reviewAndApprove,

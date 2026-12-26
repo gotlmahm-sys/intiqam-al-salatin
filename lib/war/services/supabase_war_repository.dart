@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/supabase_service.dart';
+import '../../evolution/models/evolution_table_models.dart';
 import '../models/war_building_objective.dart';
 import '../models/war_models.dart';
 
@@ -144,6 +145,7 @@ class SupabaseWarRepository {
       final payload = <String, dynamic>{
         'id': war.id,
         if (isValidUuid) 'kingdom_id': effectiveKingdomId,
+        if (war.kingdomNumber != null) 'kingdom_number': war.kingdomNumber,
         'title': war.title,
         'category': war.category.name,
         'war_type': war.warType.name,
@@ -159,11 +161,31 @@ class SupabaseWarRepository {
         'update_count': war.updateCount,
         'grace_minutes': war.graceMinutes,
         'coordinator_instructions': war.coordinatorInstructions,
-        'is_frozen': war.status == WarStatus.finished,
+        'is_frozen':
+            war.status == WarStatus.finished ||
+            war.status == WarStatus.archived,
+        'is_settled': war.isSettled,
+        if (war.settlementId != null) 'settlement_id': war.settlementId,
+        if (war.settledAt != null)
+          'settled_at': war.settledAt!.toUtc().toIso8601String(),
+        if (war.settledBy != null) 'settled_by': war.settledBy,
+        if (war.status == WarStatus.archived)
+          'archived_at': (war.updatedAt ?? DateTime.now())
+              .toUtc()
+              .toIso8601String(),
         'version': war.version,
         'required_fields': war.requiredFields,
         'optional_fields': war.optionalFields,
         'submission_frequency': war.submissionFrequency.name,
+        'lifecycle_stage': war.lifecycleStage.apiKey,
+        'entry_field_definitions':
+            war.entryFieldDefinitions.map((f) => f.toMap()).toList(),
+        'required_inputs_spec': war.requiredInputsSpec,
+        if (war.approvedBy != null) 'approved_by': war.approvedBy,
+        if (war.approvedAt != null)
+          'approved_at': war.approvedAt!.toUtc().toIso8601String(),
+        if (war.publishedAt != null)
+          'published_at': war.publishedAt!.toUtc().toIso8601String(),
         'updated_at': (war.updatedAt ?? DateTime.now())
             .toUtc()
             .toIso8601String(),
@@ -219,6 +241,11 @@ class SupabaseWarRepository {
         'open_time': interval.openTime.toUtc().toIso8601String(),
         'close_time': interval.closeTime.toUtc().toIso8601String(),
         'grace_close_time': interval.graceCloseTime.toUtc().toIso8601String(),
+        if (interval.manualStatus != null)
+          'manual_status': interval.manualStatus,
+        if (interval.closedBy != null) 'closed_by': interval.closedBy,
+        if (interval.closedAt != null)
+          'closed_at': interval.closedAt!.toUtc().toIso8601String(),
       });
     } catch (e) {
       debugPrint('⚠️ [SupabaseWarRepo] فشل رفع الفترة (${interval.id}): $e');
@@ -313,6 +340,20 @@ class SupabaseWarRepository {
         'coordinator_id': entry.coordinatorId,
         'version': entry.revisionVersion,
         'sync_status': entry.syncStatus.name,
+        'review_status': entry.reviewStatus.name,
+        if (entry.rejectionReason != null)
+          'rejection_reason': entry.rejectionReason,
+        if (entry.rejectedBy != null) 'rejected_by': entry.rejectedBy,
+        if (entry.rejectedAt != null)
+          'rejected_at': entry.rejectedAt!.toUtc().toIso8601String(),
+        if (entry.idempotencyKey != null)
+          'idempotency_key': entry.idempotencyKey,
+        'entered_on_behalf': entry.enteredOnBehalf,
+        if (entry.enteredByUserId != null)
+          'entered_by_user_id': entry.enteredByUserId,
+        'custom_field_values': entry.customFieldValues,
+        if (entry.kingdomNumber != null) 'kingdom_number': entry.kingdomNumber,
+        if (entry.conflictLog != null) 'conflict_log': entry.conflictLog,
         'is_approved':
             entry.isApproved ||
             entry.syncStatus == EntrySyncStatus.authoritativeApproved,
@@ -485,8 +526,8 @@ class SupabaseWarRepository {
     return WarEntity(
       id: row['id'] as String,
       kingdomId: row['kingdom_id'] as String?,
-      kingdomNumber: row['opponent_kingdom'] != null
-          ? (row['opponent_kingdom'] as num).toInt()
+      kingdomNumber: row['kingdom_number'] != null
+          ? (row['kingdom_number'] as num).toInt()
           : null,
       title: row['title'] as String? ?? 'معركة',
       category: category,
@@ -513,6 +554,37 @@ class SupabaseWarRepository {
       requiredFields: requiredFields,
       optionalFields: optionalFields,
       submissionFrequency: submissionFrequency,
+      isSettled: row['is_settled'] as bool? ?? false,
+      settlementId: row['settlement_id'] as String?,
+      settledAt: row['settled_at'] != null
+          ? DateTime.parse(row['settled_at'] as String).toUtc()
+          : null,
+      settledBy: row['settled_by'] as String?,
+      lifecycleStage: WarLifecycleStageExt.fromApiKey(
+        row['lifecycle_stage']?.toString(),
+        fallbackStatus: status,
+        isSettled: row['is_settled'] as bool? ?? false,
+      ),
+      entryFieldDefinitions:
+          (row['entry_field_definitions'] as List<dynamic>?)
+              ?.whereType<Map>()
+              .map(
+                (e) => TableFieldDefinition.fromMap(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList() ??
+          const [],
+      requiredInputsSpec: row['required_inputs_spec'] is Map
+          ? Map<String, dynamic>.from(row['required_inputs_spec'] as Map)
+          : const {},
+      approvedBy: row['approved_by']?.toString(),
+      approvedAt: row['approved_at'] != null
+          ? DateTime.tryParse(row['approved_at'].toString())?.toUtc()
+          : null,
+      publishedAt: row['published_at'] != null
+          ? DateTime.tryParse(row['published_at'].toString())?.toUtc()
+          : null,
     );
   }
 
@@ -524,6 +596,11 @@ class SupabaseWarRepository {
       openTime: DateTime.parse(row['open_time'] as String).toUtc(),
       closeTime: DateTime.parse(row['close_time'] as String).toUtc(),
       graceCloseTime: DateTime.parse(row['grace_close_time'] as String).toUtc(),
+      manualStatus: row['manual_status'] as String?,
+      closedBy: row['closed_by'] as String?,
+      closedAt: row['closed_at'] != null
+          ? DateTime.parse(row['closed_at'] as String).toUtc()
+          : null,
     );
   }
 
@@ -580,6 +657,17 @@ class SupabaseWarRepository {
       } catch (_) {}
     }
 
+    EntryReviewStatus reviewStatus = isApproved
+        ? EntryReviewStatus.approved
+        : EntryReviewStatus.submitted;
+    if (row['review_status'] != null) {
+      try {
+        reviewStatus = EntryReviewStatus.values.byName(
+          row['review_status'] as String,
+        );
+      } catch (_) {}
+    }
+
     return WarEntry(
       id: row['id'] as String,
       warId: row['war_id'] as String,
@@ -599,10 +687,25 @@ class SupabaseWarRepository {
       coordinatorId: row['coordinator_id'] as String?,
       updatedAt: updatedAt,
       syncStatus: syncStatus,
+      reviewStatus: reviewStatus,
+      rejectionReason: row['rejection_reason'] as String?,
+      rejectedBy: row['rejected_by'] as String?,
+      rejectedAt: row['rejected_at'] != null
+          ? DateTime.parse(row['rejected_at'] as String).toUtc()
+          : null,
+      idempotencyKey: row['idempotency_key'] as String?,
+      enteredOnBehalf: row['entered_on_behalf'] as bool? ?? false,
+      enteredByUserId: row['entered_by_user_id'] as String?,
+      kingdomId: row['kingdom_id'] as String?,
+      kingdomNumber: (row['kingdom_number'] as num?)?.toInt(),
+      conflictLog: row['conflict_log'] as Map<String, dynamic>?,
       isApproved: isApproved,
       approvedBy: approvedBy,
       approvedAt: approvedAt,
       revisionVersion: revisionVersion,
+      customFieldValues: row['custom_field_values'] is Map
+          ? Map<String, dynamic>.from(row['custom_field_values'] as Map)
+          : const {},
     );
   }
 
@@ -805,5 +908,48 @@ class SupabaseWarRepository {
           : null,
       reassignmentReason: row['reassignment_reason'] as String?,
     );
+  }
+
+  // ==========================================
+  // 9. تسويات الحرب وسجل التدقيق (Settlements & Audit Logs)
+  // ==========================================
+
+  Future<void> upsertSettlement(WarSettlementRecord record) async {
+    try {
+      await _client.from('war_settlements').upsert({
+        'war_id': record.warId,
+        'settlement_id': record.id,
+        'settled_by': record.settledBy,
+        'settled_at': record.settledAt.toUtc().toIso8601String(),
+        'total_speedup_hours': record.totalSpeedupHours,
+        'total_resources_millions': record.totalResourcesMillions,
+        'participant_details': record.participantDetails
+            .map((d) => d.toMap())
+            .toList(),
+        'notes': record.notes,
+      });
+    } catch (e) {
+      debugPrint(
+        '⚠️ [SupabaseWarRepo] فشل رفع إيصال تسوية الحرب (${record.warId}): $e',
+      );
+      rethrow;
+    }
+  }
+
+  Future<void> insertAuditLog(CoordinatorAuditLog log) async {
+    try {
+      await _client.from('coordinator_audit_logs').upsert({
+        'id': log.id,
+        'war_id': log.warId,
+        'actor_id': log.coordinatorId,
+        'actor_role': 'coordinator',
+        'action': log.action,
+        'details':
+            '${log.fieldChanged}: ${log.oldValue} -> ${log.newValue} (${log.reason})',
+        'created_at': log.timestamp.toUtc().toIso8601String(),
+      });
+    } catch (e) {
+      debugPrint('⚠️ [SupabaseWarRepo] فشل رفع سجل التدقيق (${log.id}): $e');
+    }
   }
 }

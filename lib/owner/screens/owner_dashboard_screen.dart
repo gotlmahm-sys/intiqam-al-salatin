@@ -3,15 +3,14 @@ import 'package:flutter/services.dart';
 
 import '../../auth/models/approval_models.dart';
 import '../../auth/services/kingdom_approval_service.dart';
+import '../../core/config/supabase_config.dart';
 import '../../core/services/supabase_auth_service.dart';
+import '../../core/services/supabase_service.dart';
 import '../../core/widgets/platform_top_header.dart';
+import '../../features/services/unified_feature_service.dart';
 import '../../rbac/models/rbac_models.dart';
 import '../../rbac/services/audit_repository.dart';
 import '../../theme.dart';
-import '../../evolution/services/evolution_table_repository.dart';
-import 'evolution_table_editor_screen.dart';
-import 'owner_evolution_management_screen.dart';
-import 'owner_knowledge_management_screen.dart';
 
 /// نموذج بيانات ترخيص المملكة في لوحة المالك
 class KingdomLicenseRecord {
@@ -82,14 +81,15 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
   bool _isLoadingPending = false;
   final Map<String, AppRole> _selectedRoles = {};
 
-  // 3. سجل التدقيق الأمني
+  // 3. سجل التدقيق الأمني والقياسات الحية
   List<AuditLogEntry> _auditLogs = [];
   bool _isLoadingAudit = false;
+  Map<String, dynamic>? _livePlatformMetrics;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 5, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     _authService = widget.authService ?? SupabaseAuthService.instance;
     _auditRepo = widget.auditRepository ?? LocalAuditRepository();
 
@@ -109,6 +109,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
           _loadInitialKingdoms();
           _loadPendingUsers();
           _loadAuditLogs();
+          _loadPlatformMetrics();
         }
       }
       return;
@@ -140,7 +141,22 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
         _loadInitialKingdoms();
         _loadPendingUsers();
         _loadAuditLogs();
+        _loadPlatformMetrics();
       }
+    }
+  }
+
+  Future<void> _loadPlatformMetrics() async {
+    if (!SupabaseConfig.isConfigured || SupabaseService.client == null) return;
+    try {
+      final res = await SupabaseService.client!.rpc('get_owner_platform_metrics');
+      if (res is Map && mounted) {
+        setState(() {
+          _livePlatformMetrics = Map<String, dynamic>.from(res);
+        });
+      }
+    } catch (_) {
+      // عند تعذر الاتصال تبقى _livePlatformMetrics فارغة ويعرض المؤشر أنها غير متاحة محلياً
     }
   }
 
@@ -475,14 +491,14 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
     final cardBg = isDark ? AppColors.darkSurface : AppColors.lightSurface;
     final textMuted = isDark
         ? const Color(0xFF909BB0)
-        : const Color(0xFF64748B);
+        : const Color(0xFF475569);
 
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: _handlePopScope,
       child: Scaffold(
         appBar: PlatformTopHeader(
-          title: 'لوحة مالك النظام (Owner Dashboard)',
+          title: 'لوحة المالك',
           onToggleTheme: widget.onToggleTheme,
           isDarkMode: widget.isDarkMode,
           showKingdomSelector: false,
@@ -493,37 +509,6 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
               ? () => Navigator.of(context).pop()
               : null,
           extraActions: [
-            IconButton(
-              key: const Key('open_owner_evolution_upload_btn'),
-              tooltip: 'رفع واعتماد صور التطور والمعدلات',
-              icon: const Icon(Icons.auto_awesome_outlined),
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => OwnerEvolutionManagementScreen(
-                      onToggleTheme: widget.onToggleTheme,
-                      isDarkMode: widget.isDarkMode,
-                      repository: LocalEvolutionTableRepository(),
-                    ),
-                  ),
-                );
-              },
-            ),
-            IconButton(
-              key: const Key('open_owner_knowledge_management_btn'),
-              tooltip: 'مكتبة الصور والمعلومات واستخراج البيانات',
-              icon: const Icon(Icons.menu_book_outlined),
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => OwnerKnowledgeManagementScreen(
-                      onToggleTheme: widget.onToggleTheme,
-                      isDarkMode: widget.isDarkMode,
-                    ),
-                  ),
-                );
-              },
-            ),
             IconButton(
               key: const Key('open_create_code_dialog_btn'),
               tooltip: 'إصدار رمز دعوة أو ربط',
@@ -541,6 +526,8 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
           ],
           bottom: TabBar(
             controller: _tabController,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             indicatorColor: AppColors.primaryBronze,
             labelColor: AppColors.primaryBronze,
             unselectedLabelColor: textMuted,
@@ -557,16 +544,6 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
                 icon: const Icon(Icons.security),
                 text: 'سجل التدقيق (${_auditLogs.length})',
               ),
-              const Tab(
-                key: Key('owner_evolution_tables_tab'),
-                icon: Icon(Icons.table_chart_outlined),
-                text: 'جداول التطوير واستيراد البيانات',
-              ),
-              const Tab(
-                key: Key('owner_knowledge_library_tab'),
-                icon: Icon(Icons.photo_library_outlined),
-                text: 'الصور والمعلومات',
-              ),
             ],
           ),
         ),
@@ -576,19 +553,19 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              color: Colors.amber.withValues(alpha: 0.12),
+              color: AppColors.statusWarning.withValues(alpha: 0.12),
               child: Row(
                 children: [
-                  const Icon(Icons.shield, color: Colors.amber, size: 20),
+                  const Icon(Icons.shield, color: AppColors.statusWarning, size: 20),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'قاعدة عزل المالك (AI_RULES.md: §3): حساب المالك مخصص حصرياً للرقابة الإدارية، التراخيص، وإدارة الممالك. يُحظر على المالك التدخل في قلاع وبيانات اللاعبين التكتيكية.',
+                      'نطاق صلاحية المالك: مخصص حصرياً للرقابة الإدارية، التراخيص، وإدارة الممالك، دون التدخل في قلاع وبيانات اللاعبين التكتيكية.',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: isDark
-                            ? Colors.amber.shade200
+                            ? AppColors.statusWarning
                             : Colors.brown.shade800,
                       ),
                     ),
@@ -617,7 +594,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
                       title: 'طلبات التفعيل',
                       value: '${_pendingUsers.length}',
                       icon: Icons.hourglass_top,
-                      color: Colors.amber.shade700,
+                      color: AppColors.statusWarning,
                       cardBg: cardBg,
                     ),
                   ),
@@ -635,82 +612,38 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
               ),
             ),
 
-            // شريط الإجراء السريع لإدارة واستيراد البيانات ورفع الصور للمكتبة
+            // مؤشرات مراقبة المنصة (الميزات، الحصص، المزامنة، العزل، Rate Limiting)
             Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12.0,
-                vertical: 4.0,
-              ),
-              child: Row(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
                 children: [
-                  Expanded(
-                    flex: 3,
-                    child: KeyedSubtree(
-                      key: const Key('owner_quick_upload_image_btn'),
-                      child: ElevatedButton.icon(
-                        key: const Key(
-                          'owner_add_image_for_extraction_quick_btn',
-                        ),
-                        icon: const Icon(
-                          Icons.input_rounded,
-                          color: Colors.black,
-                          size: 20,
-                        ),
-                        label: const Text(
-                          'مركز استيراد وإدارة البيانات (نص / JSON / صورة)',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                            color: Colors.black,
-                          ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primaryGold,
-                          foregroundColor: Colors.black,
-                          padding: const EdgeInsets.symmetric(vertical: 11),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => EvolutionTableEditorScreen(
-                                categories: const [],
-                                repository: LocalEvolutionTableRepository(),
-                                onSaved: () {},
-                                openUnifiedImportOnStart: true,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+                  ActionChip(
+                    key: const Key('owner_monitor_features_chip'),
+                    avatar: const Icon(Icons.tune, size: 16),
+                    label: Text(
+                      'الميزات المسجلة: ${_livePlatformMetrics?['registered_features_count'] ?? UnifiedFeatureService.instance.specs.length}',
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                    onPressed: _openOwnerFeatureRegistryDialog,
+                  ),
+                  Chip(
+                    key: const Key('owner_monitor_quota_chip'),
+                    label: Text(
+                      _livePlatformMetrics == null
+                          ? 'سعة اللاعبين: ${_kingdoms.fold<int>(0, (s, k) => s + k.maxPlayersLimit)}'
+                          : 'العضويات النشطة: ${_livePlatformMetrics!['active_memberships_count']} • السعة: ${_kingdoms.fold<int>(0, (s, k) => s + k.maxPlayersLimit)}',
+                      style: const TextStyle(fontSize: 11),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 2,
-                    child: OutlinedButton.icon(
-                      key: const Key('owner_quick_open_knowledge_tab_btn'),
-                      icon: const Icon(Icons.photo_library_outlined, size: 18),
-                      label: const Text(
-                        'مكتبة الصور والمعلومات',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        side: const BorderSide(color: AppColors.primaryBronze),
-                        padding: const EdgeInsets.symmetric(vertical: 11),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      onPressed: () {
-                        _tabController.animateTo(4);
-                      },
+                  Chip(
+                    key: const Key('owner_monitor_health_chip'),
+                    label: Text(
+                      _livePlatformMetrics == null
+                          ? 'القياس الحي: غير متاح (وضع محلي) • عزل الممالك مفعل'
+                          : 'الطلبات (24س): ${_livePlatformMetrics!['requests_24h']} • تجاوزات Rate Limit: ${_livePlatformMetrics!['rate_limited_24h']} • زمن الاستجابة: ${_livePlatformMetrics!['avg_latency_ms_24h']}ms',
+                      style: const TextStyle(fontSize: 11),
                     ),
                   ),
                 ],
@@ -720,21 +653,12 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
             // محتوى التبويبات
             Expanded(
               child: TabBarView(
+                physics: const NeverScrollableScrollPhysics(),
                 controller: _tabController,
                 children: [
                   _buildKingdomsTab(cardBg, textMuted),
                   _buildPendingUsersTab(cardBg, textMuted),
                   _buildAuditTrailTab(cardBg, textMuted),
-                  OwnerEvolutionManagementScreen(
-                    onToggleTheme: widget.onToggleTheme,
-                    isDarkMode: widget.isDarkMode,
-                    repository: LocalEvolutionTableRepository(),
-                  ),
-                  OwnerKnowledgeManagementScreen(
-                    onToggleTheme: widget.onToggleTheme,
-                    isDarkMode: widget.isDarkMode,
-                    overrideRole: AppRole.owner,
-                  ),
                 ],
               ),
             ),
@@ -1065,14 +989,14 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
       decoration: BoxDecoration(
         color: cardBg,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.amber.withValues(alpha: 0.4)),
+        border: Border.all(color: AppColors.statusWarning.withValues(alpha: 0.4)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.person_pin, color: Colors.amber),
+              const Icon(Icons.person_pin, color: AppColors.statusWarning),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -1086,7 +1010,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: Colors.amber.withValues(alpha: 0.15),
+                  color: AppColors.statusWarning.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
@@ -1094,7 +1018,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
-                    color: Colors.amber.shade700,
+                    color: AppColors.statusWarning,
                   ),
                 ),
               ),
@@ -1452,6 +1376,104 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
           ),
         );
       },
+    );
+  }
+
+  void _openOwnerFeatureRegistryDialog() {
+    final svc = UnifiedFeatureService.instance;
+    int selectedKingdom = _kingdoms.isNotEmpty ? _kingdoms.first.kingdomNumber : 1205;
+    Future<List<OwnerFeatureUsageMetric>> metricsFuture =
+        svc.fetchOwnerUsageMetricsFromCloud();
+    svc.hydrateFromCloud(kingdomNumber: selectedKingdom);
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          return AlertDialog(
+            title: const Text('سجل الميزات ومؤشرات الاستخدام (الأونر)'),
+            content: SizedBox(
+              width: 520,
+              height: 440,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Text('المملكة:', style: TextStyle(fontWeight: FontWeight.bold)),
+                      const SizedBox(width: 8),
+                      DropdownButton<int>(
+                        value: selectedKingdom,
+                        items: (_kingdoms.isEmpty
+                                ? [1205]
+                                : _kingdoms.map((k) => k.kingdomNumber).toList())
+                            .map((kdNum) => DropdownMenuItem(value: kdNum, child: Text('مملكة #$kdNum')))
+                            .toList(),
+                        onChanged: (val) async {
+                          if (val != null) {
+                            selectedKingdom = val;
+                            await svc.hydrateFromCloud(kingdomNumber: val);
+                            setDialogState(() {
+                              metricsFuture = svc.fetchOwnerUsageMetricsFromCloud();
+                            });
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: FutureBuilder<List<OwnerFeatureUsageMetric>>(
+                      future: metricsFuture,
+                      builder: (context, snapshot) {
+                        final metrics =
+                            snapshot.data ?? svc.getOwnerFeatureUsageMetrics();
+                        final metricsByKey = {
+                          for (final m in metrics) m.featureKey: m,
+                        };
+                        return ListView.builder(
+                          itemCount: svc.registeredSpecs.length,
+                          itemBuilder: (_, i) {
+                            final spec = svc.registeredSpecs[i];
+                            final metric = metricsByKey[spec.featureKey];
+                            final enabled = svc.isFeatureEnabledForKingdom(
+                              kingdomNumber: selectedKingdom,
+                              featureKey: spec.featureKey,
+                            );
+                            return SwitchListTile(
+                              dense: true,
+                              value: enabled,
+                              title: Text(spec.displayName),
+                              subtitle: Text(
+                                '${spec.featureKey} • الحالة: ${spec.status.name} • '
+                                'لاعبون: ${metric?.activePlayersCount ?? 0} • '
+                                'إدخالات: ${metric?.totalEntriesCount ?? 0} • '
+                                'أخطاء: ${metric?.errorCount ?? 0}',
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                              onChanged: (next) async {
+                                await svc.setKingdomFeatureEnabled(
+                                  kingdomNumber: selectedKingdom,
+                                  featureKey: spec.featureKey,
+                                  enabled: next,
+                                );
+                                setDialogState(() {});
+                              },
+                            );
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('إغلاق')),
+            ],
+          );
+        },
+      ),
     );
   }
 }

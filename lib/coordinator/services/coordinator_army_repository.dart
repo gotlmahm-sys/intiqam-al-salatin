@@ -1,13 +1,17 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../core/errors/optimistic_lock_exception.dart';
 import '../../core/services/storage_scope_resolver.dart';
 import '../../core/services/supabase_auth_service.dart';
+import '../../core/services/supabase_service.dart';
 import '../../kingdom/services/active_kingdom_service.dart';
 import '../../profile/models/player_profile.dart';
 import '../../profile/services/player_profile_repository.dart';
+import '../../rbac/models/rbac_models.dart';
+import '../../war/services/war_repository.dart';
 import '../models/coordinator_army_models.dart';
 
 /// واجهة مستودع متابعة جيش المنسق (Repository Pattern) مع دعم التقسيم بهوية المستخدم والمملكة النشطة
@@ -73,6 +77,8 @@ class LocalCoordinatorArmyRepository implements CoordinatorArmyRepository {
   final PlayerProfileRepository _profileRepo;
   final StorageScopeResolver _scopeResolver;
   final ActiveKingdomService _kingdomService;
+  final SupabaseAuthService _authService;
+  final SupabaseClient? cloudClient;
 
   LocalCoordinatorArmyRepository({
     PlayerProfileRepository? profileRepo,
@@ -80,7 +86,9 @@ class LocalCoordinatorArmyRepository implements CoordinatorArmyRepository {
     String? scopedUserId,
     SupabaseAuthService? authService,
     ActiveKingdomService? kingdomService,
+    this.cloudClient,
   }) : _kingdomService = kingdomService ?? ActiveKingdomService.instance,
+       _authService = authService ?? SupabaseAuthService.instance,
        _profileRepo =
            profileRepo ??
            LocalPlayerProfileRepository(
@@ -95,6 +103,14 @@ class LocalCoordinatorArmyRepository implements CoordinatorArmyRepository {
              fixedUserId: scopedUserId,
              authService: authService ?? SupabaseAuthService.instance,
            );
+
+  SupabaseClient? get _activeClient {
+    if (cloudClient != null) return cloudClient;
+    if (!SupabaseService.isInitialized || !_authService.isAuthenticated) {
+      return null;
+    }
+    return SupabaseService.client;
+  }
 
   int? _resolveKingdom(int? kingdomNumber) {
     return kingdomNumber ?? _kingdomService.activeKingdomNumber;
@@ -165,9 +181,58 @@ class LocalCoordinatorArmyRepository implements CoordinatorArmyRepository {
       }
     }
 
+    // جلب ودمج السجلات السحابية للمملكة عند توفر الاتصال
+    if (effectiveKingdom != null) {
+      await _pullArmyRecordsFromCloud(effectiveKingdom, list, prefs, sharedKey);
+    }
+
     // فرز افتراضي تنازلي حسب وقت التسجيل
     list.sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
     return list;
+  }
+
+  Future<void> _pullArmyRecordsFromCloud(
+    int kingdomNumber,
+    List<CoordinatorArmyRecord> targetList,
+    SharedPreferences prefs,
+    String sharedKey,
+  ) async {
+    try {
+      final client = _activeClient;
+      if (client == null) return;
+
+      final rows = await client
+          .from('coordinator_army_records')
+          .select()
+          .eq('kingdom_number', kingdomNumber)
+          .order('recorded_at', ascending: false);
+
+      final remoteList = (rows as List<dynamic>)
+          .map((r) => CoordinatorArmyRecord.fromMap(Map<String, dynamic>.from(r as Map)))
+          .toList();
+      if (remoteList.isEmpty) return;
+
+      for (final remote in remoteList) {
+        final existingIdx = targetList.indexWhere(
+          (r) => r.id == remote.id || r.playerUid == remote.playerUid,
+        );
+        if (existingIdx != -1) {
+          if (remote.recordedAt.isAfter(targetList[existingIdx].recordedAt) ||
+              remote.revisionVersion > targetList[existingIdx].revisionVersion) {
+            targetList[existingIdx] = remote;
+          }
+        } else {
+          targetList.add(remote);
+        }
+      }
+
+      await prefs.setStringList(
+        sharedKey,
+        targetList.map((r) => r.toJson()).toList(),
+      );
+    } catch (e) {
+      debugPrint('ℹ️ [CoordinatorArmyRepo] تعذر جلب سجلات الجيش من السحابة: $e');
+    }
   }
 
   Future<void> _persistRecords(
@@ -356,6 +421,24 @@ class LocalCoordinatorArmyRepository implements CoordinatorArmyRepository {
     int? kingdomNumber,
   }) async {
     final effectiveKingdom = _resolveKingdom(kingdomNumber);
+    final effectiveRole = LocalWarRepository.resolveAuthoritativeWarRole(
+      effectiveKingdom,
+      authService: _authService,
+      kingdomService: _kingdomService,
+    );
+
+    if (effectiveRole == null ||
+        (effectiveRole != AppRole.coordinator &&
+            effectiveRole != AppRole.kingdomOwner &&
+            effectiveRole != AppRole.assistantCoordinator)) {
+      throw UnauthorizedOperationException(
+        message:
+            'غير مصرح: لا يملك هذا الدور (${effectiveRole?.name ?? 'unauthenticated'}) صلاحية تعديل أو إضافة سجلات جيش المملكة.',
+        operation: 'saveNewRecord',
+        role: effectiveRole ?? AppRole.player,
+      );
+    }
+
     final all = await getAllRecords(
       userId: userId,
       kingdomNumber: effectiveKingdom,
@@ -377,15 +460,37 @@ class LocalCoordinatorArmyRepository implements CoordinatorArmyRepository {
       }
     }
 
-    all.removeWhere((r) => r.id == record.id);
-    all.insert(
-      0,
-      record.copyWith(
-        kingdomNumber: effectiveKingdom ?? record.kingdomNumber,
-        recordedAt: record.recordedAt.toUtc(),
-      ),
+    final toSave = record.copyWith(
+      kingdomNumber: effectiveKingdom ?? record.kingdomNumber,
+      recordedAt: record.recordedAt.toUtc(),
     );
+    all.removeWhere((r) => r.id == record.id);
+    all.insert(0, toSave);
     await _persistRecords(all, userId: userId, kingdomNumber: effectiveKingdom);
+    await _uploadRecordToCloud(toSave);
+  }
+
+  Future<void> _uploadRecordToCloud(CoordinatorArmyRecord record) async {
+    try {
+      final client = _activeClient;
+      if (client == null) return;
+      await client.from('coordinator_army_records').upsert({
+        'id': record.id,
+        'player_uid': record.playerUid,
+        'castle_name': record.castleName,
+        'kingdom_number': record.kingdomNumber,
+        'alliance_tag': record.allianceTag,
+        'combat_power': record.combatPower,
+        'troops': record.troops.toMap(),
+        'recorded_at': record.recordedAt.toUtc().toIso8601String(),
+        'revision_version': record.revisionVersion,
+        'parent_record_id': record.parentRecordId,
+        'corrected_by': record.correctedBy,
+        'correction_reason': record.correctionReason,
+      });
+    } catch (e) {
+      debugPrint('ℹ️ [CoordinatorArmyRepo] حفظ محلي ناجح، تعذر الرفع السحابي للسجل: $e');
+    }
   }
 
   @override

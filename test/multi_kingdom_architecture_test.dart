@@ -4,7 +4,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:intiqam_flutter/coordinator/models/coordinator_army_models.dart';
 import 'package:intiqam_flutter/coordinator/services/coordinator_army_repository.dart';
-import 'package:intiqam_flutter/core/errors/unauthorized_operation_exception.dart';
 import 'package:intiqam_flutter/core/services/cloud_data_sync_service.dart'
     hide SyncStatus;
 import 'package:intiqam_flutter/core/services/storage_scope_resolver.dart';
@@ -281,7 +280,6 @@ void main() {
             entryMode: EntryMode.afterInterval,
             coordinatorInstructions: 'تعليمات 800',
           ),
-          callerRole: AppRole.coordinator,
           kingdomNumber: 800,
         );
 
@@ -604,7 +602,6 @@ void main() {
             entryMode: EntryMode.afterInterval,
             coordinatorInstructions: 'تعليمات',
           ),
-          callerRole: AppRole.player,
         ),
         throwsA(isA<UnauthorizedOperationException>()),
       );

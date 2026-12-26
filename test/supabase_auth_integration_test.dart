@@ -8,7 +8,7 @@ import 'package:intiqam_flutter/auth/screens/supabase_auth_screen.dart';
 import 'package:intiqam_flutter/core/config/supabase_config.dart';
 import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 import 'package:intiqam_flutter/core/services/supabase_service.dart';
-import 'package:intiqam_flutter/coordinator/screens/coordinator_army_screen.dart';
+import 'package:intiqam_flutter/coordinator/screens/coordinator_workspace_screen.dart';
 import 'package:intiqam_flutter/home_screen.dart';
 import 'package:intiqam_flutter/kingdom/services/active_kingdom_service.dart';
 import 'package:intiqam_flutter/main_navigation_shell.dart';
@@ -119,12 +119,13 @@ void main() {
           AppRole.kingdomOwner,
           AppRole.coordinator,
           AppRole.assistantCoordinator,
+          AppRole.assistantKingdom,
           AppRole.player,
           AppRole.temporaryPlayer,
           AppRole.externalPlayer,
           AppRole.temporaryExternal,
         ];
-        expect(roles.length, 8);
+        expect(roles.length, 9);
       },
     );
   });
@@ -146,8 +147,8 @@ void main() {
 
         // التحقق من ظهور عنوان الواجهة ومعرف المشروع المستهدف
         expect(find.text('المصادقة والحساب السحابي'), findsOneWidget);
-        expect(find.text('ojvavmvpddswjbjxhjzh'), findsOneWidget);
-        expect(find.text('مشروع Supabase المعتمد:'), findsOneWidget);
+        expect(find.text('ojvavmvpddswjbjxhjzh'), findsNothing);
+        expect(find.text('حالة الخدمة السحابية:'), findsOneWidget);
 
         // التحقق من وجود تبويبي الدخول وإنشاء الحساب
         expect(find.text('تسجيل الدخول'), findsWidgets);
@@ -189,13 +190,17 @@ void main() {
         final openAuthBtn = find.byKey(const Key('open_supabase_auth_btn'));
         expect(openAuthBtn, findsOneWidget);
         expect(find.textContaining('المصادقة والحساب السحابي'), findsOneWidget);
-        expect(find.textContaining('ojvavmvpddswjbjxhjzh'), findsOneWidget);
+        expect(find.textContaining('اربط حسابك'), findsOneWidget);
 
         // فتح الشاشة
+        await tester.ensureVisible(openAuthBtn);
+        await tester.pumpAndSettle();
         await tester.tap(openAuthBtn);
         await tester.pumpAndSettle();
 
         expect(find.text('المصادقة والحساب السحابي'), findsOneWidget);
+        expect(find.textContaining('ojvavmvpddswjbjxhjzh'), findsNothing);
+        expect(find.text('حالة الخدمة السحابية:'), findsOneWidget);
       },
     );
 
@@ -218,20 +223,12 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // التوجه إلى قسم الحاسبات وبطاقة متابعة جيش المملكة
-        await tester.tap(find.text('حاسبات التطوير').first);
+        // التوجه إلى قسم تطوير القلعة والتأكد من إخفاء بطاقة المنسق عن اللاعب
+        await tester.tap(find.text('تطوير القلعة').first);
         await tester.pumpAndSettle();
 
-        final coordCard = find.byKey(const Key('coordinator_army_card'));
-        expect(coordCard, findsOneWidget);
-        await tester.tap(coordCard);
-        await tester.pumpAndSettle();
-
-        // التحقق من ظهور رسالة منع الوصول غير المصرح به
-        expect(
-          find.textContaining('هذه الشاشة مخصصة لمنسقي المملكة'),
-          findsOneWidget,
-        );
+        expect(find.byKey(const Key('coordinator_army_card')), findsNothing);
+        expect(find.byType(CoordinatorWorkspaceScreen), findsNothing);
       },
     );
   });
@@ -485,8 +482,8 @@ void main() {
             ),
           ),
         );
-        // التوجه إلى قسم الحاسبات وبطاقة متابعة جيش المملكة
-        await tester.tap(find.text('حاسبات التطوير').first);
+        // التوجه إلى قسم تطوير القلعة وبطاقة متابعة جيش المملكة
+        await tester.tap(find.text('تطوير القلعة').first);
         await tester.pumpAndSettle();
 
         final coordCard = find.byKey(const Key('coordinator_army_card'));
@@ -499,7 +496,7 @@ void main() {
           find.textContaining('هذه الشاشة مخصصة لمنسقي المملكة'),
           findsNothing,
         );
-        expect(find.byType(CoordinatorArmyScreen), findsOneWidget);
+        expect(find.byType(CoordinatorWorkspaceScreen), findsOneWidget);
       },
     );
   });

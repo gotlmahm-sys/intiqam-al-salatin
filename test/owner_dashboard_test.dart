@@ -44,16 +44,16 @@ void main() {
         await tester.pumpAndSettle();
 
         // 1. تحقق من العنوان والشارة
-        expect(find.text('لوحة مالك النظام (Owner Dashboard)'), findsOneWidget);
+        expect(find.text('لوحة المالك'), findsOneWidget);
 
         // 2. تحقق من شريط عزل المالك الصارم (Owner Isolation)
         expect(
-          find.textContaining('قاعدة عزل المالك (AI_RULES.md: §3)'),
+          find.textContaining('نطاق صلاحية المالك'),
           findsOneWidget,
         );
         expect(
           find.textContaining(
-            'يُحظر على المالك التدخل في قلاع وبيانات اللاعبين',
+            'دون التدخل في قلاع وبيانات اللاعبين',
           ),
           findsOneWidget,
         );
@@ -154,6 +154,10 @@ void main() {
     testWidgets(
       '4. Approves pending account, assigns role, and records audit trail',
       (tester) async {
+        tester.view.physicalSize = const Size(1280, 1000);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+
         final authService = SupabaseAuthService();
         final auditRepo = LocalAuditRepository();
 
@@ -191,6 +195,7 @@ void main() {
         // الضغط على زر الاعتماد والتفعيل
         final approveBtn = find.byKey(const Key('approve_user_pending-usr-99'));
         expect(approveBtn, findsOneWidget);
+        await tester.ensureVisible(approveBtn);
         await tester.tap(approveBtn);
         await tester.pumpAndSettle();
 
@@ -232,7 +237,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(OwnerDashboardScreen), findsOneWidget);
-        expect(find.text('لوحة مالك النظام (Owner Dashboard)'), findsOneWidget);
+        expect(find.text('لوحة المالك'), findsOneWidget);
       },
     );
   });

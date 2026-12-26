@@ -4,15 +4,17 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../auth/models/approval_models.dart';
+import '../../auth/services/hierarchical_invite_service.dart';
 import '../../auth/services/kingdom_approval_service.dart';
 import '../../coordinator/models/coordinator_army_models.dart';
-import '../../coordinator/screens/coordinator_admin_panel.dart';
+import '../../coordinator/screens/coordinator_workspace_screen.dart';
 import '../../coordinator/services/coordinator_army_repository.dart';
 import '../../coordinator/widgets/coordinator_data_requests_panel.dart';
 import '../../core/services/supabase_auth_service.dart';
 import '../../core/services/supabase_service.dart';
 import '../../core/widgets/platform_top_header.dart';
 import '../../kingdom/services/active_kingdom_service.dart';
+import '../../profile/services/player_profile_repository.dart';
 import '../../rbac/models/rbac_models.dart';
 import '../../theme.dart';
 import '../../war/screens/war_management_screen.dart';
@@ -57,6 +59,7 @@ class _KingdomOwnerDashboardScreenState
   List<KingdomJoinRequest> _pendingJoinRequests = [];
   bool _isLoading = true;
   bool _isLoadingJoinRequests = false;
+  bool _joinRequestsOpen = true;
 
   @override
   void initState() {
@@ -176,9 +179,11 @@ class _KingdomOwnerDashboardScreenState
     try {
       final requests = await KingdomApprovalService.instance
           .fetchPendingJoinRequestsForKingdom(_effectiveKingdom);
+      final isOpen = await _authService.isJoinRequestsOpen(_effectiveKingdom);
       if (mounted) {
         setState(() {
           _pendingJoinRequests = requests;
+          _joinRequestsOpen = isOpen;
           _isLoadingJoinRequests = false;
         });
       }
@@ -418,16 +423,14 @@ void _showAssignCoordinatorDialog() {
           ),
           IconButton(
             key: const Key('coordinator_admin_panel_btn'),
-            tooltip: 'لوحة إدارة المساعدين والدعوات',
+            tooltip: 'مساحة عمل المنسق والطاقم',
             icon: const Icon(Icons.admin_panel_settings_outlined),
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => CoordinatorAdminPanel(
+                  builder: (_) => CoordinatorWorkspaceScreen(
                     onToggleTheme: widget.onToggleTheme,
                     isDarkMode: widget.isDarkMode,
-                    kingdomId: 'k-$_effectiveKingdom',
-                    overrideRole: AppRole.kingdomOwner,
                   ),
                 ),
               );
@@ -444,6 +447,8 @@ void _showAssignCoordinatorDialog() {
         ],
         bottom: TabBar(
           controller: _tabController,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
           indicatorColor: AppColors.primaryBronze,
           labelColor: AppColors.primaryBronze,
           unselectedLabelColor: textMuted,
@@ -471,6 +476,7 @@ void _showAssignCoordinatorDialog() {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : TabBarView(
+              physics: const NeverScrollableScrollPhysics(),
               controller: _tabController,
               children: [
                 // 1. تبويب المنسقين والمساعدين
@@ -507,12 +513,27 @@ void _showAssignCoordinatorDialog() {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
             children: [
               const Text(
                 'المنسقون المعتمدون في المملكة',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+              OutlinedButton.icon(
+                key: const Key('ko_create_member_invite_btn'),
+                icon: const Icon(Icons.vpn_key_outlined, size: 16),
+                label: const Text('دعوة عضو'),
+                onPressed: _showCreateMemberInviteDialog,
+              ),
+              OutlinedButton.icon(
+                key: const Key('ko_level_bounds_btn'),
+                icon: const Icon(Icons.tune_outlined, size: 16),
+                label: const Text('حدود الماكس'),
+                onPressed: _showLevelBoundsDialog,
               ),
               ElevatedButton.icon(
                 key: const Key('assign_coordinator_btn'),
@@ -672,6 +693,34 @@ void _showAssignCoordinatorDialog() {
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          SwitchListTile(
+            key: const Key('ko_join_requests_open_switch'),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+            tileColor: cardBg,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+              side: BorderSide(color: borderColor),
+            ),
+            title: const Text(
+              'فتح طلبات الانضمام للمملكة',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+            ),
+            subtitle: Text(
+              _joinRequestsOpen
+                  ? 'طلبات الانضمام مفتوحة حالياً (بجانب أكواد الدعوة)'
+                  : 'طلبات الانضمام مغلقة — الدخول عبر أكواد الدعوة فقط',
+              style: TextStyle(fontSize: 11, color: textMuted),
+            ),
+            value: _joinRequestsOpen,
+            onChanged: (val) async {
+              setState(() => _joinRequestsOpen = val);
+              await _authService.setJoinRequestsOpen(
+                kingdomNumber: _effectiveKingdom,
+                isOpen: val,
+              );
+            },
+          ),
           const SizedBox(height: 14),
           if (_pendingJoinRequests.isEmpty)
             Container(
@@ -830,6 +879,217 @@ Widget _buildArmyOverviewTab(
           ),
         );
       },
+    );
+  }
+
+  Future<void> _showLevelBoundsDialog() async {
+    final repo = LocalPlayerProfileRepository();
+    final current = await repo.getLevelBounds();
+    if (!mounted) return;
+    final castleCtrl = TextEditingController(text: '${current.maxCastleLevel}');
+    final prestigeCtrl = TextEditingController(
+      text: '${current.maxPrestigeLevel}',
+    );
+    final gloryCtrl = TextEditingController(text: '${current.maxGloryLevel}');
+    final princeCtrl = TextEditingController(text: '${current.maxPrinceLevel}');
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تحديد حدود الماكس للمملكة'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                key: const Key('ko_max_castle_input'),
+                controller: castleCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'حد الماكس للقلعة (1–30)',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('ko_max_prestige_input'),
+                controller: prestigeCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'حد الماكس للهيبة (1–10)',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('ko_max_glory_input'),
+                controller: gloryCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'حد الماكس لمجد القلعة (1–70)',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('ko_max_prince_input'),
+                controller: princeCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'حد الماكس لمستوى الأمير (1–110)',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            key: const Key('ko_save_bounds_btn'),
+            onPressed: () async {
+              final next = current.copyWith(
+                maxCastleLevel:
+                    (int.tryParse(castleCtrl.text.trim()) ?? 30).clamp(1, 30),
+                maxPrestigeLevel:
+                    (int.tryParse(prestigeCtrl.text.trim()) ?? 10).clamp(1, 10),
+                maxGloryLevel:
+                    (int.tryParse(gloryCtrl.text.trim()) ?? 70).clamp(1, 70),
+                maxPrinceLevel:
+                    (int.tryParse(princeCtrl.text.trim()) ?? 110).clamp(1, 110),
+              );
+              await repo.saveLevelBounds(next);
+              if (ctx.mounted) Navigator.of(ctx).pop();
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('تم حفظ حدود الماكس للمملكة.')),
+                );
+              }
+            },
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showCreateMemberInviteDialog() {
+    final emailCtrl = TextEditingController();
+    AppRole selectedRole = AppRole.player;
+    int ttlHours = 48;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('إصدار دعوة عضو للمملكة'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                    labelText: 'البريد الإلكتروني للمدعو',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<AppRole>(
+                  initialValue: selectedRole,
+                  decoration: const InputDecoration(
+                    labelText: 'الدور الممنوح',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: AppRole.player, child: Text('لاعب')),
+                    DropdownMenuItem(
+                      value: AppRole.coordinator,
+                      child: Text('منسق'),
+                    ),
+                    DropdownMenuItem(
+                      value: AppRole.assistantCoordinator,
+                      child: Text('مساعد منسق'),
+                    ),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setDialogState(() => selectedRole = v);
+                  },
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int>(
+                  initialValue: ttlHours,
+                  decoration: const InputDecoration(
+                    labelText: 'مدة الصلاحية',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 24, child: Text('24 ساعة')),
+                    DropdownMenuItem(value: 48, child: Text('48 ساعة')),
+                    DropdownMenuItem(value: 168, child: Text('7 أيام')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setDialogState(() => ttlHours = v);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryBronze,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                final email = emailCtrl.text.trim();
+                if (email.isEmpty) return;
+                Navigator.pop(ctx);
+                try {
+                  final res = await HierarchicalInviteService.instance
+                      .kingdomOwnerCreateMemberInvitation(
+                        kingdomId: 'k-$_effectiveKingdom',
+                        kingdomNumber: _effectiveKingdom,
+                        targetEmail: email,
+                        targetRole: selectedRole,
+                        ttlHours: ttlHours,
+                      );
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'تم إصدار الدعوة بنجاح. الرمز: ${res.rawToken}',
+                      ),
+                    ),
+                  );
+                } catch (e) {
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('تعذر إصدار الدعوة: $e'),
+                      backgroundColor: AppColors.statusDanger,
+                    ),
+                  );
+                }
+              },
+              child: const Text('إصدار الدعوة'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

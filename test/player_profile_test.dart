@@ -102,7 +102,7 @@ void main() {
 
         await repo.saveProfile(updated);
 
-        final retrieved = await repo.getProfile();
+        final retrieved = await repo.getProfile(kingdomNumber: 777);
         expect(retrieved.castleName, 'صقر قريش');
         expect(retrieved.kingdomNumber, 777);
         expect(retrieved.allianceTag, 'LEGEND');
@@ -121,46 +121,31 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // التحقق من ظهور رأس الملف وعناصر القلعة
-        expect(find.text('بيانات القلعة والمملكة والمنسق'), findsOneWidget);
+        // التحقق من ظهور الأقسام الأربعة فقط في رأس شاشة بيانات اللاعب
+        expect(find.byKey(const Key('profile_tab_castle')), findsOneWidget);
+        expect(find.byKey(const Key('profile_tab_resources')), findsOneWidget);
+        expect(find.byKey(const Key('profile_tab_speedups')), findsOneWidget);
+        expect(find.byKey(const Key('profile_tab_army')), findsOneWidget);
         expect(find.text('اسم القلعة'), findsOneWidget);
 
         // التبديل إلى قسم الموارد
-        final resourcesTab = find.text('الموارد');
-        expect(resourcesTab, findsOneWidget);
-        await tester.tap(resourcesTab);
+        await tester.tap(find.byKey(const Key('profile_tab_resources')));
         await tester.pumpAndSettle();
 
-        expect(
-          find.text(
-            'أرصدة الموارد السبعة (الشريط العلوي، الحقيبة، والمتاح الفعلي)',
-          ),
-          findsOneWidget,
-        );
-        expect(find.text('القمح'), findsOneWidget);
-        expect(find.text('الفضة'), findsOneWidget);
+        expect(find.text('قمحة'), findsWidgets);
+        expect(find.text('فضة'), findsWidgets);
 
         // التبديل إلى قسم التسريعات
-        final speedupsTab = find.text('التسريعات');
-        expect(speedupsTab, findsOneWidget);
-        await tester.tap(speedupsTab);
+        await tester.tap(find.byKey(const Key('profile_tab_speedups')));
         await tester.pumpAndSettle();
 
-        expect(
-          find.text(
-            'مخزون فئات التسريع المعتمدة (الحر، التدريب، العلاج، وصناديق 2س)',
-          ),
-          findsOneWidget,
-        );
-        expect(find.text('صناديق 2س'), findsOneWidget);
+        expect(find.text('التسريعات الحرة'), findsOneWidget);
+        expect(find.text('صناديق الساعتين'), findsOneWidget);
 
         // التبديل إلى قسم الجيش
-        final troopsTab = find.text('الجيش');
-        expect(troopsTab, findsOneWidget);
-        await tester.tap(troopsTab);
+        await tester.tap(find.byKey(const Key('profile_tab_army')));
         await tester.pumpAndSettle();
 
-        expect(find.text('جدول الجيش الفعلي للقلعة'), findsOneWidget);
         expect(find.textContaining('مشاة'), findsWidgets);
         expect(find.textContaining('فرسان'), findsWidgets);
       },
@@ -169,7 +154,7 @@ void main() {
     testWidgets(
       '6. PlayerProfileScreen edits castle general info and persists changes',
       (tester) async {
-        tester.view.physicalSize = const Size(1280, 1200);
+        tester.view.physicalSize = const Size(1280, 1800);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.resetPhysicalSize);
 
@@ -181,16 +166,16 @@ void main() {
         await tester.pumpAndSettle();
 
         // Enter new castle name and UID
-        final nameInput = find.byKey(const Key('profile_castle_name_input'));
+        final nameInput = find.byKey(const Key('castle_name_field'));
         expect(nameInput, findsOneWidget);
         await tester.enterText(nameInput, 'قلعة السلطان الغازي');
 
-        final uidInput = find.byKey(const Key('profile_uid_input'));
+        final uidInput = find.byKey(const Key('castle_uid_field'));
         expect(uidInput, findsOneWidget);
         await tester.enterText(uidInput, 'UID_998877');
 
         // Tap save
-        final saveBtn = find.byKey(const Key('profile_save_btn'));
+        final saveBtn = find.byKey(const Key('save_castle_btn'));
         expect(saveBtn, findsOneWidget);
         await tester.ensureVisible(saveBtn);
         await tester.pumpAndSettle();
@@ -198,7 +183,9 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(
-          find.text('تم حفظ بيانات القلعة والمملكة بنجاح.'),
+          find.text(
+            'تم حفظ بيانات القلعة محلياً فقط (المزامنة السحابية غير مفعلة).',
+          ),
           findsOneWidget,
         );
 
@@ -232,7 +219,7 @@ void main() {
     });
 
     testWidgets(
-      '8. PlayerProfileScreen renders castle privacy toggle (REQ-42) and persists toggle changes',
+      '8. PlayerProfileScreen keeps header clean with only 4 sections and zero duplicate privacy/logout controls',
       (tester) async {
         tester.view.physicalSize = const Size(1280, 1200);
         tester.view.devicePixelRatio = 1.0;
@@ -245,52 +232,12 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // 1. مفتاح الخصوصية ظاهر في قسم بيانات القلعة
-        final privacySwitchFinder = find.byKey(
-          const Key('castle_privacy_switch'),
-        );
-        expect(privacySwitchFinder, findsOneWidget);
-        expect(
-          find.textContaining('خصوصية القلعة والمخزون (REQ-42)'),
-          findsOneWidget,
-        );
-
-        // الحالة الافتراضية مفعلة
-        Switch switchWidget = tester.widget<Switch>(privacySwitchFinder);
-        expect(switchWidget.value, isTrue);
-        expect(
-          find.textContaining('الخصوصية مفعلة: تُحجب بيانات القلعة والمخزون'),
-          findsOneWidget,
-        );
-
-        // 2. النقر لتعطيل الخصوصية
-        await tester.ensureVisible(privacySwitchFinder);
-        await tester.pumpAndSettle();
-        await tester.tap(privacySwitchFinder);
-        await tester.pumpAndSettle();
-
-        switchWidget = tester.widget<Switch>(privacySwitchFinder);
-        expect(switchWidget.value, isFalse);
-        expect(
-          find.textContaining('الخصوصية معطلة: يُسمح لمنسق المملكة بالاطلاع'),
-          findsOneWidget,
-        );
-
-        // 3. إدخال اسم القلعة وتأكيد الحفظ والتحقق من التخزين
-        final nameInput = find.byKey(const Key('profile_castle_name_input'));
-        await tester.ensureVisible(nameInput);
-        await tester.enterText(nameInput, 'قلعة الاختبار');
-        await tester.pumpAndSettle();
-
-        final saveBtn = find.byKey(const Key('profile_save_btn'));
-        await tester.ensureVisible(saveBtn);
-        await tester.pumpAndSettle();
-        await tester.tap(saveBtn);
-        await tester.pumpAndSettle();
-
-        final repo = LocalPlayerProfileRepository();
-        final saved = await repo.getProfile();
-        expect(saved.isPrivacyEnabled, isFalse);
+        expect(find.byKey(const Key('profile_tab_castle')), findsOneWidget);
+        expect(find.byKey(const Key('profile_tab_resources')), findsOneWidget);
+        expect(find.byKey(const Key('profile_tab_speedups')), findsOneWidget);
+        expect(find.byKey(const Key('profile_tab_army')), findsOneWidget);
+        expect(find.byKey(const Key('profile_top_logout_btn')), findsNothing);
+        expect(find.byKey(const Key('castle_privacy_switch')), findsNothing);
       },
     );
   });

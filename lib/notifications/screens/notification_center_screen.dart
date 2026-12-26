@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/services/supabase_auth_service.dart';
+import '../../features/services/unified_feature_service.dart';
 import '../../kingdom/widgets/kingdom_selector_widget.dart';
 import '../../profile/services/player_profile_repository.dart';
 import '../../theme.dart';
@@ -227,23 +229,85 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
   }
 
   Widget _buildFiltersBar(int unreadCount) {
-    return Container(
-      color: AppColors.darkSurface,
-      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            _buildFilterChip('all', 'الكل (${_notifications.length})'),
-            const SizedBox(width: 8),
-            _buildFilterChip('unread', 'غير مقروء ($unreadCount)'),
-            const SizedBox(width: 8),
-            _buildFilterChip('war', 'الحروب'),
-            const SizedBox(width: 8),
-            _buildFilterChip('shield', 'درع السلام'),
-          ],
+    final uid = SupabaseAuthService.instance.currentSession.userId;
+    final unifiedPendingReqs = uid.isNotEmpty
+        ? UnifiedFeatureService.instance.requests
+            .where((r) => r.targetUserId == uid && r.status == 'pending')
+            .toList()
+        : const [];
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (unifiedPendingReqs.isNotEmpty)
+          Container(
+            color: AppColors.lightPrimary.withValues(alpha: 0.1),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Column(
+              children: unifiedPendingReqs.map((req) {
+                final spec = UnifiedFeatureService.instance.getSpec(req.featureKey);
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  child: ListTile(
+                    title: Text(
+                      'طلب صلاحية: ${spec?.displayName ?? req.featureKey}',
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                    ),
+                    subtitle: Text(
+                      'من: ${req.requesterName} • المستوى: ${req.requestedLevel == "edit" ? "تعديل" : "مشاهدة"}',
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextButton(
+                          onPressed: () async {
+                            await UnifiedFeatureService.instance.respondToShareRequest(
+                              requestId: req.id,
+                              responderUserId: uid,
+                              approve: false,
+                            );
+                            if (mounted) setState(() {});
+                          },
+                          child: const Text('رفض', style: TextStyle(color: AppColors.statusDanger)),
+                        ),
+                        ElevatedButton(
+                          onPressed: () async {
+                            await UnifiedFeatureService.instance.respondToShareRequest(
+                              requestId: req.id,
+                              responderUserId: uid,
+                              approve: true,
+                            );
+                            if (mounted) setState(() {});
+                          },
+                          child: const Text('موافقة'),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        Container(
+          color: AppColors.darkSurface,
+          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _buildFilterChip('all', 'الكل (${_notifications.length})'),
+                const SizedBox(width: 8),
+                _buildFilterChip('unread', 'غير مقروء ($unreadCount)'),
+                const SizedBox(width: 8),
+                _buildFilterChip('war', 'الحروب'),
+                const SizedBox(width: 8),
+                _buildFilterChip('shield', 'درع السلام'),
+              ],
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 

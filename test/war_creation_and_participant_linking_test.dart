@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,12 +12,22 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('War Creation & Participant Linking Tests (إنشاء الحروب وربط المشاركين ومنع التكرار)', () {
-    setUp(() {
+    setUp(() async {
+    await SupabaseAuthService.instance.setSessionForTesting(
+      const UserSessionState(
+        userId: 'coord_test_user',
+        email: 'coord@kingdom.com',
+        primaryRole: AppRole.coordinator,
+        isOwner: false,
+        accountStatus: AccountStatus.active,
+        rawRoles: ['coordinator'],
+      ),
+    );
       SharedPreferences.setMockInitialValues({});
     });
 
     testWidgets(
-      'Empty State displays role guidance and allows switching to coordinator',
+      'Empty State displays role guidance without demo or test role-switch buttons',
       (tester) async {
         tester.view.physicalSize = const Size(1200, 1800);
         tester.view.devicePixelRatio = 1.0;
@@ -36,78 +47,15 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // التحقق من ظهور بطاقة التوجيه وشرح الدور
         expect(find.text('لا توجد حروب مسجلة حالياً'), findsOneWidget);
         expect(find.textContaining('دورك الحالي: لاعب'), findsOneWidget);
         expect(
           find.byKey(const Key('switch_to_coordinator_test_btn')),
-          findsOneWidget,
+          findsNothing,
         );
-        expect(find.byKey(const Key('setup_demo_war_btn')), findsOneWidget);
-
-        // الضغط على زر التبديل لدور المنسق
-        await tester.tap(
-          find.byKey(const Key('switch_to_coordinator_test_btn')),
-        );
-        await tester.pumpAndSettle();
-
-        // التحقق من تفعيل دور المنسق وظهور زر إنشاء معركة جديدة
-        expect(find.byKey(const Key('create_first_war_btn')), findsOneWidget);
+        expect(find.byKey(const Key('setup_demo_war_btn')), findsNothing);
       },
     );
-
-    testWidgets('One-click Isolated Demo War Setup and Cleanup Lifecycle', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(1200, 1800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-
-      final repo = LocalWarRepository();
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: WarManagementScreen(
-            repository: repo,
-            overrideRole: AppRole.player,
-            isDarkMode: false,
-            onToggleTheme: () {},
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // الضغط على زر تهيئة معركة تجريبية معزولة
-      await tester.tap(find.byKey(const Key('setup_demo_war_btn')));
-      await tester.pumpAndSettle();
-
-      // التحقق من إنشاء الحرب وتوليد شريط المعركة التجريبية المعزولة
-      expect(find.byKey(const Key('delete_demo_war_btn')), findsOneWidget);
-      expect(find.textContaining('معركة تجريبية معزولة'), findsWidgets);
-
-      // التحقق من أن المشاركين تم ربطهم
-      await tester.tap(find.text('المشاركون والميزانية'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('فارس المملكة (اختبار)'), findsOneWidget);
-      expect(find.text('صقر الصحراء (تعزيز خارجي)'), findsOneWidget);
-
-      // تنظيف وحذف معركة الاختبار
-      await tester.tap(find.byKey(const Key('delete_demo_war_btn')));
-      await tester.pumpAndSettle();
-
-      // تأكيد الحذف
-      expect(
-        find.text('تأكيد الحذف والمسح'),
-        findsNothing,
-      ); // الحوار بعنوان "حذف معركة الاختبار"
-      expect(find.text('حذف معركة الاختبار'), findsOneWidget);
-      await tester.tap(find.text('حذف وتنظيف'));
-      await tester.pumpAndSettle();
-
-      // التحقق من تفريغ المعركة والعودة للبطاقة التوجيهية
-      expect(find.byKey(const Key('delete_demo_war_btn')), findsNothing);
-    });
 
     testWidgets(
       'Duplicate Participant Linking Prevention (منع إضافة اللاعب مرتين)',
@@ -129,7 +77,7 @@ void main() {
           graceMinutes: 10,
           entryMode: EntryMode.afterInterval,
         );
-        await repo.saveWar(war, callerRole: AppRole.coordinator);
+        await repo.saveWar(war);
         await repo.generateDefaultIntervals(war);
 
         // إضافة مشارك أول
@@ -159,8 +107,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // الذهاب إلى المشاركين
-        await tester.tap(find.text('المشاركون والميزانية'));
+        // الذهاب إلى المشاركين عبر أيقونة مملكتي
+        await tester.tap(find.byKey(const Key('war_hub_kingdom_icon')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('kingdom_sub_groups_btn')));
         await tester.pumpAndSettle();
 
         // فتح حوار إضافة مشارك عبر الـ FAB

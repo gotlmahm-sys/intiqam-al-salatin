@@ -10,7 +10,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../rbac/models/rbac_models.dart';
 import '../config/supabase_config.dart';
 import 'supabase_service.dart';
-import 'realistic_test_environment_service.dart';
 
 /// حالة حساب المستخدم المعتمدة في الخادم
 enum AccountStatus {
@@ -132,6 +131,20 @@ class InvitationRecord {
   final DateTime? revokedAt;
   final String createdBy;
   final DateTime createdAt;
+  final String? inviteeName;
+  final String? inviteeGameUid;
+  final String? kingdomName;
+  final int? kingdomNumber;
+  final String? leaderLineId;
+  final String? leaderWhatsapp;
+  final String? leaderQrCodeUrl;
+  final String? leaderNotes;
+  final int? maxUsers;
+  final int? maxCoordinators;
+  final int? maxAssistants;
+  final int? maxPlayers;
+  final int? maxActiveInvitations;
+  final int? defaultInviteTtlHours;
 
   const InvitationRecord({
     required this.id,
@@ -149,6 +162,20 @@ class InvitationRecord {
     this.revokedAt,
     required this.createdBy,
     required this.createdAt,
+    this.inviteeName,
+    this.inviteeGameUid,
+    this.kingdomName,
+    this.kingdomNumber,
+    this.leaderLineId,
+    this.leaderWhatsapp,
+    this.leaderQrCodeUrl,
+    this.leaderNotes,
+    this.maxUsers,
+    this.maxCoordinators,
+    this.maxAssistants,
+    this.maxPlayers,
+    this.maxActiveInvitations,
+    this.defaultInviteTtlHours,
   });
 
   bool get isExpired => DateTime.now().isAfter(expiresAt);
@@ -162,6 +189,20 @@ class InvitationRecord {
     bool? isRevoked,
     DateTime? revokedAt,
     String? targetCoordinatorId,
+    String? inviteeName,
+    String? inviteeGameUid,
+    String? kingdomName,
+    int? kingdomNumber,
+    String? leaderLineId,
+    String? leaderWhatsapp,
+    String? leaderQrCodeUrl,
+    String? leaderNotes,
+    int? maxUsers,
+    int? maxCoordinators,
+    int? maxAssistants,
+    int? maxPlayers,
+    int? maxActiveInvitations,
+    int? defaultInviteTtlHours,
   }) {
     return InvitationRecord(
       id: id,
@@ -179,6 +220,22 @@ class InvitationRecord {
       revokedAt: revokedAt ?? this.revokedAt,
       createdBy: createdBy,
       createdAt: createdAt,
+      inviteeName: inviteeName ?? this.inviteeName,
+      inviteeGameUid: inviteeGameUid ?? this.inviteeGameUid,
+      kingdomName: kingdomName ?? this.kingdomName,
+      kingdomNumber: kingdomNumber ?? this.kingdomNumber,
+      leaderLineId: leaderLineId ?? this.leaderLineId,
+      leaderWhatsapp: leaderWhatsapp ?? this.leaderWhatsapp,
+      leaderQrCodeUrl: leaderQrCodeUrl ?? this.leaderQrCodeUrl,
+      leaderNotes: leaderNotes ?? this.leaderNotes,
+      maxUsers: maxUsers ?? this.maxUsers,
+      maxCoordinators: maxCoordinators ?? this.maxCoordinators,
+      maxAssistants: maxAssistants ?? this.maxAssistants,
+      maxPlayers: maxPlayers ?? this.maxPlayers,
+      maxActiveInvitations:
+          maxActiveInvitations ?? this.maxActiveInvitations,
+      defaultInviteTtlHours:
+          defaultInviteTtlHours ?? this.defaultInviteTtlHours,
     );
   }
 }
@@ -322,6 +379,12 @@ class SupabaseAuthService {
     }
   }
 
+  /// تطبيق جلسة معاينة محلية معزولة (Demo Mode فقط — محظور عند تهيئة Supabase الحي)
+  Future<void> applyDemoSession(UserSessionState state) async {
+    if (SupabaseService.isInitialized) return;
+    _sessionNotifier.value = state;
+  }
+
   @visibleForTesting
   Future<void> setSessionForTesting(UserSessionState state) async {
     _sessionNotifier.value = state;
@@ -375,8 +438,16 @@ class SupabaseAuthService {
       return AppRole.player;
     }
 
-    // 3. في وضع عدم الاتصال الحصري / محاكاة التطوير المحلية (Offline Mock Simulation):
-    // قراءة الدور المحلي المحاكى لأغراض الاختبارات فقط
+    // 3. في وضع المعاينة المحلية فقط (LOCAL_DEV_PREVIEW=true) لأغراض الاختبار المحلي:
+    // في الإنتاج أو الوضع العادي لا يُسمح مطلقاً برفع الدور من SharedPreferences.
+    const isLocalDevPreview = bool.fromEnvironment(
+      'LOCAL_DEV_PREVIEW',
+      defaultValue: false,
+    );
+    if (!isLocalDevPreview) {
+      return AppRole.player;
+    }
+
     final prefs = await SharedPreferences.getInstance();
     final roleName =
         prefs.getString('local_rbac_current_role') ?? AppRole.player.name;
@@ -391,26 +462,6 @@ class SupabaseAuthService {
     required String email,
     required String password,
   }) async {
-    // 1. فحص حسابات بيئة الاختبار الواقعية المعتمدة
-    final testAcc = RealisticTestEnvironmentService.findTestAccountByEmail(
-      email,
-    );
-    if (testAcc != null) {
-      if (password != RealisticTestEnvironmentService.defaultTestPassword) {
-        throw Exception(
-          'بيانات الدخول غير صحيحة. كلمة المرور المعتمدة لحسابات الاختبار هي: ${RealisticTestEnvironmentService.defaultTestPassword}',
-        );
-      }
-      // تهيئة بيئة الاختبار تلقائياً لربط المملكة والبيانات
-      await RealisticTestEnvironmentService.instance
-          .seedRealisticTestEnvironment();
-      final testSession =
-          RealisticTestEnvironmentService.createSessionForTestAccount(testAcc);
-      _updateSession(testSession);
-      await _syncToLocalCache(testSession);
-      return testSession;
-    }
-
     final c = _client;
     if (c == null) {
       if (!SupabaseConfig.isConfigured) {
@@ -456,58 +507,33 @@ class SupabaseAuthService {
     }
   }
 
-  /// إنشاء حساب جديد (حسابات جديدة تكون بوضع pending_approval تلقائياً على الخادم)
+  /// إنشاء حساب جديد مدعو فقط: لا يتم إنشاء أي حساب قبل التحقق الخدمي من كود الدعوة.
   Future<UserSessionState> signUp({
     required String email,
     required String password,
     String? displayName,
+    String? invitationCode,
+    String? inGameUid,
     Map<String, dynamic>? userData,
   }) async {
-    final c = _client;
-    if (c == null) {
-      if (!SupabaseConfig.isConfigured) {
-        throw Exception(
-          'خدمة Supabase غير مهيأة (المفتاح العام SUPABASE_ANON_KEY مفقود). '
-          'يمكنك استخدام الوضع المحلي الآمن أو تزويد ملف .env.',
-        );
-      }
+    final code = invitationCode?.trim() ?? '';
+    if (code.isEmpty) {
       throw Exception(
-        'تعذر الاتصال بخدمة Supabase. يرجى التحقق من اتصالك بالإنترنت.',
+        'لا يمكن إنشاء حساب جديد بدون كود دعوة صالح. اطلب كوداً من Owner أو قائد المملكة.',
       );
     }
 
-    try {
-      final response = await c.auth.signUp(
-        email: email.trim(),
-        password: password,
-        data: {
-          if (displayName != null) 'full_name': displayName.trim(),
-          ...?userData,
-        },
-      );
-
-      final user = response.user;
-      if (user == null) {
-        throw Exception(
-          'تم إرسال طلب التسجيل. يرجى تأكيد البريد إذا كان مفعلاً.',
-        );
-      }
-
-      final state = await fetchUserSession(user.id, user.email ?? email);
-      _updateSession(state);
-      return state;
-    } on AuthException catch (e) {
-      debugPrint('Supabase Sign Up error: ${e.message}');
-      final msg = e.message.toLowerCase();
-      if (msg.contains('user already registered') ||
-          msg.contains('user_already_exists')) {
-        throw Exception('هذا البريد الإلكتروني مسجل مسبقاً.');
-      }
-      rethrow;
-    } catch (e) {
-      debugPrint('Unexpected sign up error: $e');
-      rethrow;
+    final reg = await registerWithInvitationCode(
+      rawCode: code,
+      email: email,
+      password: password,
+      displayName: displayName,
+      inGameUid: inGameUid,
+    );
+    if (!reg.success) {
+      throw Exception(reg.errorMessage ?? 'تعذر إتمام التسجيل برمز الدعوة.');
     }
+    return currentSession;
   }
 
   /// تسجيل الخروج
@@ -521,12 +547,21 @@ class SupabaseAuthService {
     await _syncToLocalCache(UserSessionState.empty());
   }
 
-  /// طلب إعادة تعيين كلمة المرور
+  /// طلب إعادة تعيين كلمة المرور عبر رابط آمن (دون كشف وجود الحساب من عدمه)
   Future<void> sendPasswordResetEmail(String email) async {
-    if (_client == null) {
+    final cleanEmail = email.trim();
+    if (cleanEmail.isEmpty) {
+      throw Exception('يرجى إدخال البريد الإلكتروني لإرسال رابط الاستعادة.');
+    }
+    if (_client == null || !SupabaseConfig.isConfigured) {
       throw Exception('خدمة Supabase السحابية غير مهيأة بعد.');
     }
-    await _client.auth.resetPasswordForEmail(email.trim());
+    try {
+      await _client.auth.resetPasswordForEmail(cleanEmail);
+    } catch (e) {
+      // عدم كشف وجود الحساب من عدمه في رسائل الاستعادة للمستخدم
+      debugPrint('Password reset request handled: $e');
+    }
   }
 
   /// تسجيل الدخول عبر Google
@@ -540,12 +575,20 @@ class SupabaseAuthService {
           _updateSession(state);
           return state;
         }
+        // على الويب قد يتم التوجيه لصفحة Google OAuth قبل عودة الجلسة
+        return UserSessionState.empty();
       } catch (e) {
         debugPrint('OAuth Google error: $e');
         rethrow;
       }
     }
-    // وضع المحاكاة / التطوير المحلي
+    const isLocalDevPreview = bool.fromEnvironment(
+      'LOCAL_DEV_PREVIEW',
+      defaultValue: false,
+    );
+    if (!isLocalDevPreview) {
+      throw Exception('خدمة تسجيل الدخول عبر Google غير مهيأة بعد.');
+    }
     const mockState = UserSessionState(
       userId: 'usr_google_mock',
       email: 'player.google@gmail.com',
@@ -571,12 +614,19 @@ class SupabaseAuthService {
           _updateSession(state);
           return state;
         }
+        return UserSessionState.empty();
       } catch (e) {
         debugPrint('OAuth Apple error: $e');
         rethrow;
       }
     }
-    // وضع المحاكاة / التطوير المحلي
+    const isLocalDevPreview = bool.fromEnvironment(
+      'LOCAL_DEV_PREVIEW',
+      defaultValue: false,
+    );
+    if (!isLocalDevPreview) {
+      throw Exception('خدمة تسجيل الدخول عبر Apple غير مهيأة بعد.');
+    }
     const mockState = UserSessionState(
       userId: 'usr_apple_mock',
       email: 'player.apple@icloud.com',
@@ -590,6 +640,10 @@ class SupabaseAuthService {
     _updateSession(mockState);
     return mockState;
   }
+
+  /// السماح بمحاكاة OTP في اختبارات الوحدة فقط (معطل افتراضياً في الإنتاج)
+  @visibleForTesting
+  static bool allowOfflineMockForTesting = false;
 
   /// إرسال رمز التحقق OTP لرقم الهاتف
   Future<bool> signInWithPhoneOtp(String phone) async {
@@ -643,7 +697,15 @@ class SupabaseAuthService {
       }
     }
 
-    // محاكاة نجاح OTP لرقم الهاتف دون إنشاء بريد وهمي
+    const isLocalDevPreview = bool.fromEnvironment(
+      'LOCAL_DEV_PREVIEW',
+      defaultValue: false,
+    );
+    if (!isLocalDevPreview && !allowOfflineMockForTesting) {
+      throw Exception('خدمة التحقق برقم الهاتف غير مهيأة بعد.');
+    }
+
+    // محاكاة نجاح OTP لرقم الهاتف في وضع المعاينة المحلية فقط
     final mockState = UserSessionState(
       userId: 'usr_phone_${cleanPhone.replaceAll('+', '')}',
       email: '', // لا ننشئ بريداً وهمياً إطلاقاً!
@@ -659,13 +721,23 @@ class SupabaseAuthService {
     return mockState;
   }
 
+  /// التحقق من سياسة كلمة المرور: 6 أحرف على الأقل مع السماح الكامل بالرموز الخاصة
+  /// (تتولى Supabase Auth التجزئة الآمنة تلقائياً دون تجزئة يدوية أو تخزين نص صريح)
+  static String? validatePasswordPolicy(String password) {
+    if (password.length < 6) {
+      return 'كلمة المرور يجب أن لا تقل عن 6 أحرف (يُسمح بالرموز الخاصة).';
+    }
+    return null;
+  }
+
   /// تغيير كلمة المرور للحساب الحالي
   Future<bool> changePassword({
     required String oldPassword,
     required String newPassword,
   }) async {
-    if (newPassword.length < 6) {
-      throw Exception('كلمة المرور الجديدة يجب أن لا تقل عن 6 أحرف');
+    final policyError = validatePasswordPolicy(newPassword);
+    if (policyError != null) {
+      throw Exception(policyError);
     }
     if (_client != null && SupabaseConfig.isConfigured) {
       try {
@@ -713,6 +785,111 @@ class SupabaseAuthService {
   final List<InvitationRecord> _localInvitations = [];
   final List<PendingApprovalUser> _localPendingUsers = [];
   final Map<String, List<GrantedAssistantPermission>> _localAssistantPerms = {};
+  final Map<String, ManagedKingdomRecord> _localKingdoms = {};
+  final Map<String, Set<String>> _localRegisteredUsersByKingdom = {};
+  final Map<String, Set<String>> _localRegisteredCoordsByKingdom = {};
+  final Map<String, Set<String>> _localRegisteredPlayersByKingdom = {};
+  final Map<String, Set<String>> _localRegisteredAssistantsByKingdom = {};
+  final Map<String, String> _localGameUidOwnerByUid = {};
+  final Map<String, String> _localGameUidConflicts = {};
+  final Map<int, bool> _localJoinRequestsOpen = {};
+
+  Map<String, String> get localGameUidConflicts =>
+      Map.unmodifiable(_localGameUidConflicts);
+
+  Future<bool> isJoinRequestsOpen(int kingdomNumber) async {
+    if (_client != null && SupabaseConfig.isConfigured) {
+      try {
+        final res = await _client
+            .from('kingdoms')
+            .select('join_requests_open')
+            .eq('kingdom_number', kingdomNumber)
+            .maybeSingle();
+        if (res != null && res['join_requests_open'] != null) {
+          return res['join_requests_open'] == true;
+        }
+      } catch (_) {}
+    }
+    if (_localJoinRequestsOpen.containsKey(kingdomNumber)) {
+      return _localJoinRequestsOpen[kingdomNumber]!;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool('intiqam_k${kingdomNumber}_join_requests_open') ?? true;
+  }
+
+  Future<void> setJoinRequestsOpen({
+    required int kingdomNumber,
+    required bool isOpen,
+  }) async {
+    _localJoinRequestsOpen[kingdomNumber] = isOpen;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('intiqam_k${kingdomNumber}_join_requests_open', isOpen);
+    if (_client != null && SupabaseConfig.isConfigured) {
+      try {
+        await _client
+            .from('kingdoms')
+            .update({'join_requests_open': isOpen})
+            .eq('kingdom_number', kingdomNumber);
+      } catch (_) {}
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchDuplicateUidNotifications() async {
+    if (_client != null && SupabaseConfig.isConfigured) {
+      try {
+        final res = await _client
+            .from('security_audit_log')
+            .select('id, action, target_user_id, details, created_at')
+            .eq('action', 'duplicate_game_uid_suspended')
+            .order('created_at', ascending: false)
+            .limit(20);
+        return (res as List)
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+      } catch (_) {}
+    }
+    return _localGameUidConflicts.entries
+        .map(
+          (e) => {
+            'game_uid': e.key,
+            'conflicting_user_id': e.value,
+            'original_user_id': _localGameUidOwnerByUid[e.key] ?? '',
+            'status': 'suspended_pending_owner_review',
+          },
+        )
+        .toList();
+  }
+
+  Future<List<Map<String, dynamic>>> fetchKingdomMembersByRole(
+    int kingdomNumber,
+  ) async {
+    if (_client != null && SupabaseConfig.isConfigured) {
+      try {
+        final res = await _client
+            .from('user_roles')
+            .select('user_id, role, profiles(display_name, in_game_uid)')
+            .eq('scope_kingdom_id', kingdomNumber.toString());
+        return (res as List).map((row) {
+          final prof = row['profiles'] as Map?;
+          return {
+            'user_id': row['user_id']?.toString() ?? '',
+            'role': row['role']?.toString() ?? 'player',
+            'name': prof?['display_name']?.toString() ?? 'عضو',
+            'uid': prof?['in_game_uid']?.toString() ?? '',
+          };
+        }).toList();
+      } catch (_) {}
+    }
+    return const [];
+  }
+
+  static const Set<String> operationalInviteRoles = {
+    'kingdom_owner',
+    'coordinator',
+    'assistant',
+    'assistant_coordinator',
+    'player',
+  };
 
   /// استهلاك رمز الدعوة أو الربط ذي الاستخدام الواحد
   Future<InvitationRedeemResult> redeemInvitationCode(String rawCode) async {
@@ -868,6 +1045,22 @@ class SupabaseAuthService {
               createdAt:
                   DateTime.tryParse(row['created_at']?.toString() ?? '') ??
                   DateTime.now(),
+              inviteeName: row['invitee_name']?.toString(),
+              inviteeGameUid: row['invitee_game_uid']?.toString(),
+              kingdomName: row['kingdom_name']?.toString(),
+              kingdomNumber: (row['kingdom_number'] as num?)?.toInt(),
+              leaderLineId: row['leader_line_id']?.toString(),
+              leaderWhatsapp: row['leader_whatsapp']?.toString(),
+              leaderQrCodeUrl: row['leader_qr_code_url']?.toString(),
+              leaderNotes: row['leader_notes']?.toString(),
+              maxUsers: (row['max_users'] as num?)?.toInt(),
+              maxCoordinators: (row['max_coordinators'] as num?)?.toInt(),
+              maxAssistants: (row['max_assistants'] as num?)?.toInt(),
+              maxPlayers: (row['max_players'] as num?)?.toInt(),
+              maxActiveInvitations:
+                  (row['max_active_invitations'] as num?)?.toInt(),
+              defaultInviteTtlHours:
+                  (row['default_invite_ttl_hours'] as num?)?.toInt(),
             );
           }).toList();
         }
@@ -914,19 +1107,506 @@ class SupabaseAuthService {
       }
     }
 
-    return [
-      {'id': 'coord-01', 'name': 'منسق المملكة 1 (افتراضي)'},
-      {'id': 'coord-02', 'name': 'منسق العمليات (احتياطي)'},
-    ];
+    final coords = <Map<String, String>>[];
+    final localIds = _localRegisteredCoordsByKingdom[kingdomId] ?? const {};
+    for (final uid in localIds) {
+      coords.add({'id': uid, 'name': uid});
+    }
+    if (currentSession.isAuthenticated &&
+        (currentSession.primaryRole == AppRole.coordinator ||
+            currentSession.primaryRole == AppRole.kingdomOwner) &&
+        !coords.any((c) => c['id'] == currentSession.userId)) {
+      coords.add({
+        'id': currentSession.userId,
+        'name': currentSession.displayName ?? currentSession.email,
+      });
+    }
+    return coords;
   }
 
-  /// توليد رمز دعوة قياسي (افتراضياً 7 أيام)
+  /// جلب قائمة الممالك المدارة (Owner)
+  Future<List<ManagedKingdomRecord>> fetchManagedKingdoms() async {
+    if (_client != null && SupabaseConfig.isConfigured) {
+      final res = await _client
+          .from('kingdoms')
+          .select(
+            'id, kingdom_number, name, kingdom_owner_id, max_users, max_coordinators, max_assistants, max_players, max_active_invitations, default_invite_ttl_hours, is_active, created_at',
+          )
+          .order('kingdom_number');
+      return (res as List)
+          .map((row) => ManagedKingdomRecord.fromMap(row as Map<String, dynamic>))
+          .toList();
+    }
+    return _localKingdoms.values.toList()
+      ..sort((a, b) => a.kingdomNumber.compareTo(b.kingdomNumber));
+  }
+
+  /// إنشاء أو تحديث مملكة وحصصها (Owner فقط)
+  Future<ManagedKingdomRecord> ownerUpsertKingdom({
+    required int kingdomNumber,
+    required String name,
+    int maxUsers = 200,
+    int maxCoordinators = 10,
+    int maxAssistants = 5,
+    int maxPlayers = 190,
+    int maxActiveInvitations = 50,
+    int defaultInviteTtlHours = 168,
+    bool isActive = true,
+  }) async {
+    if (currentSession.primaryRole != AppRole.owner) {
+      throw StateError('غير مصرح: إدارة الممالك والحصص محصورة بـ Owner فقط.');
+    }
+    if (kingdomNumber < 1 || name.trim().isEmpty) {
+      throw ArgumentError('رقم المملكة واسمها مطلوبان.');
+    }
+
+    if (_client != null && SupabaseConfig.isConfigured) {
+      final res = await _client.rpc(
+        'owner_upsert_kingdom',
+        params: {
+          'p_kingdom_number': kingdomNumber,
+          'p_name': name.trim(),
+          'p_max_users': maxUsers,
+          'p_max_coordinators': maxCoordinators,
+          'p_max_assistants': maxAssistants,
+          'p_max_players': maxPlayers,
+          'p_max_active_invitations': maxActiveInvitations,
+          'p_default_invite_ttl_hours': defaultInviteTtlHours,
+          'p_is_active': isActive,
+        },
+      );
+      return ManagedKingdomRecord.fromMap(
+        Map<String, dynamic>.from(res as Map),
+      );
+    }
+
+    final id = 'kd_$kingdomNumber';
+    final existing = _localKingdoms[id];
+    final record = ManagedKingdomRecord(
+      id: id,
+      kingdomNumber: kingdomNumber,
+      name: name.trim(),
+      kingdomOwnerId: existing?.kingdomOwnerId,
+      maxUsers: maxUsers,
+      maxCoordinators: maxCoordinators,
+      maxAssistants: maxAssistants,
+      maxPlayers: maxPlayers,
+      maxActiveInvitations: maxActiveInvitations,
+      defaultInviteTtlHours: defaultInviteTtlHours,
+      isActive: isActive,
+      createdAt: existing?.createdAt ?? DateTime.now().toUtc(),
+    );
+    _localKingdoms[id] = record;
+    return record;
+  }
+
+  /// جلب إحصائيات الحصص والحجز والاستهلاك للمملكة
+  Future<KingdomQuotaUsage> fetchKingdomQuotaUsage(String kingdomId) async {
+    if (_client != null && SupabaseConfig.isConfigured) {
+      final res = await _client.rpc(
+        'get_kingdom_quota_usage',
+        params: {'p_kingdom_id': kingdomId},
+      );
+      return KingdomQuotaUsage.fromMap(Map<String, dynamic>.from(res as Map));
+    }
+
+    final kingdom = _localKingdoms[kingdomId];
+    final now = DateTime.now().toUtc();
+    final invites = _localInvitations
+        .where((i) => i.kingdomId == kingdomId)
+        .toList();
+    final activeReserved = invites
+        .where(
+          (i) => !i.isUsed && !i.isRevokedStatus && i.expiresAt.isAfter(now),
+        )
+        .toList();
+    final consumed = invites.where((i) => i.isUsed).length;
+    final revokedOrExpired = invites
+        .where(
+          (i) => !i.isUsed && (i.isRevokedStatus || !i.expiresAt.isAfter(now)),
+        )
+        .length;
+
+    return KingdomQuotaUsage(
+      kingdomId: kingdomId,
+      kingdomNumber: kingdom?.kingdomNumber ?? 0,
+      maxUsers: kingdom?.maxUsers ?? 200,
+      maxCoordinators: kingdom?.maxCoordinators ?? 10,
+      maxAssistants: kingdom?.maxAssistants ?? 5,
+      maxPlayers: kingdom?.maxPlayers ?? 190,
+      maxActiveInvitations: kingdom?.maxActiveInvitations ?? 50,
+      defaultInviteTtlHours: kingdom?.defaultInviteTtlHours ?? 168,
+      registeredUsers: _localRegisteredUsersByKingdom[kingdomId]?.length ?? 0,
+      registeredCoordinators:
+          _localRegisteredCoordsByKingdom[kingdomId]?.length ?? 0,
+      registeredAssistants:
+          _localRegisteredAssistantsByKingdom[kingdomId]?.length ?? 0,
+      registeredPlayers:
+          _localRegisteredPlayersByKingdom[kingdomId]?.length ?? 0,
+      reservedActiveInvites: activeReserved.length,
+      reservedCoordinatorInvites: activeReserved
+          .where((i) => i.targetRole == 'coordinator')
+          .length,
+      reservedAssistantInvites: activeReserved
+          .where((i) => i.targetRole == 'assistant_kingdom')
+          .length,
+      reservedPlayerInvites: activeReserved
+          .where((i) => i.targetRole == 'player')
+          .length,
+      consumedInvites: consumed,
+      revokedOrExpiredInvites: revokedOrExpired,
+    );
+  }
+
+  /// فحص صلاحية كود الدعوة قبل إنشاء الحساب
+  Future<InvitationValidationResult> validateInvitationCode(
+    String rawCode,
+  ) async {
+    final trimmed = rawCode.trim();
+    if (trimmed.isEmpty) {
+      return const InvitationValidationResult(
+        valid: false,
+        error: 'يرجى إدخال رمز الدعوة.',
+      );
+    }
+
+    if (_client != null && SupabaseConfig.isConfigured) {
+      final res = await _client.rpc(
+        'validate_invitation_code',
+        params: {'p_raw_code': trimmed},
+      );
+      final map = Map<String, dynamic>.from(res as Map);
+      return InvitationValidationResult(
+        valid: map['valid'] == true,
+        targetRole: map['target_role']?.toString(),
+        kingdomId: map['kingdom_id']?.toString(),
+        kingdomNumber: (map['kingdom_number'] as num?)?.toInt(),
+        kingdomName: map['kingdom_name']?.toString(),
+        error: map['error']?.toString(),
+      );
+    }
+
+    final hash = sha256.convert(utf8.encode(trimmed)).toString();
+    final idx = _localInvitations.indexWhere(
+      (i) => i.rawCode == trimmed || i.codeHash == hash,
+    );
+    if (idx == -1) {
+      return const InvitationValidationResult(
+        valid: false,
+        error: 'رمز الدعوة غير صحيح أو غير موجود',
+      );
+    }
+    final invite = _localInvitations[idx];
+    if (invite.isRevokedStatus) {
+      return const InvitationValidationResult(
+        valid: false,
+        error: 'تم إلغاء هذا الرمز ولم يعد صالحاً',
+      );
+    }
+    if (invite.isUsed) {
+      return const InvitationValidationResult(
+        valid: false,
+        error: 'تم استخدام هذا الرمز مسبقاً ولا يمكن إعادة استخدامه',
+      );
+    }
+    if (invite.isExpired) {
+      return const InvitationValidationResult(
+        valid: false,
+        error: 'انتهت صلاحية هذا الرمز',
+      );
+    }
+    if (!operationalInviteRoles.contains(invite.targetRole)) {
+      return const InvitationValidationResult(
+        valid: false,
+        error: 'الدور المرتبط بهذه الدعوة غير متاح حالياً',
+      );
+    }
+    final kd = _localKingdoms[invite.kingdomId];
+    return InvitationValidationResult(
+      valid: true,
+      targetRole: invite.targetRole,
+      kingdomId: invite.kingdomId,
+      kingdomNumber: kd?.kingdomNumber,
+      kingdomName: kd?.name,
+    );
+  }
+
+  /// التسجيل الذري المعوض بالكود عبر Edge Function (يتحقق -> ينشئ حساب Auth -> يستهلك الكود -> يعوّض عند الفشل)
+  Future<InvitationRegistrationResult> registerWithInvitationCode({
+    required String rawCode,
+    required String email,
+    required String password,
+    String? displayName,
+    String? inGameUid,
+  }) async {
+    final cleanCode = rawCode.trim();
+    final cleanEmail = email.trim().toLowerCase();
+    final cleanGameUid = inGameUid?.trim();
+
+    final hasServer = _client != null && SupabaseConfig.isConfigured;
+    final validation = hasServer
+        ? const InvitationValidationResult(valid: true)
+        : await validateInvitationCode(cleanCode);
+    if (!validation.valid) {
+      return InvitationRegistrationResult(
+        success: false,
+        errorMessage: validation.error ?? 'رمز الدعوة غير صالح',
+      );
+    }
+
+    if (hasServer) {
+      final resp = await _client.functions.invoke(
+        'register-with-invitation',
+        body: {
+          'rawCode': cleanCode,
+          'email': cleanEmail,
+          'password': password,
+          if (displayName != null && displayName.trim().isNotEmpty)
+            'displayName': displayName.trim(),
+          if (cleanGameUid != null && cleanGameUid.isNotEmpty)
+            'inGameUid': cleanGameUid,
+        },
+      );
+      final data = resp.data is Map
+          ? Map<String, dynamic>.from(resp.data as Map)
+          : <String, dynamic>{};
+      if (resp.status >= 400 || data['success'] != true) {
+        return InvitationRegistrationResult(
+          success: false,
+          errorMessage:
+              data['error']?.toString() ?? 'تعذر إتمام التسجيل برمز الدعوة.',
+        );
+      }
+
+      // تسجيل الدخول الفعلي بالجلسة الجديدة بعد اكتمال الربط
+      await signInWithPassword(email: cleanEmail, password: password);
+      if (cleanGameUid != null && cleanGameUid.isNotEmpty) {
+        final claim = await claimGameUid(cleanGameUid);
+        if (!claim.success) {
+          return InvitationRegistrationResult(
+            success: false,
+            errorMessage: claim.errorMessage ?? 'تعذر ربط Game UID بالحساب.',
+          );
+        }
+      }
+      return InvitationRegistrationResult(
+        success: true,
+        userId: data['userId']?.toString(),
+        role: data['role']?.toString(),
+        kingdomId: data['kingdomId']?.toString(),
+        kingdomNumber: (data['kingdomNumber'] as num?)?.toInt(),
+      );
+    }
+
+    // التدفق المحلي المعوض للاختبارات
+    final localUserId = 'usr_${DateTime.now().microsecondsSinceEpoch}';
+    final previousSession = currentSession;
+    final targetRole = _parseRoleFromApiKey(validation.targetRole ?? 'player');
+    if (cleanGameUid != null && cleanGameUid.isNotEmpty) {
+      final existingOwner = _localGameUidOwnerByUid[cleanGameUid];
+      if (existingOwner != null && existingOwner != localUserId) {
+        return InvitationRegistrationResult(
+          success: false,
+          errorMessage:
+              'Game UID مستخدم بالفعل بحساب آخر. تم تعليق الربط للمراجعة وإشعار Owner.',
+        );
+      }
+      _localGameUidOwnerByUid[cleanGameUid] = localUserId;
+    }
+    await setSessionForTesting(
+      UserSessionState(
+        userId: localUserId,
+        email: cleanEmail,
+        displayName: displayName,
+        accountStatus: AccountStatus.active,
+        rawRoles: [validation.targetRole ?? 'player'],
+        primaryRole: targetRole,
+        isOwner: false,
+      ),
+    );
+
+    final redeem = await redeemInvitationCode(cleanCode);
+    if (!redeem.success) {
+      if (cleanGameUid != null && cleanGameUid.isNotEmpty) {
+        _localGameUidOwnerByUid.remove(cleanGameUid);
+      }
+      await setSessionForTesting(previousSession);
+      return InvitationRegistrationResult(
+        success: false,
+        errorMessage: redeem.errorMessage ?? 'فشل استهلاك كود الدعوة',
+      );
+    }
+
+    final kdId = redeem.kingdomId;
+    if (kdId != null) {
+      _localRegisteredUsersByKingdom.putIfAbsent(kdId, () => {}).add(localUserId);
+      if (redeem.role == 'coordinator') {
+        _localRegisteredCoordsByKingdom
+            .putIfAbsent(kdId, () => {})
+            .add(localUserId);
+      } else if (redeem.role == 'player') {
+        _localRegisteredPlayersByKingdom
+            .putIfAbsent(kdId, () => {})
+            .add(localUserId);
+      } else if (redeem.role == 'assistant_kingdom') {
+        _localRegisteredAssistantsByKingdom
+            .putIfAbsent(kdId, () => {})
+            .add(localUserId);
+      } else if (redeem.role == 'kingdom_owner') {
+        final existingKd = _localKingdoms[kdId];
+        if (existingKd != null) {
+          _localKingdoms[kdId] = existingKd.copyWith(kingdomOwnerId: localUserId);
+        }
+      }
+    }
+
+    return InvitationRegistrationResult(
+      success: true,
+      userId: localUserId,
+      role: redeem.role,
+      kingdomId: redeem.kingdomId,
+      kingdomNumber: validation.kingdomNumber,
+    );
+  }
+
+  AppRole _parseRoleFromApiKey(String key) {
+    switch (key) {
+      case 'owner':
+        return AppRole.owner;
+      case 'kingdom_owner':
+        return AppRole.kingdomOwner;
+      case 'coordinator':
+        return AppRole.coordinator;
+      case 'assistant':
+      case 'assistant_coordinator':
+        return AppRole.assistantCoordinator;
+      case 'assistant_kingdom':
+        return AppRole.assistantKingdom;
+      case 'temp_player':
+      case 'temporary_player':
+        return AppRole.temporaryPlayer;
+      case 'external_player':
+        return AppRole.externalPlayer;
+      case 'temporary_external':
+        return AppRole.temporaryExternal;
+      default:
+        return AppRole.player;
+    }
+  }
+
+  void _assertLocalQuotaAvailable({
+    required String kingdomId,
+    required String targetRole,
+  }) {
+    if (!operationalInviteRoles.contains(targetRole)) {
+      throw ArgumentError(
+        'الدور المستهدف ($targetRole) غير متاح في التشغيل الحالي.',
+      );
+    }
+    if (targetRole == 'kingdom_owner' &&
+        currentSession.primaryRole != AppRole.owner) {
+      throw StateError('لا يحق إلا لمالك النظام (Owner) إصدار دعوة قائد مملكة.');
+    }
+    final kingdom = _localKingdoms[kingdomId];
+    if (kingdom == null) return;
+    if (!const {
+      AppRole.owner,
+      AppRole.kingdomOwner,
+      AppRole.coordinator,
+    }.contains(currentSession.primaryRole)) {
+      throw StateError(
+        'غير مصرح: إنشاء الدعوات محصور بـ Owner أو قائد المملكة أو المنسق.',
+      );
+    }
+    if (!kingdom.isActive) {
+      throw StateError('المملكة موقوفة ولا يمكن إنشاء دعوات لها.');
+    }
+    if (targetRole == 'kingdom_owner' && kingdom.kingdomOwnerId != null) {
+      throw StateError('هذه المملكة لديها قائد معتمد بالفعل.');
+    }
+
+    final now = DateTime.now().toUtc();
+    final activeInvites = _localInvitations
+        .where(
+          (i) =>
+              i.kingdomId == kingdomId &&
+              !i.isUsed &&
+              !i.isRevokedStatus &&
+              i.expiresAt.isAfter(now),
+        )
+        .toList();
+    if (activeInvites.length >= kingdom.maxActiveInvitations) {
+      throw StateError(
+        'تم بلوغ الحد الأقصى للدعوات النشطة المسموحة للمملكة (${kingdom.maxActiveInvitations}).',
+      );
+    }
+    final regUsers = _localRegisteredUsersByKingdom[kingdomId]?.length ?? 0;
+    if (regUsers + activeInvites.length >= kingdom.maxUsers) {
+      throw StateError(
+        'تم بلوغ الحد الأقصى لإجمالي المستخدمين والمقاعد المحجوزة (${kingdom.maxUsers}).',
+      );
+    }
+    if (targetRole == 'coordinator') {
+      final regCoords = _localRegisteredCoordsByKingdom[kingdomId]?.length ?? 0;
+      final resCoords =
+          activeInvites.where((i) => i.targetRole == 'coordinator').length;
+      if (regCoords + resCoords >= kingdom.maxCoordinators) {
+        throw StateError(
+          'تم بلوغ حصة المنسقين للمملكة (${kingdom.maxCoordinators}).',
+        );
+      }
+    } else if (targetRole == 'assistant' ||
+        targetRole == 'assistant_coordinator') {
+      final regAssistants =
+          _localRegisteredAssistantsByKingdom[kingdomId]?.length ?? 0;
+      final resAssistants = activeInvites
+          .where(
+            (i) =>
+                i.targetRole == 'assistant' ||
+                i.targetRole == 'assistant_coordinator',
+          )
+          .length;
+      if (regAssistants + resAssistants >= kingdom.maxAssistants) {
+        throw StateError(
+          'تم بلوغ حصة المساعدين للمملكة (${kingdom.maxAssistants}).',
+        );
+      }
+    } else if (targetRole == 'player') {
+      final regPlayers =
+          _localRegisteredPlayersByKingdom[kingdomId]?.length ?? 0;
+      final resPlayers =
+          activeInvites.where((i) => i.targetRole == 'player').length;
+      if (regPlayers + resPlayers >= kingdom.maxPlayers) {
+        throw StateError(
+          'تم بلوغ حصة اللاعبين للمملكة (${kingdom.maxPlayers}).',
+        );
+      }
+    }
+  }
+
+  /// توليد رمز دعوة قياسي (افتراضياً 7 أيام) عبر RPC الذري المحمي بالحصص
   Future<InvitationRecord> createInvitation({
     required String targetRole,
     required String kingdomId,
     String? targetCoordinatorId,
     Duration duration = const Duration(days: 7),
+    String? inviteeName,
+    String? inviteeGameUid,
+    String? kingdomName,
+    int? kingdomNumber,
+    String? leaderLineId,
+    String? leaderWhatsapp,
+    String? leaderQrCodeUrl,
+    String? leaderNotes,
+    int? maxUsers,
+    int? maxCoordinators,
+    int? maxAssistants,
+    int? maxPlayers,
+    int? maxActiveInvitations,
+    int? defaultInviteTtlHours,
   }) async {
+    _assertLocalQuotaAvailable(kingdomId: kingdomId, targetRole: targetRole);
+
     final rand = Random.secure();
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     final rawCode = List.generate(
@@ -937,8 +1617,44 @@ class SupabaseAuthService {
     final expiresAt = DateTime.now().toUtc().add(duration);
     final creatorId = currentAuthUser?.id ?? 'local-coordinator';
 
+    String inviteId = 'inv-${DateTime.now().microsecondsSinceEpoch}';
+
+    if (_client != null && SupabaseConfig.isConfigured) {
+      final res = await _client.rpc(
+        'create_invitation_with_quota',
+        params: {
+          'p_kingdom_id': kingdomId,
+          'p_target_role': targetRole,
+          'p_code_hash': codeHash,
+          'p_expires_at': expiresAt.toIso8601String(),
+          'p_is_instant_token': false,
+          'p_target_coordinator_id':
+              (targetCoordinatorId != null && targetCoordinatorId.isNotEmpty)
+                  ? targetCoordinatorId
+                  : null,
+          'p_invitee_name': inviteeName,
+          'p_invitee_game_uid': inviteeGameUid,
+          'p_kingdom_name': kingdomName,
+          'p_kingdom_number': kingdomNumber,
+          'p_leader_line_id': leaderLineId,
+          'p_leader_whatsapp': leaderWhatsapp,
+          'p_leader_qr_code_url': leaderQrCodeUrl,
+          'p_leader_notes': leaderNotes,
+          'p_max_users': maxUsers,
+          'p_max_coordinators': maxCoordinators,
+          'p_max_assistants': maxAssistants,
+          'p_max_players': maxPlayers,
+          'p_max_active_invitations': maxActiveInvitations,
+          'p_default_invite_ttl_hours': defaultInviteTtlHours,
+        },
+      );
+      if (res is Map && res['id'] != null) {
+        inviteId = res['id'].toString();
+      }
+    }
+
     final record = InvitationRecord(
-      id: 'inv-${DateTime.now().millisecondsSinceEpoch}',
+      id: inviteId,
       rawCode: rawCode,
       codeHash: codeHash,
       targetRole: targetRole,
@@ -948,26 +1664,21 @@ class SupabaseAuthService {
       isInstantToken: false,
       createdBy: creatorId,
       createdAt: DateTime.now().toUtc(),
+      inviteeName: inviteeName,
+      inviteeGameUid: inviteeGameUid,
+      kingdomName: kingdomName,
+      kingdomNumber: kingdomNumber,
+      leaderLineId: leaderLineId,
+      leaderWhatsapp: leaderWhatsapp,
+      leaderQrCodeUrl: leaderQrCodeUrl,
+      leaderNotes: leaderNotes,
+      maxUsers: maxUsers,
+      maxCoordinators: maxCoordinators,
+      maxAssistants: maxAssistants,
+      maxPlayers: maxPlayers,
+      maxActiveInvitations: maxActiveInvitations,
+      defaultInviteTtlHours: defaultInviteTtlHours,
     );
-
-    if (_client != null && SupabaseConfig.isConfigured) {
-      try {
-        final insertData = <String, dynamic>{
-          'invitation_code_hash': codeHash,
-          'created_by': creatorId,
-          'target_role': targetRole,
-          'kingdom_id': kingdomId,
-          'expires_at': expiresAt.toIso8601String(),
-          'is_instant_token': false,
-        };
-        if (targetCoordinatorId != null && targetCoordinatorId.isNotEmpty) {
-          insertData['target_coordinator_id'] = targetCoordinatorId;
-        }
-        await _client.from('invitations').insert(insertData);
-      } catch (e) {
-        debugPrint('Supabase createInvitation error: $e');
-      }
-    }
     _localInvitations.add(record);
     return record;
   }
@@ -978,6 +1689,8 @@ class SupabaseAuthService {
     String targetRole = 'player',
     String? targetCoordinatorId,
   }) async {
+    _assertLocalQuotaAvailable(kingdomId: kingdomId, targetRole: targetRole);
+
     final rand = Random.secure();
     // رمز عددي مكون من 6 أرقام
     final rawCode = (100000 + rand.nextInt(900000)).toString();
@@ -986,8 +1699,30 @@ class SupabaseAuthService {
     final expiresAt = now.add(const Duration(minutes: 1));
     final creatorId = currentAuthUser?.id ?? 'local-coordinator';
 
+    String inviteId = 'fast-${now.microsecondsSinceEpoch}';
+
+    if (_client != null && SupabaseConfig.isConfigured) {
+      final res = await _client.rpc(
+        'create_invitation_with_quota',
+        params: {
+          'p_kingdom_id': kingdomId,
+          'p_target_role': targetRole,
+          'p_code_hash': codeHash,
+          'p_expires_at': expiresAt.toIso8601String(),
+          'p_is_instant_token': true,
+          'p_target_coordinator_id':
+              (targetCoordinatorId != null && targetCoordinatorId.isNotEmpty)
+                  ? targetCoordinatorId
+                  : null,
+        },
+      );
+      if (res is Map && res['id'] != null) {
+        inviteId = res['id'].toString();
+      }
+    }
+
     final record = InvitationRecord(
-      id: 'fast-${now.millisecondsSinceEpoch}',
+      id: inviteId,
       rawCode: rawCode,
       codeHash: codeHash,
       targetRole: targetRole,
@@ -998,27 +1733,63 @@ class SupabaseAuthService {
       createdBy: creatorId,
       createdAt: now,
     );
+    _localInvitations.add(record);
+    return record;
+  }
+
+  /// ربط Game UID فريد بالحساب مع تعليق التعارض للمراجعة بدلاً من حذف الحسابات.
+  Future<GameUidClaimResult> claimGameUid(String gameUid) async {
+    final clean = gameUid.trim();
+    if (clean.isEmpty) {
+      return const GameUidClaimResult(
+        success: false,
+        errorMessage: 'Game UID مطلوب.',
+      );
+    }
+    final userId = currentAuthUser?.id ?? currentSession.userId;
+    if (userId.isEmpty) {
+      return const GameUidClaimResult(
+        success: false,
+        errorMessage: 'يجب تسجيل الدخول أولاً لربط Game UID.',
+      );
+    }
 
     if (_client != null && SupabaseConfig.isConfigured) {
       try {
-        final insertData = <String, dynamic>{
-          'invitation_code_hash': codeHash,
-          'created_by': creatorId,
-          'target_role': targetRole,
-          'kingdom_id': kingdomId,
-          'expires_at': expiresAt.toIso8601String(),
-          'is_instant_token': true,
-        };
-        if (targetCoordinatorId != null && targetCoordinatorId.isNotEmpty) {
-          insertData['target_coordinator_id'] = targetCoordinatorId;
-        }
-        await _client.from('invitations').insert(insertData);
+        final res = await _client.rpc(
+          'claim_game_uid',
+          params: {'p_game_uid': clean},
+        );
+        final map = res is Map
+            ? Map<String, dynamic>.from(res)
+            : <String, dynamic>{};
+        return GameUidClaimResult(
+          success: map['success'] == true,
+          errorMessage: map['error']?.toString(),
+          requiresReview: map['requires_review'] == true,
+        );
       } catch (e) {
-        debugPrint('Supabase createFastLinkingCode error: $e');
+        final msg = e.toString().replaceAll('Exception:', '').trim();
+        return GameUidClaimResult(
+          success: false,
+          errorMessage: msg,
+          requiresReview: msg.contains('مستخدم') || msg.contains('مراجعة'),
+        );
       }
     }
-    _localInvitations.add(record);
-    return record;
+
+    final existingOwner = _localGameUidOwnerByUid[clean];
+    if (existingOwner != null && existingOwner != userId) {
+      _localGameUidConflicts[clean] = userId;
+      return const GameUidClaimResult(
+        success: false,
+        errorMessage:
+            'Game UID مستخدم بالفعل بحساب آخر. تم تعليق الربط للمراجعة وإشعار Owner.',
+        requiresReview: true,
+      );
+    }
+    _localGameUidOwnerByUid[clean] = userId;
+    return const GameUidClaimResult(success: true);
   }
 
   /// جلب المستخدمين قيد الاعتماد المعلق
@@ -1264,9 +2035,13 @@ class SupabaseAuthService {
         primaryRole = AppRole.kingdomOwner;
       } else if (rawRoles.contains('coordinator')) {
         primaryRole = AppRole.coordinator;
-      } else if (rawRoles.contains('assistant')) {
+      } else if (rawRoles.contains('assistant_kingdom')) {
+        primaryRole = AppRole.assistantKingdom;
+      } else if (rawRoles.contains('assistant') ||
+          rawRoles.contains('assistant_coordinator')) {
         primaryRole = AppRole.assistantCoordinator;
-      } else if (rawRoles.contains('temp_player')) {
+      } else if (rawRoles.contains('temp_player') ||
+          rawRoles.contains('temporary_player')) {
         primaryRole = AppRole.temporaryPlayer;
       } else if (rawRoles.contains('external_player')) {
         primaryRole = AppRole.externalPlayer;
@@ -1297,4 +2072,222 @@ class SupabaseAuthService {
       );
     }
   }
+}
+
+/// سجل مملكة مدارة وحصصها لدى Owner
+class ManagedKingdomRecord {
+  final String id;
+  final int kingdomNumber;
+  final String name;
+  final String? kingdomOwnerId;
+  final int maxUsers;
+  final int maxCoordinators;
+  final int maxAssistants;
+  final int maxPlayers;
+  final int maxActiveInvitations;
+  final int defaultInviteTtlHours;
+  final bool isActive;
+  final DateTime createdAt;
+
+  const ManagedKingdomRecord({
+    required this.id,
+    required this.kingdomNumber,
+    required this.name,
+    this.kingdomOwnerId,
+    this.maxUsers = 200,
+    this.maxCoordinators = 10,
+    this.maxAssistants = 5,
+    this.maxPlayers = 190,
+    this.maxActiveInvitations = 50,
+    this.defaultInviteTtlHours = 168,
+    this.isActive = true,
+    required this.createdAt,
+  });
+
+  ManagedKingdomRecord copyWith({
+    String? name,
+    String? kingdomOwnerId,
+    int? maxUsers,
+    int? maxCoordinators,
+    int? maxAssistants,
+    int? maxPlayers,
+    int? maxActiveInvitations,
+    int? defaultInviteTtlHours,
+    bool? isActive,
+  }) {
+    return ManagedKingdomRecord(
+      id: id,
+      kingdomNumber: kingdomNumber,
+      name: name ?? this.name,
+      kingdomOwnerId: kingdomOwnerId ?? this.kingdomOwnerId,
+      maxUsers: maxUsers ?? this.maxUsers,
+      maxCoordinators: maxCoordinators ?? this.maxCoordinators,
+      maxAssistants: maxAssistants ?? this.maxAssistants,
+      maxPlayers: maxPlayers ?? this.maxPlayers,
+      maxActiveInvitations: maxActiveInvitations ?? this.maxActiveInvitations,
+      defaultInviteTtlHours:
+          defaultInviteTtlHours ?? this.defaultInviteTtlHours,
+      isActive: isActive ?? this.isActive,
+      createdAt: createdAt,
+    );
+  }
+
+  factory ManagedKingdomRecord.fromMap(Map<String, dynamic> map) {
+    return ManagedKingdomRecord(
+      id: map['id']?.toString() ?? '',
+      kingdomNumber: (map['kingdom_number'] as num?)?.toInt() ?? 0,
+      name: map['name']?.toString() ?? '',
+      kingdomOwnerId: map['kingdom_owner_id']?.toString(),
+      maxUsers: (map['max_users'] as num?)?.toInt() ?? 200,
+      maxCoordinators: (map['max_coordinators'] as num?)?.toInt() ?? 10,
+      maxAssistants: (map['max_assistants'] as num?)?.toInt() ?? 5,
+      maxPlayers: (map['max_players'] as num?)?.toInt() ?? 190,
+      maxActiveInvitations:
+          (map['max_active_invitations'] as num?)?.toInt() ?? 50,
+      defaultInviteTtlHours:
+          (map['default_invite_ttl_hours'] as num?)?.toInt() ?? 168,
+      isActive: map['is_active'] != false,
+      createdAt:
+          DateTime.tryParse(map['created_at']?.toString() ?? '') ??
+          DateTime.now().toUtc(),
+    );
+  }
+}
+
+/// تفصيل الحصص والاستهلاك والحجز في المملكة
+class KingdomQuotaUsage {
+  final String kingdomId;
+  final int kingdomNumber;
+  final int maxUsers;
+  final int maxCoordinators;
+  final int maxAssistants;
+  final int maxPlayers;
+  final int maxActiveInvitations;
+  final int defaultInviteTtlHours;
+  final int registeredUsers;
+  final int registeredCoordinators;
+  final int registeredAssistants;
+  final int registeredPlayers;
+  final int reservedActiveInvites;
+  final int reservedCoordinatorInvites;
+  final int reservedAssistantInvites;
+  final int reservedPlayerInvites;
+  final int consumedInvites;
+  final int revokedOrExpiredInvites;
+
+  const KingdomQuotaUsage({
+    required this.kingdomId,
+    required this.kingdomNumber,
+    required this.maxUsers,
+    required this.maxCoordinators,
+    required this.maxAssistants,
+    required this.maxPlayers,
+    required this.maxActiveInvitations,
+    required this.defaultInviteTtlHours,
+    required this.registeredUsers,
+    required this.registeredCoordinators,
+    required this.registeredAssistants,
+    required this.registeredPlayers,
+    required this.reservedActiveInvites,
+    required this.reservedCoordinatorInvites,
+    required this.reservedAssistantInvites,
+    required this.reservedPlayerInvites,
+    required this.consumedInvites,
+    required this.revokedOrExpiredInvites,
+  });
+
+  int get remainingUsers =>
+      (maxUsers - registeredUsers - reservedActiveInvites).clamp(0, maxUsers);
+
+  int get remainingCoordinators =>
+      (maxCoordinators - registeredCoordinators - reservedCoordinatorInvites)
+          .clamp(0, maxCoordinators);
+
+  int get remainingAssistants =>
+      (maxAssistants - registeredAssistants - reservedAssistantInvites)
+          .clamp(0, maxAssistants);
+
+  int get remainingPlayers =>
+      (maxPlayers - registeredPlayers - reservedPlayerInvites)
+          .clamp(0, maxPlayers);
+
+  factory KingdomQuotaUsage.fromMap(Map<String, dynamic> map) {
+    return KingdomQuotaUsage(
+      kingdomId: map['kingdom_id']?.toString() ?? '',
+      kingdomNumber: (map['kingdom_number'] as num?)?.toInt() ?? 0,
+      maxUsers: (map['max_users'] as num?)?.toInt() ?? 200,
+      maxCoordinators: (map['max_coordinators'] as num?)?.toInt() ?? 10,
+      maxAssistants: (map['max_assistants'] as num?)?.toInt() ?? 5,
+      maxPlayers: (map['max_players'] as num?)?.toInt() ?? 190,
+      maxActiveInvitations:
+          (map['max_active_invitations'] as num?)?.toInt() ?? 50,
+      defaultInviteTtlHours:
+          (map['default_invite_ttl_hours'] as num?)?.toInt() ?? 168,
+      registeredUsers: (map['registered_users'] as num?)?.toInt() ?? 0,
+      registeredCoordinators:
+          (map['registered_coordinators'] as num?)?.toInt() ?? 0,
+      registeredAssistants:
+          (map['registered_assistants'] as num?)?.toInt() ?? 0,
+      registeredPlayers: (map['registered_players'] as num?)?.toInt() ?? 0,
+      reservedActiveInvites:
+          (map['reserved_active_invites'] as num?)?.toInt() ?? 0,
+      reservedCoordinatorInvites:
+          (map['reserved_coordinator_invites'] as num?)?.toInt() ?? 0,
+      reservedAssistantInvites:
+          (map['reserved_assistant_invites'] as num?)?.toInt() ?? 0,
+      reservedPlayerInvites:
+          (map['reserved_player_invites'] as num?)?.toInt() ?? 0,
+      consumedInvites: (map['consumed_invites'] as num?)?.toInt() ?? 0,
+      revokedOrExpiredInvites:
+          (map['revoked_or_expired_invites'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class InvitationValidationResult {
+  final bool valid;
+  final String? targetRole;
+  final String? kingdomId;
+  final int? kingdomNumber;
+  final String? kingdomName;
+  final String? error;
+
+  const InvitationValidationResult({
+    required this.valid,
+    this.targetRole,
+    this.kingdomId,
+    this.kingdomNumber,
+    this.kingdomName,
+    this.error,
+  });
+}
+
+class InvitationRegistrationResult {
+  final bool success;
+  final String? userId;
+  final String? role;
+  final String? kingdomId;
+  final int? kingdomNumber;
+  final String? errorMessage;
+
+  const InvitationRegistrationResult({
+    required this.success,
+    this.userId,
+    this.role,
+    this.kingdomId,
+    this.kingdomNumber,
+    this.errorMessage,
+  });
+}
+
+class GameUidClaimResult {
+  final bool success;
+  final String? errorMessage;
+  final bool requiresReview;
+
+  const GameUidClaimResult({
+    required this.success,
+    this.errorMessage,
+    this.requiresReview = false,
+  });
 }

@@ -553,4 +553,141 @@ class WarStatsEngine {
     }
     return value.toString();
   }
+
+  /// تقييم الاستهلاك وفق الأساليب الثلاثة المعتمدة دون اختراع معادلة للنمط المختلط:
+  /// 1. التراكمي من بداية الحرب (`cumulativeFromStart`)
+  /// 2. بين آخر إدخالين (`betweenLastTwoEntries`)
+  /// 3. النمط المختلط/الاحتياطي (`hybridOrFallback` - معلق لحين اعتماد القاعدة)
+  ///
+  /// يميّز بين: استهلاك فعلي، إضافة جديدة، تغير في المخزون، بيانات غير مدخلة (null)، وصفر فعلي (0).
+  /// لا يعتبر الفرق بين Snapshotين استهلاكاً خالصاً ما لم تتوفر معلومات الإضافات والحركات.
+  static WarConsumptionEvaluationResult evaluateConsumptionMode({
+    required WarConsumptionMode mode,
+    required double? baselineStock,
+    required double? previousStock,
+    required double? currentStock,
+    double? explicitAddedDuringWindow,
+    bool hasAdditionMovementInfo = false,
+  }) {
+    if (mode == WarConsumptionMode.hybridOrFallback) {
+      return const WarConsumptionEvaluationResult(
+        mode: WarConsumptionMode.hybridOrFallback,
+        classification: WarConsumptionClassification.unentered,
+        actualConsumption: null,
+        newAddition: null,
+        stockChange: null,
+        isPureConsumptionKnown: false,
+        isPendingProductDecision: true,
+        statusMessage:
+            'النمط المختلط أو الاحتياطي معلق لحين اعتماد معادلته في سجل القرارات.',
+      );
+    }
+
+    final referenceStock = mode == WarConsumptionMode.cumulativeFromStart
+        ? baselineStock
+        : previousStock;
+
+    if (referenceStock == null || currentStock == null) {
+      return WarConsumptionEvaluationResult(
+        mode: mode,
+        classification: WarConsumptionClassification.unentered,
+        actualConsumption: null,
+        newAddition: explicitAddedDuringWindow,
+        stockChange: null,
+        isPureConsumptionKnown: false,
+        isPendingProductDecision: false,
+        statusMessage: 'بيانات غير مدخلة — لا تُحتسب صفراً.',
+      );
+    }
+
+    final rawChange = currentStock - referenceStock;
+    final added = explicitAddedDuringWindow ?? 0.0;
+
+    if (rawChange > 0 && !hasAdditionMovementInfo) {
+      return WarConsumptionEvaluationResult(
+        mode: mode,
+        classification: WarConsumptionClassification.newAddition,
+        actualConsumption: null,
+        newAddition: rawChange,
+        stockChange: rawChange,
+        isPureConsumptionKnown: false,
+        isPendingProductDecision: false,
+        statusMessage: 'زيادة في المخزون (إضافة جديدة دون بيانات استهلاك خالصة).',
+      );
+    }
+
+    if (!hasAdditionMovementInfo) {
+      // الفرق بين Snapshotين بدون معلومات الإضافات والحركات يُسجل كتغير مخزون فقط
+      return WarConsumptionEvaluationResult(
+        mode: mode,
+        classification: rawChange == 0
+            ? WarConsumptionClassification.actualZero
+            : WarConsumptionClassification.stockChange,
+        actualConsumption: null,
+        newAddition: null,
+        stockChange: rawChange,
+        isPureConsumptionKnown: false,
+        isPendingProductDecision: false,
+        statusMessage:
+            'تغير في المخزون فقط؛ لا يُعامل كاستهلاك خالص لعدم توفر سجل الإضافات والحركات.',
+      );
+    }
+
+    // عند توفر معلومات الإضافات والحركات: الاستهلاك الفعلي = reference + added - current
+    final netConsumed = max(0.0, referenceStock + added - currentStock);
+    final classification = netConsumed == 0.0
+        ? (added > 0
+            ? WarConsumptionClassification.newAddition
+            : WarConsumptionClassification.actualZero)
+        : WarConsumptionClassification.actualConsumption;
+
+    return WarConsumptionEvaluationResult(
+      mode: mode,
+      classification: classification,
+      actualConsumption: netConsumed,
+      newAddition: added,
+      stockChange: rawChange,
+      isPureConsumptionKnown: true,
+      isPendingProductDecision: false,
+      statusMessage: netConsumed == 0.0
+          ? 'صفر فعلي في الاستهلاك.'
+          : 'استهلاك فعلي محسوب مع احتساب الإضافات والحركات.',
+    );
+  }
+}
+
+enum WarConsumptionMode {
+  cumulativeFromStart,
+  betweenLastTwoEntries,
+  hybridOrFallback,
+}
+
+enum WarConsumptionClassification {
+  actualConsumption,
+  newAddition,
+  stockChange,
+  unentered,
+  actualZero,
+}
+
+class WarConsumptionEvaluationResult {
+  final WarConsumptionMode mode;
+  final WarConsumptionClassification classification;
+  final double? actualConsumption;
+  final double? newAddition;
+  final double? stockChange;
+  final bool isPureConsumptionKnown;
+  final bool isPendingProductDecision;
+  final String statusMessage;
+
+  const WarConsumptionEvaluationResult({
+    required this.mode,
+    required this.classification,
+    required this.actualConsumption,
+    required this.newAddition,
+    required this.stockChange,
+    required this.isPureConsumptionKnown,
+    required this.isPendingProductDecision,
+    required this.statusMessage,
+  });
 }

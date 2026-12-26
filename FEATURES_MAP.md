@@ -1,6 +1,6 @@
 # FEATURES_MAP.md — الخريطة الهندسية الشاملة ومصفوفة التتبع للميزات
 
-> **الإصدار:** 3.0.0 (نوفمبر 2026)  
+> **الإصدار:** 3.1.0 (نوفمبر 2026 — تضمين مراجعة أمان شاملة وإصلاحات P0)  
 > **الحالة:** وثيقة معتمدة ومصدر الحقيقة للعلاقات الهندسية والتتبع الحي  
 > **المبدأ الأساسي:** ربط الميزات بالمجالات الوظيفية الاثني عشر، وتتبع: الميزة ← الأدوار ← ملفات الكود ← الخدمات والمستودعات ← جداول قاعدة البيانات ← الـ Migrations ← الاختبارات المعتمدة ← حالة التنفيذ الحقيقية وفق سلم الحالات الثماني.
 
@@ -15,7 +15,7 @@
 | **3. UI Only** | شاشة أو ويدجت بصرية مبنية ولكن بدون منطق أعمال حقيقي أو ربط بالبيانات. | مثل بطاقات المعاينة الاستعراضية القديمة. |
 | **4. Local Only** | تعمل محلياً بنقاء 100% (Pure Dart Engine) مع تخزين محلي بالمتصفح، دون حاجة للسيرفر. | مثل الحاسبات التكتيكية ومحولات التسريعات وإعدادات العرض. |
 | **5. Backend Pending** | النماذج ومنطق العميل مكتمل، مع وجود ملفات Migration محلية تنتظر التطبيق والتحقق على خادم Supabase الحي. | مثل جداول التطوير السحابية وقفل تسوية استهلاك الحروب. |
-| **6. Planned** | متطلب أساسي معتمد ضمن نطاق الـ MVP وينتظر التنفيذ في مرحلته المحددة. | معتمد في [MVP_IMPLEMENTATION_PLAN.md](file:///c:/Users/DELL/Desktop/انتقام%20جديد/MVP_IMPLEMENTATION_PLAN.md). |
+| **6. Planned** | متطلب أساسي معتمد ضمن نطاق الـ MVP وينتظر التنفيذ في مرحلته المحددة. | معتمد في [docs/product/IMPLEMENTATION_PLAN.md](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/IMPLEMENTATION_PLAN.md). |
 | **7. Deferred** | ميزة مفيدة تم تأجيلها صراحة بقرار المالك المعتمد لما بعد MVP لتسريع الإطلاق. | مثل المزادات وبوابات الدفع (D-107)، ونظام المعرفة المتقدم والـ OCR (D-108). |
 | **8. Future Vision** | فكرة استراتيجية وتجارية طويلة الأجل تتطلب بنية تحتية مستقلة وقياساً لتكاليف التشغيل. | مثل مشاركة البيانات المباشرة P2P، وتداول القلاع، واللغات المتعددة. |
 
@@ -194,22 +194,27 @@ graph TD
 * **المستخدمون والأدوار:** مالك النظام (`owner` للتحرير والنشر)، اللاعب (`player` للاستعراض والحساب).
 * **الوظيفة والـ Workflow:** تحرير وإدارة جداول التطوير، استيراد وتوليد جدول المارد 300 بموارده المفصلية واللهب، النشر السحابي، والحساب التراكمي والعكسي (Reachable Level).
 * **ملفات الكود الفعلية:**
-  - `lib/evolution/models/evolution_table_models.dart`
+  - `lib/evolution/models/evolution_table_models.dart` (`EvolutionTable`, `EvolutionTableVersion`, `EvolutionTableStatus.archived`)
   - `lib/owner/screens/evolution_table_editor_screen.dart`
-  - `lib/calculators/screens/evolution_calculator_screen.dart`
+  - `lib/owner/screens/owner_evolution_management_screen.dart` (المعاينة، سجل الإصدارات، النشر، والأرشفة)
+  - `lib/calculators/screens/evolution_calculator_screen.dart` (عرض الإصدار المنشور الثابت `vN`)
 * **الخدمات والمستودعات:**
   - `lib/evolution/services/evolution_calculation_service.dart`
   - `lib/evolution/services/titan_300_json_importer.dart`
-  - `lib/evolution/services/evolution_table_repository.dart`
-* **جداول قاعدة البيانات:** `public.evolution_tables`, `public.evolution_table_rows`.
-* **Migrations المرتبطة:** `supabase/migrations/20261126000000_evolution_tables_cloud_schema_and_rls.sql` (محلي غير مطبق على Supabase الحي بعد).
+  - `lib/evolution/services/evolution_table_repository.dart` (`LocalEvolutionTableRepository`, `OfflineFirstEvolutionTableRepository`)
+  - `lib/evolution/services/supabase_evolution_table_repository.dart`
+* **جداول قاعدة البيانات:** `public.evolution_categories`, `public.evolution_tables`, `public.evolution_table_versions`.
+* **Migrations المرتبطة:**
+  - `supabase/migrations/20261126000000_evolution_tables_cloud_schema_and_rls.sql` (محلي غير مطبق على Supabase الحي بعد)
+  - `supabase/migrations/20261130000001_evolution_table_versions_and_sync.sql` (محلي غير مطبق على Supabase الحي بعد)
 * **الاختبارات الموجودة:**
+  - `test/evolution_tables_versioning_and_sync_e2e_test.dart`
   - `test/evolution_tables_and_calculator_test.dart`
   - `test/titan_300_evolution_and_discount_test.dart`
   - `test/dynamic_evolution_and_custom_tables_test.dart`
   - `test/evolution_table_deep_integration_test.dart`
-* **النواقص والاعتماديات:** تطبيق الـ Migration على Supabase الحي وربط محرر الأونر بالسحابة.
-* **حالة التنفيذ الحقيقية:** **Backend Pending**.
+* **النواقص والاعتماديات:** تطبيق ملفي Migration المحليين على Supabase الحي بموافقة المالك الصريحة. تم عزل المسودات عن الإصدارات المنشورة وحذف `callerRole` وربط `OfflineFirstEvolutionTableRepository` في الواجهات (D-119).
+* **حالة التنفيذ الحقيقية:** **Backend Pending** (مكتمل محلياً وتطبيقياً؛ بانتظار تطبيق SQL الحي).
 
 ---
 
@@ -217,28 +222,34 @@ graph TD
 * **المستخدمون والأدوار:** المنسق، مساعد المنسق، اللاعب.
 * **الوظيفة والـ Workflow:** إنشاء المعركة، إعداد فترات الإدخال (`war_intervals`)، واجهة إدخال اللاعب الموجهة (`PlayerWarView`)، تسجيل لقطات الجيش، والقفل التفاؤلي (`version`).
 * **ملفات الكود الفعلية:**
-  - `lib/war/models/war_models.dart`
+  - `lib/war/models/war_models.dart` (`WarStatus`, `IntervalStatus`, `EntryReviewStatus`)
   - `lib/war/screens/war_management_screen.dart`
+  - `lib/war/widgets/coordinator_review_queue_panel.dart`
   - `lib/war/widgets/player_war_view.dart`
   - `lib/war/war_stats_engine.dart`
 * **الخدمات والمستودعات:**
   - `lib/war/services/war_repository.dart`
   - `lib/war/services/supabase_war_repository.dart`
   - `lib/war/services/offline_first_war_repository.dart`
-* **جداول قاعدة البيانات:** `public.wars`, `public.war_intervals`, `public.war_participants`, `public.war_entries`, `public.war_categories`.
+* **جداول قاعدة البيانات:** `public.wars`, `public.war_intervals`, `public.war_participants`, `public.war_entries`, `public.war_categories`, `public.coordinator_audit_logs`.
 * **Migrations المرتبطة:**
   - `20261012000000_consolidated_core_setup.sql`
   - `20261013000001_fix_wars_rls_and_delegated_approval.sql`
   - `20261029000000_wars_two_way_sync_schema.sql`
   - `20261029000001_player_inputs_and_approval_workflow.sql`
+  - `20261129000000_remove_wars_null_kingdom_rls_bypass.sql` (سد ثغرة `kingdom_id IS NULL` - محلي، بانتظار الاعتماد الحي)
+  - `20261130000000_wars_complete_lifecycle_schema_and_rls.sql` (مراجعة/رفض/أرشفة/تدقيق/تكرار منع الإدخال - محلي، بانتظار الاعتماد الحي)
 * **الاختبارات الموجودة:**
+  - `test/war_full_lifecycle_workspace_e2e_test.dart`
+  - `test/phase4_multirole_end_to_end_integration_test.dart`
   - `test/war_creation_and_participant_linking_test.dart`
   - `test/player_entry_lifecycle_e2e_test.dart`
   - `test/war_management_screen_test.dart`
   - `test/optimistic_locking_and_utc_sync_test.dart`
   - `test/war_sync_contracts_and_compatibility_test.dart`
-* **النواقص والاعتماديات:** توحيد مستودع الحروب في Online-First بالقفل التفاؤلي وتفكيك شاشة الحرب العملاقة.
-* **حالة التنفيذ الحقيقية:** **Partially Implemented**.
+  - `test/rbac_role_guard_and_isolation_test.dart`
+* **النواقص والاعتماديات:** تنفيذ الـ Migrations المحلية (`20261129000000`, `20261130000000`) على Supabase الحي بموافقة المالك وتفكيك ما تبقى من تبويبات `war_management_screen.dart`. **تم إغلاق ثغرات `callerRole` و`cacheRemoteWar`، وفصل مساحة عمل مراجعة المنسق (`CoordinatorReviewQueuePanel`) وقفل إدخال اللاعب المعتمد وإصلاح `kingdom_number` في `SupabaseWarRepository` وعزل القراءة عبر الممالك (`D-114`, `D-115`, `D-118`).**
+* **حالة التنفيذ الحقيقية:** **Backend Pending** (مكتمل تطبيقياً ومحلياً 100%؛ ينتظر تطبيق SQL الحي).
 
 ---
 
@@ -275,17 +286,19 @@ graph TD
 * **الخدمات والمستودعات:**
   - `lib/coordinator/services/coordinator_army_repository.dart`
   - `lib/coordinator/services/data_request_repository.dart`
-* **جداول قاعدة البيانات:** `public.war_entries`, `public.profiles`, `public.user_roles`, `public.coordinator_data_requests`, `public.coordinator_data_responses`.
+  - `lib/profile/services/player_coordinator_sharing_service.dart`
+* **جداول قاعدة البيانات:** `public.war_entries`, `public.profiles`, `public.user_roles`, `public.coordinator_data_requests`, `public.coordinator_data_responses`, `public.coordinator_army_records`.
 * **Migrations المرتبطة:**
   - `20261012000000_consolidated_core_setup.sql`
   - `20261013000000_unify_assistant_permissions.sql`
   - `20261126000001_coordinator_data_requests_and_responses.sql`
+  - **`20261129000001_coordinator_army_player_self_share_rls.sql` (مشاركة اللاعب عبر Sharing Service فقط - محلي، بانتظار الاعتماد الحي)**
 * **الاختبارات الموجودة:**
   - `test/phase3_multirole_workflow_and_requests_test.dart`
   - `test/coordinator_admin_and_permissions_test.dart`
   - `test/coordinator_army_test.dart`
   - `test/assistant_war_matrix_test.dart`
-* **النواقص والاعتماديات:** تطبيق ملف الترحيل السحابي على Supabase الحي عند توفر البيئة.
+* **النواقص والاعتماديات:** تطبيق ملف الترحيل السحابي على Supabase الحي عند توفر البيئة. **تم حصر مشاركة اللاعب في `PlayerCoordinatorSharingService` فقط وعزل `CoordinatorArmyRepository` عن كتابات اللاعب/المالك (D-116).**
 * **حالة التنفيذ الحقيقية:** **Implemented**.
 
 ---
@@ -364,14 +377,14 @@ graph TD
 | **حاسبة العلاج والمستشفى** | 5 | `lib/calculators/screens/healing_calculator_screen.dart`<br>`lib/calculators/healing_calculator_engine.dart` | Local Storage | `healing_calculator_screen_test.dart` | **Implemented** |
 | **حاسبة سرعة المسيرات** | 5 | `lib/calculators/screens/march_speedup_screen.dart`<br>`lib/calculators/march_speedup_calculator_engine.dart` | Local Storage | `military_engines_test.dart` | **Implemented** |
 | **حاسبة طاقة الوحوش** | 5 | `lib/calculators/screens/monster_energy_screen.dart`<br>`lib/calculators/monster_energy_calculator_engine.dart` | Local Storage | `advanced_calculators_and_join_requests_test.dart` | **Implemented** |
-| **جداول التطوير وتيتان 300** | 6 | `lib/owner/screens/evolution_table_editor_screen.dart`<br>`lib/evolution/services/evolution_calculation_service.dart` | `evolution_tables`<br>`evolution_table_rows` | `evolution_tables_and_calculator_test.dart`<br>`titan_300_evolution_and_discount_test.dart` | **Backend Pending** |
-| **إنشاء وفترات الحروب والتزامن** | 7 | `lib/war/screens/war_management_screen.dart`<br>`lib/war/services/supabase_war_repository.dart` | `wars`<br>`war_intervals`<br>`war_categories` | `war_creation_and_participant_linking_test.dart`<br>`war_sync_contracts_and_compatibility_test.dart` | **Partially Implemented** |
-| **إدخالات اللاعبين والاحتياطي** | 7 | `lib/war/widgets/player_war_view.dart`<br>`lib/war/services/war_repository.dart` | `war_entries` | `player_entry_lifecycle_e2e_test.dart`<br>`war_management_screen_test.dart` | **Partially Implemented** |
+| **جداول التطوير وتيتان 300 والإصدارات الثابتة** | 6 | `lib/owner/screens/evolution_table_editor_screen.dart`<br>`lib/owner/screens/owner_evolution_management_screen.dart`<br>`lib/calculators/screens/evolution_calculator_screen.dart`<br>`lib/evolution/services/supabase_evolution_table_repository.dart` | `evolution_categories`<br>`evolution_tables`<br>`evolution_table_versions` | `evolution_tables_versioning_and_sync_e2e_test.dart`<br>`evolution_tables_and_calculator_test.dart`<br>`titan_300_evolution_and_discount_test.dart` | **Backend Pending** |
+| **إنشاء وفترات الحروب والتزامن** | 7 | `lib/war/screens/war_management_screen.dart`<br>`lib/war/widgets/coordinator_review_queue_panel.dart`<br>`lib/war/services/supabase_war_repository.dart`<br>`lib/war/services/offline_first_war_repository.dart` | `wars`<br>`war_intervals`<br>`war_categories`<br>`coordinator_audit_logs` | `war_full_lifecycle_workspace_e2e_test.dart`<br>`phase4_multirole_end_to_end_integration_test.dart`<br>`war_creation_and_participant_linking_test.dart`<br>`rbac_role_guard_and_isolation_test.dart` | **Backend Pending** |
+| **إدخالات اللاعبين وقفل الاعتماد والتصحيح** | 7 | `lib/war/widgets/player_war_view.dart`<br>`lib/war/services/war_repository.dart` | `war_entries` | `war_full_lifecycle_workspace_e2e_test.dart`<br>`player_entry_lifecycle_e2e_test.dart`<br>`war_management_screen_test.dart` | **Implemented** |
 | **التسوية وقفل استهلاك الحرب** | 8 | `lib/war/services/war_repository.dart`<br>`lib/profile/services/speedup_consumption_repository.dart` | `war_settlements` | `war_consumption_settlement_test.dart`<br>`war_consumption_settlement_ui_test.dart` | **Backend Pending** |
 | **إحصائيات الحرب الحية** | 7 | `lib/war/war_stats_engine.dart` | Local / Cache | `war_stats_engine_test.dart` | **Implemented** |
 | **مؤقتات الحشود والقدرات** | 7 | `lib/war/screens/rally_timer_screen.dart`<br>`lib/war/widgets/super_ability_timer_widget.dart` | Local / Stream | `rally_timer_and_super_ability_test.dart` | **Implemented** |
 | **مستشار التشكيلات وتنبيهات الخصم**| 7 | `lib/war/screens/opponent_formation_advisor_screen.dart`<br>`lib/war/widgets/opponent_tactical_alerts_card.dart` | Local Cache | `opponent_formation_advisor_test.dart`<br>`war_simplified_experience_and_alerts_test.dart` | **Partially Implemented** |
-| **مصفوفة المنسق والإدخال بالنيابة** | 9 | `lib/war/screens/assistant_war_matrix_screen.dart`<br>`lib/coordinator/screens/coordinator_army_screen.dart` | `war_entries`<br>`profiles` | `assistant_war_matrix_test.dart`<br>`coordinator_army_test.dart` | **Implemented** |
+| **مصفوفة المنسق والإدخال بالنيابة** | 9 | `lib/war/screens/assistant_war_matrix_screen.dart`<br>`lib/coordinator/screens/coordinator_army_screen.dart`<br>`lib/profile/services/player_coordinator_sharing_service.dart` | `war_entries`<br>`profiles`<br>`coordinator_army_records` | `assistant_war_matrix_test.dart`<br>`coordinator_army_test.dart` | **Implemented** |
 | **سجل التدقيق الأمني والإشعارات**| 10 | `lib/notifications/screens/notification_center_screen.dart`<br>`lib/rbac/services/audit_repository.dart` | `notifications`<br>`security_audit_log` | `notification_center_test.dart`<br>`rbac_and_audit_test.dart` | **Implemented** |
 | **مكتبة المعرفة والـ OCR** | 11 | `lib/evolution/screens/knowledge_library_screen.dart`<br>`lib/evolution/services/ocr_text_parser.dart` | `knowledge_items`<br>`knowledge_attachments` | `knowledge_base_and_extraction_test.dart`<br>`ocr_and_table_management_test.dart` | **Deferred** |
 | **المزادات التكتيكية وسوق القلاع** | 12 | `lib/auctions/services/auction_service.dart`<br>`lib/marketplace/models/castle_listing_model.dart` | - | `tactical_auctions_test.dart`<br>`castle_marketplace_models_test.dart` | **Deferred** |
@@ -382,3 +395,19 @@ graph TD
 > * تم استئصال كافة البيانات الافتراضية والوهمية («سلطان المجد» و`77889900`) واعتماد حالة الإعداد الأولي الفارغة `PlayerProfile.empty()` مع بانر الترحيب والإعداد الأولي.
 > * تم تجهيز المعمارية لتعدد القلاع عبر `StorageScopeResolver(castleId)` دون كسر المفاتيح القائمة أو إنشاء جداول مبكرة.
 > * تم عزل الحسابات والأدوار المؤقتة والخارجية في `AuthGate`.
+>
+> **تحديث نوفمبر 2026 (إعادة التنظيم والتكامل الشامل):**
+> * **حصر الأدوار التشغيلية في 4 أدوار:** `owner`، `kingdom_owner`، `coordinator`، `player` مع عزل `assistantCoordinator` والأدوار المؤقتة/الخارجية في `AuthGate`.
+> * **سجل الميزات المركزي (`FeatureRegistryService`):** `lib/core/services/feature_registry_service.dart` + `lib/core/models/feature_registry_models.dart` + تبويب `OwnerDashboardScreen` (`Backend Pending` لحين تطبيق `20261130000003_feature_registry_and_evolution_targeting.sql`).
+> * **نظام الحصص والعضوية الأحادية والدعوات:** `20261130000002_kingdom_quotas_and_single_kingdom_invites.sql` + Edge Function `register-with-invitation` + عرض الحصص في `KingdomOwnerDashboardScreen` (`Backend Pending`).
+> * **دورة حياة حرب الممالك الكاملة (`War of Kingdoms`):** `WarLifecycleStage` (`draft -> setup -> preview -> approved -> published -> entry -> review -> close_intervals -> finish -> settlement -> archived`) + الحقول الديناميكية `entryFieldDefinitions` و`customFieldValues` (`20261130000004_war_of_kingdoms_schema_and_lifecycle.sql` — `Backend Pending`).
+
+
+---
+
+## تحديث الميزات الموحدة (2026-12-05 — Unified Feature Architecture)
+
+* **نواة الميزات الموحدة والصلاحيات الزمنية:** `lib/features/models/unified_feature_models.dart` + `lib/features/services/unified_feature_service.dart` + `lib/features/widgets/feature_shell_scaffold.dart` + `lib/features/screens/permission_center_screen.dart` + `lib/features/screens/gold_count_feature_screen.dart` + `lib/features/screens/active_marches_feature_screen.dart` + `lib/features/services/temporal_analysis_engine.dart` (مرتبطة بترحيلات Live `20261205000003`).
+* **الجداول الديناميكية وسجل الخصوم والتحليلات:** `lib/features/services/dynamic_war_tables_service.dart` + `lib/coordinator/screens/dynamic_table_designer_screen.dart` (مرتبطة بترحيلات Live `20261205000004`).
+* **تحسينات بيانات اللاعب والصناديق:** `lib/profile/widgets/safe_unsafe_boxes_panel.dart` داخل `PlayerResourceChestsView`، وفصل المدخل الخام والمضاعف في `PlayerArmySection`، وعرض/تعديل القلعة في `PlayerCastleSection`.
+* **أرشفة خارج المسار النشط:** تم نقل `MonthlyReportsScreen` و`SpeedupConverterScreen` (الواجهة فقط) إلى `archive_backup_20261205/phase7_removed/` مع بقاء `SpeedupConverterEngine` نشطاً.

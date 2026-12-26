@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,12 +7,8 @@ import 'package:intiqam_flutter/core/errors/unauthorized_operation_exception.dar
 import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 import 'package:intiqam_flutter/evolution/models/evolution_table_models.dart';
 import 'package:intiqam_flutter/evolution/services/evolution_calculation_service.dart';
-import 'package:intiqam_flutter/evolution/services/evolution_image_extraction_engine.dart';
 import 'package:intiqam_flutter/evolution/services/evolution_table_repository.dart';
 import 'package:intiqam_flutter/evolution/services/seed_titan_table_data.dart';
-import 'package:intiqam_flutter/evolution/widgets/reference_image_viewer_dialog.dart';
-import 'package:intiqam_flutter/owner/screens/owner_evolution_management_screen.dart';
-import 'package:intiqam_flutter/owner/screens/evolution_table_editor_screen.dart';
 import 'package:intiqam_flutter/calculators/screens/evolution_calculator_screen.dart';
 import 'package:intiqam_flutter/rbac/models/rbac_models.dart';
 
@@ -41,75 +36,6 @@ void main() {
   Widget buildTestableWidget(Widget child) {
     return MaterialApp(home: child, theme: ThemeData.dark());
   }
-
-  group(
-    '1. اختبارات استخراج البيانات من الصور (Image Extraction & Structure)',
-    () {
-      final engine = LocalEvolutionImageExtractionEngine();
-
-      test(
-        '1.1 استخراج جدول المارد لـ 350 متعدد الأعمدة والمجموعات المتكررة',
-        () async {
-          final fakeBytes = Uint8List.fromList([1, 2, 3, 4, 5]);
-          final candidate = await engine.extractTableFromImage(
-            imageBytes: fakeBytes,
-            fileName: 'titan_discount_350.jpg',
-            hintText: 'جدول المارد بالتخفيض ل 350',
-          );
-
-          expect(candidate.detectedTableName, contains('جدول المارد'));
-          expect(candidate.detectedEvolutionType, contains('المارد'));
-          expect(candidate.detectedResources, contains('اللهب'));
-          expect(
-            candidate.detectedLevelMeaning,
-            LevelCostMeaning.transitionToLevel,
-          );
-          expect(candidate.extractedRows.isNotEmpty, isTrue);
-
-          // التحقق من احتواء الاستخراج على كافة المستويات حتى 350
-          expect(candidate.extractedRows.any((r) => r.level == 350), isTrue);
-
-          // التحقق من رصد صفوف الإجمالي/المجاميع الفرعية كعلامات محطات (Milestones)
-          final milestone10 = candidate.extractedRows.firstWhere(
-            (r) => r.level == 10 && r.isMilestone,
-          );
-          expect(milestone10.costs['اللهب'], 180);
-
-          // المستوى الأول يحتوي على قيمة نصية (-)
-          final row1 = candidate.extractedRows.firstWhere((r) => r.level == 1);
-          expect(row1.textValues.isNotEmpty, isTrue);
-          expect(row1.textValues['اللهب'], '-');
-        },
-      );
-
-      test('1.2 رصد القيم غير المؤكدة ووضع علامة مراجعة للمالك', () async {
-        final fakeBytes = Uint8List.fromList([10, 20, 30]);
-        final candidate = await engine.extractTableFromImage(
-          imageBytes: fakeBytes,
-          fileName: 'unclear_table.png',
-          hintText: 'جدول غير واضح به تشويش',
-        );
-
-        // يجب أن تحتوي على صفوف بعلامة unconfirmed لمراجعة وتصحيح المالك
-        final unconfirmedRows = candidate.extractedRows
-            .where((r) => !r.isConfirmed)
-            .toList();
-        expect(unconfirmedRows.isNotEmpty, isTrue);
-        expect(unconfirmedRows.first.isConfirmed, isFalse);
-      });
-
-      test('1.3 دعم الجداول متعددة الموارد واستخراج صفوف الإجماليات بدقة', () {
-        final multiResRow = EvolutionTableRow(
-          level: 5,
-          costs: {'الذهب': 50000, 'اللهب': 300, 'الصلب': 1500},
-          isConfirmed: true,
-        );
-        expect(multiResRow.costs.length, 3);
-        expect(multiResRow.costs['الذهب'], 50000);
-        expect(multiResRow.isMilestone, isFalse);
-      });
-    },
-  );
 
   group(
     '2. اختبارات خوارزمية الحساب التراكمي (EvolutionCalculationService)',
@@ -282,7 +208,7 @@ void main() {
           );
 
           // المالك يحفظ القسم
-          await repo.saveCategory(newCategory, callerRole: AppRole.owner);
+          await repo.saveCategory(newCategory);
           final categories = await repo.getCategories();
           expect(categories.any((c) => c.id == 'cat_hero_rank'), isTrue);
 
@@ -319,13 +245,24 @@ void main() {
             ownerUserId: 'owner-test-id',
           );
 
-          await repo.saveTable(newTable, callerRole: AppRole.owner);
+          await repo.saveTable(newTable);
           final published = await repo.getPublishedTables();
           expect(published.any((t) => t.id == 'tbl_hero_1'), isTrue);
         },
       );
 
       test('3.2 رفض أي محاولة من دور اللاعب (Player) لإنشاء أو تعديل الجداول في طبقة البيانات', () async {
+        await SupabaseAuthService.instance.setSessionForTesting(
+          const UserSessionState(
+            userId: 'player-hack-test-id',
+            email: 'player@intiqam.com',
+            primaryRole: AppRole.player,
+            isOwner: false,
+            accountStatus: AccountStatus.active,
+            rawRoles: [],
+          ),
+        );
+
         final newCategory = EvolutionCategory(
           id: 'cat_hacked',
           name: 'قسم غير مصرح',
@@ -335,8 +272,7 @@ void main() {
 
         // دور اللاعب يستدعي حفظ القسم مباشرة
         expect(
-          () async =>
-              await repo.saveCategory(newCategory, callerRole: AppRole.player),
+          () async => await repo.saveCategory(newCategory),
           throwsA(isA<UnauthorizedOperationException>()),
         );
 
@@ -345,17 +281,13 @@ void main() {
 
         // دور اللاعب يستدعي حفظ الجدول مباشرة
         expect(
-          () async =>
-              await repo.saveTable(testTable, callerRole: AppRole.player),
+          () async => await repo.saveTable(testTable),
           throwsA(isA<UnauthorizedOperationException>()),
         );
 
         // دور اللاعب يستدعي حذف الجدول
         expect(
-          () async => await repo.deleteTable(
-            'titan_discount_350',
-            callerRole: AppRole.player,
-          ),
+          () async => await repo.deleteTable('titan_discount_350'),
           throwsA(isA<UnauthorizedOperationException>()),
         );
       });
@@ -370,7 +302,7 @@ void main() {
                 status: EvolutionTableStatus.draft,
               );
 
-          await repo.saveTable(draftTable, callerRole: AppRole.owner);
+          await repo.saveTable(draftTable);
 
           // اللاعب يطلب الجداول المنشورة
           final publishedTables = await repo.getPublishedTables();
@@ -427,101 +359,8 @@ void main() {
         expect(find.text('إجمالي تكلفة التطوير المطلوبة:'), findsOneWidget);
       },
     );
-
-    testWidgets(
-      '4.2 نافذة معاينة الصورة الأصلية مع التكبير والتصغير (ReferenceImageViewerDialog)',
-      (tester) async {
-        await tester.pumpWidget(
-          buildTestableWidget(
-            Builder(
-              builder: (ctx) => ElevatedButton(
-                onPressed: () {
-                  ReferenceImageViewerDialog.show(
-                    ctx,
-                    title: 'جدول المارد لـ 350',
-                    imageFileName: 'titan_discount_350.jpg',
-                  );
-                },
-                child: const Text('فتح الصورة'),
-              ),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        // فتح نافذة المعاينة
-        await tester.tap(find.text('فتح الصورة'));
-        await tester.pumpAndSettle();
-
-        // التحقق من ظهور النافذة مع أدوات التحكم
-        expect(
-          find.text('الصورة المرجعية: جدول المارد لـ 350'),
-          findsOneWidget,
-        );
-        expect(find.byType(InteractiveViewer), findsOneWidget);
-        expect(find.byTooltip('إغلاق'), findsOneWidget);
-        expect(find.byIcon(Icons.close), findsOneWidget);
-      },
-    );
-
-    testWidgets(
-      '4.3 شاشة إدارة جداول التطوير للمالك (OwnerEvolutionManagementScreen)',
-      (tester) async {
-        await tester.pumpWidget(
-          buildTestableWidget(
-            OwnerEvolutionManagementScreen(
-              onToggleTheme: () {},
-              isDarkMode: true,
-              repository: repo,
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        // التحقق من ظهور العنوان وأزرار الإدارة
-        expect(find.text('إدارة جداول التطوير والتكاليف'), findsOneWidget);
-        expect(find.byKey(const Key('create_category_btn')), findsOneWidget);
-        expect(
-          find.byKey(const Key('create_new_evolution_table_fab')),
-          findsOneWidget,
-        );
-
-        // التحقق من ظهور جدول المارد لـ 350 كجدول معتمد
-        expect(find.text('جدول المارد بالتخفيض لـ 350'), findsOneWidget);
-        expect(find.text('تطوير المارد'), findsWidgets);
-      },
-    );
-
-    testWidgets(
-      '4.4 محرر جداول التطوير للمالك (EvolutionTableEditorScreen) يعرض المستويات والتعديلات',
-      (tester) async {
-        final initialTable = SeedTitanTableData.createTitanDiscount350Table();
-        final categories = [SeedTitanTableData.titanCategory];
-
-        await tester.pumpWidget(
-          buildTestableWidget(
-            EvolutionTableEditorScreen(
-              initialTable: initialTable,
-              categories: categories,
-              repository: repo,
-              onSaved: () {},
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        // التحقق من عنوان المحرر وخيارات معنى المستوى
-        expect(find.textContaining('مراجعة وتعديل الجدول'), findsOneWidget);
-        expect(
-          find.byKey(const Key('meaning_transition_radio')),
-          findsOneWidget,
-        );
-        expect(find.byKey(const Key('meaning_itself_radio')), findsOneWidget);
-        expect(find.byKey(const Key('save_draft_table_btn')), findsOneWidget);
-        expect(find.byKey(const Key('publish_table_btn')), findsOneWidget);
-      },
-    );
   });
+
 
   group('5. اختبارات متطلبات تعديل ميزة جداول التطوير وحاسبة الترقية (Strict Requirements Suite)', () {
     late LocalEvolutionTableRepository repo;
@@ -530,7 +369,7 @@ void main() {
     setUp(() async {
       SharedPreferences.setMockInitialValues({});
       repo = LocalEvolutionTableRepository();
-      await repo.getAllTables(callerRole: AppRole.owner);
+      await repo.getAllTables();
     });
 
     test('5.1 يستطيع الـ Owner رفع صورتين وتسميتهما باسمين مختلفين وحفظهما باستقلالية', () async {
@@ -579,8 +418,8 @@ void main() {
         ownerUserId: 'owner-test-id',
       );
 
-      await repo.saveTable(table1, callerRole: AppRole.owner);
-      await repo.saveTable(table2, callerRole: AppRole.owner);
+      await repo.saveTable(table1);
+      await repo.saveTable(table2);
 
       final fetched1 = await repo.getTableById('table_owner_upload_1');
       final fetched2 = await repo.getTableById('table_owner_upload_2');
@@ -808,10 +647,20 @@ void main() {
     test(
       '5.11 لا يُسمح للاعب بتعديل الجداول وتُحرس الصلاحيات في طبقة البيانات',
       () async {
+        await SupabaseAuthService.instance.setSessionForTesting(
+          const UserSessionState(
+            userId: 'player-hack-test-id',
+            email: 'player@intiqam.com',
+            primaryRole: AppRole.player,
+            isOwner: false,
+            accountStatus: AccountStatus.active,
+            rawRoles: [],
+          ),
+        );
         final table = SeedTitanTableData.createTitanDiscount350Table();
 
         expect(
-          () async => await repo.saveTable(table, callerRole: AppRole.player),
+          () async => await repo.saveTable(table),
           throwsA(isA<UnauthorizedOperationException>()),
         );
 
@@ -819,49 +668,9 @@ void main() {
           () async => await repo.updateTableStatus(
             table.id,
             EvolutionTableStatus.hidden,
-            callerRole: AppRole.player,
           ),
           throwsA(isA<UnauthorizedOperationException>()),
         );
-      },
-    );
-
-    testWidgets(
-      '5.12 تظل الصورة الأصلية قابلة للعرض بعد اعتماد الجدول وفي الحاسبة والنتائج',
-      (tester) async {
-        await tester.pumpWidget(
-          buildTestableWidget(
-            EvolutionCalculatorScreen(
-              onToggleTheme: () {},
-              isDarkMode: true,
-              repository: repo,
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        // زر فتح الصورة الأصلية موجود في بطاقة الجدول
-        final viewImageBtn = find.byKey(const Key('calculator_view_image_btn'));
-        expect(viewImageBtn, findsOneWidget);
-
-        await tester.ensureVisible(viewImageBtn);
-        await tester.tap(viewImageBtn);
-        await tester.pumpAndSettle();
-
-        // التحقق من ظهور نافذة المعاينة مع الصورة
-        expect(find.byType(InteractiveViewer), findsOneWidget);
-        expect(find.byTooltip('إغلاق'), findsOneWidget);
-        await tester.tap(find.byTooltip('إغلاق'));
-        await tester.pumpAndSettle();
-
-        // تنفيذ الحساب
-        final calcBtn = find.byKey(const Key('calculate_evolution_cost_btn'));
-        await tester.ensureVisible(calcBtn);
-        await tester.tap(calcBtn);
-        await tester.pumpAndSettle();
-
-        // زر الصورة المرجعية متاح داخل نتائج الحساب
-        expect(find.text('الصورة المرجعية'), findsOneWidget);
       },
     );
   });

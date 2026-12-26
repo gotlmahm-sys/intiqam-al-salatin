@@ -226,6 +226,15 @@ class TrainingCalculatorEngine {
     );
   }
 
+  /// التحقق من أن الرتبة قابلة للتدريب المباشر (المدرع يُحوَّل بالنيزك ولا يُدرّب)
+  static void assertTrainableTier(String armyTier) {
+    if (armyTier == 'armored') {
+      throw ArgumentError(
+        'المدرع ليس نوع تدريب مستقلًا؛ يتم الحصول عليه بتحويل خارق 12 باستخدام النيزك.',
+      );
+    }
+  }
+
   /// حساب عدد الجنود المكافئ لساعات تدريب محددة:
   /// الجنود = (إجمالي ساعات التدريب / زمن الدورة بالساعات) × سعة التدريب (trainingUnits)
   static int calculateEquivalentSoldiers({

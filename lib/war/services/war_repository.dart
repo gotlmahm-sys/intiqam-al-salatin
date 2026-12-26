@@ -8,6 +8,7 @@ import '../../core/errors/unauthorized_operation_exception.dart';
 import '../../core/errors/war_settlement_exception.dart';
 import '../../core/services/storage_scope_resolver.dart';
 import '../../core/services/supabase_auth_service.dart';
+import '../../evolution/models/evolution_table_models.dart';
 import '../../kingdom/services/active_kingdom_service.dart';
 import '../../profile/models/player_profile.dart';
 import '../../profile/services/player_profile_repository.dart';
@@ -18,6 +19,7 @@ import '../models/war_models.dart';
 import '../models/war_schedule_model.dart';
 import 'war_conflict_resolution_policy.dart';
 import 'war_data_migration_service.dart';
+import 'offline_first_war_repository.dart';
 
 export '../models/war_building_objective.dart';
 export '../../core/errors/optimistic_lock_exception.dart';
@@ -46,7 +48,6 @@ abstract class WarRepository {
   });
   Future<void> saveWar(
     WarEntity war, {
-    AppRole? callerRole,
     String? userId,
     int? kingdomNumber,
     bool requireOnlineConfirmation = false,
@@ -150,7 +151,6 @@ abstract class WarRepository {
     String? userId,
     int? kingdomNumber,
     bool requireOnlineConfirmation = false,
-    AppRole? callerRole,
     Set<AssistantPermission>? callerPermissions,
     bool isAssistantExpired = false,
   });
@@ -159,8 +159,34 @@ abstract class WarRepository {
     String entryId, {
     required String coordinatorId,
     String? warId,
-    AppRole? callerRole,
     Set<AssistantPermission>? callerPermissions,
+    String? userId,
+    int? kingdomNumber,
+  });
+
+  Future<void> rejectEntry(
+    String entryId, {
+    required String coordinatorId,
+    required String reason,
+    bool requestCorrection = false,
+    String? warId,
+    Set<AssistantPermission>? callerPermissions,
+    String? userId,
+    int? kingdomNumber,
+  });
+
+  Future<void> closeInterval(
+    String warId,
+    String intervalId, {
+    required String closedBy,
+    Set<AssistantPermission>? callerPermissions,
+    String? userId,
+    int? kingdomNumber,
+  });
+
+  Future<void> archiveWar(
+    String warId, {
+    required String archivedBy,
     String? userId,
     int? kingdomNumber,
   });
@@ -211,7 +237,6 @@ abstract class WarRepository {
   Future<WarSettlementRecord> settleWarConsumption(
     String warId, {
     required String settledBy,
-    AppRole? callerRole,
     Set<AssistantPermission>? callerPermissions,
     String? userId,
     int? kingdomNumber,
@@ -231,7 +256,6 @@ abstract class WarRepository {
     required String reason,
     required String affectedPlayerId,
     Map<String, dynamic> correctionDetails = const {},
-    AppRole? callerRole,
     String? userId,
     int? kingdomNumber,
   });
@@ -255,6 +279,89 @@ abstract class WarRepository {
   });
   Future<void> saveWarSchedule(KingdomWarSchedule schedule, {String? userId});
   Future<void> deleteWarSchedule(String id, {String? userId});
+}
+
+/// امتداد دورة حياة حرب الممالك (Draft -> Setup -> Preview -> Approved -> Published -> Entry -> Review -> Close -> Finish -> Settlement -> Archived)
+extension WarRepositoryLifecycleExt on WarRepository {
+  Future<WarEntity> previewWar(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) => advanceLifecycleStage(
+    warId,
+    WarLifecycleStage.preview,
+    userId: userId,
+    kingdomNumber: kingdomNumber,
+  );
+
+  Future<WarEntity> approveWar(
+    String warId, {
+    required String approvedBy,
+    String? userId,
+    int? kingdomNumber,
+  }) => advanceLifecycleStage(
+    warId,
+    WarLifecycleStage.approved,
+    approvedBy: approvedBy,
+    userId: userId,
+    kingdomNumber: kingdomNumber,
+  );
+
+  Future<WarEntity> publishWar(
+    String warId, {
+    String? userId,
+    int? kingdomNumber,
+  }) => advanceLifecycleStage(
+    warId,
+    WarLifecycleStage.published,
+    userId: userId,
+    kingdomNumber: kingdomNumber,
+  );
+
+  Future<WarEntity> advanceLifecycleStage(
+    String warId,
+    WarLifecycleStage targetStage, {
+    String? approvedBy,
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    final war = await getWarById(
+      warId,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
+    if (war == null) {
+      throw StateError('الحرب غير موجودة: $warId');
+    }
+    final now = DateTime.now().toUtc();
+    WarStatus nextStatus = war.status;
+    if (targetStage == WarLifecycleStage.entry ||
+        targetStage == WarLifecycleStage.review ||
+        targetStage == WarLifecycleStage.closeIntervals) {
+      nextStatus = WarStatus.active;
+    } else if (targetStage == WarLifecycleStage.finish ||
+        targetStage == WarLifecycleStage.settlement) {
+      nextStatus = WarStatus.finished;
+    } else if (targetStage == WarLifecycleStage.archived) {
+      nextStatus = WarStatus.archived;
+    }
+    final updated = war.copyWith(
+      lifecycleStage: targetStage,
+      status: nextStatus,
+      approvedBy: targetStage == WarLifecycleStage.approved
+          ? (approvedBy ?? war.approvedBy)
+          : war.approvedBy,
+      approvedAt: targetStage == WarLifecycleStage.approved
+          ? now
+          : war.approvedAt,
+      publishedAt: targetStage == WarLifecycleStage.published
+          ? now
+          : war.publishedAt,
+      updatedAt: now,
+    );
+    await saveWar(updated, userId: userId, kingdomNumber: kingdomNumber);
+    return updated;
+  }
 }
 
 /// التنفيذ المحلي لمستودع الحروب الشامل عبر SharedPreferences المقسم بالمستخدم وسياق المملكة
@@ -401,6 +508,22 @@ class LocalWarRepository implements WarRepository {
     final prefs = await SharedPreferences.getInstance();
     final effectiveKingdom = _resolveKingdom(kingdomNumber, prefs: prefs);
 
+    if (_authService.isAuthenticated) {
+      if (_authService.currentSession.primaryRole == AppRole.owner) {
+        return [];
+      }
+      if (effectiveKingdom != null &&
+          (_kingdomService.hasActiveKingdom ||
+              _kingdomService.availableMemberships.isNotEmpty)) {
+        final role = resolveAuthoritativeWarRole(
+          effectiveKingdom,
+          authService: _authService,
+          kingdomService: _kingdomService,
+        );
+        if (role == null) return [];
+      }
+    }
+
     final Map<String, WarEntity> warMap = {};
 
     // 1. قراءة الحروب المشتركة للمملكة إذا وُجد سياق مملكة
@@ -523,6 +646,22 @@ class LocalWarRepository implements WarRepository {
         kingdomNumber ??
         _lookupWarKingdom(warId, prefs) ??
         _kingdomService.activeKingdomNumber;
+
+    if (_authService.isAuthenticated) {
+      if (_authService.currentSession.primaryRole == AppRole.owner) {
+        return false;
+      }
+      if (effectiveKingdom != null &&
+          (_kingdomService.hasActiveKingdom ||
+              _kingdomService.availableMemberships.isNotEmpty)) {
+        final role = resolveAuthoritativeWarRole(
+          effectiveKingdom,
+          authService: _authService,
+          kingdomService: _kingdomService,
+        );
+        if (role == null) return false;
+      }
+    }
     final war = await getWarById(
       warId,
       userId: userId,
@@ -633,14 +772,94 @@ class LocalWarRepository implements WarRepository {
     }
   }
 
+  /// تخزين حرب مجلوبة من السحابة في الكاش المحلي (محصور بمسار المزامنة المعتمد في OfflineFirstWarRepository فقط)
+  Future<void> cacheRemoteWar(
+    WarEntity war, {
+    required Object syncAuthority,
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    if (syncAuthority is! OfflineFirstWarRepository) {
+      throw const UnauthorizedOperationException(
+        message:
+            'غير مصرح: تخزين الحروب السحابية محصور بمسار المزامنة المعتمد فقط.',
+        operation: 'cacheRemoteWar',
+        role: AppRole.player,
+      );
+    }
+
+    final effectiveKingdom =
+        _resolveKingdom(kingdomNumber) ?? war.kingdomNumber;
+    if (war.kingdomNumber != null &&
+        effectiveKingdom != null &&
+        war.kingdomNumber != effectiveKingdom) {
+      throw KingdomMismatchException(
+        message:
+            'رفض العملية: لا يمكن تخزين حرب للمملكة ${war.kingdomNumber} في مساحة تخزين المملكة $effectiveKingdom.',
+        existingKingdomNumber: effectiveKingdom,
+        incomingKingdomNumber: war.kingdomNumber,
+      );
+    }
+
+    return _persistWarInternal(
+      war,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
+  }
+
+  /// استخلاص الدور المعتمد لإنشاء/حفظ المعارك من الجلسة المصادق عليها وعضوية المملكة المستهدفة
+  static AppRole? resolveAuthoritativeWarRole(
+    int? effectiveKingdom, {
+    required SupabaseAuthService authService,
+    required ActiveKingdomService kingdomService,
+  }) {
+    if (!authService.isAuthenticated) {
+      return null;
+    }
+
+    final hasMemberships =
+        kingdomService.hasActiveKingdom ||
+        kingdomService.availableMemberships.isNotEmpty;
+
+    if (hasMemberships) {
+      if (effectiveKingdom != null) {
+        if (kingdomService.hasActiveKingdom &&
+            kingdomService.activeKingdomNumber == effectiveKingdom) {
+          return kingdomService.activeRole;
+        }
+        final currentUserId = authService.currentSession.userId;
+        for (final m in kingdomService.availableMemberships) {
+          if (m.isActive &&
+              m.kingdomNumber == effectiveKingdom &&
+              (m.userId.isEmpty || m.userId == currentUserId)) {
+            return m.roleInKingdom;
+          }
+        }
+        // المستخدم لا يملك عضوية نشطة في المملكة المستهدفة (منع تسرب الممالك)
+        return null;
+      }
+      return kingdomService.activeRole;
+    }
+
+    return authService.currentSession.primaryRole;
+  }
+
   @override
   Future<void> saveWar(
     WarEntity war, {
-    AppRole? callerRole,
     String? userId,
     int? kingdomNumber,
     bool requireOnlineConfirmation = false,
   }) async {
+    if (!_authService.isAuthenticated) {
+      throw const UnauthorizedOperationException(
+        message: 'غير مصرح: يجب تسجيل الدخول لإنشاء أو حفظ المعارك.',
+        operation: 'saveWar',
+        role: AppRole.player,
+      );
+    }
+
     final effectiveKingdom =
         _resolveKingdom(kingdomNumber) ?? war.kingdomNumber;
 
@@ -656,30 +875,38 @@ class LocalWarRepository implements WarRepository {
       );
     }
 
-    // 2. التحقق الصارم من الدور المصرّح له بإنشاء أو حفظ المعارك في المملكة النشطة (RBAC Operation Guard)
-    final kingdomRole =
-        (_kingdomService.hasActiveKingdom &&
-            (_kingdomService.activeKingdomNumber == effectiveKingdom ||
-                effectiveKingdom == null))
-        ? _kingdomService.activeRole
-        : null;
+    // 2. التحقق الصارم من الدور المصرّح له بإنشاء أو حفظ المعارك في المملكة المستهدفة (RBAC Operation Guard - Default Deny)
+    final effectiveRole = resolveAuthoritativeWarRole(
+      effectiveKingdom,
+      authService: _authService,
+      kingdomService: _kingdomService,
+    );
 
-    final effectiveRole =
-        callerRole ??
-        kingdomRole ??
-        (_authService.isAuthenticated
-            ? _authService.currentSession.primaryRole
-            : null);
-
-    if (effectiveRole != null &&
+    if (effectiveRole == null ||
         !RBACAuthorityManager.canCreateWar(effectiveRole)) {
       throw UnauthorizedOperationException(
-        message:
-            'غير مصرح: لا يملك هذا الدور (${effectiveRole.name}) صلاحية إنشاء أو حفظ المعارك.',
+        message: effectiveRole == null
+            ? 'غير مصرح: يجب توفر جلسة موثوقة وعضوية مخولة في المملكة المستهدفة لإنشاء أو حفظ المعارك.'
+            : 'غير مصرح: لا يملك هذا الدور (${effectiveRole.name}) صلاحية إنشاء أو حفظ المعارك.',
         operation: 'saveWar',
-        role: effectiveRole,
+        role: effectiveRole ?? AppRole.player,
       );
     }
+
+    return _persistWarInternal(
+      war,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
+  }
+
+  Future<void> _persistWarInternal(
+    WarEntity war, {
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    final effectiveKingdom =
+        _resolveKingdom(kingdomNumber) ?? war.kingdomNumber;
 
     final prefs = await SharedPreferences.getInstance();
     final existing = await getWars(
@@ -725,20 +952,33 @@ class LocalWarRepository implements WarRepository {
     WarEntity warToSave = war;
     if (existingIndex != -1) {
       final existingWar = existing[existingIndex];
-      // قفل التسوية الصارم: إذا كانت الحرب قد سويت واعتمدت، لا يمكن تعديلها
-      if (existingWar.isSettled) {
+      // قفل التسوية الصارم: إذا كانت الحرب قد سويت واعتمدت، لا يمكن تعديلها إلا للترقية الأحادية إلى الأرشيف
+      final isOneWayArchiveSeal =
+          existingWar.isSettled &&
+          existingWar.status != WarStatus.archived &&
+          war.status == WarStatus.archived &&
+          war.isSettled;
+      if (existingWar.isSettled && !isOneWayArchiveSeal) {
         throw WarSettlementException(
           message:
               'لا يمكن تعديل الحرب [${war.id}] لأنها سُوّيت ومقفلة نهائياً (Settlement Locked). لا يُسمح بإعادة فتحها أو تعديل بياناتها.',
           warId: war.id,
         );
       }
-      final conflictRes = WarConflictResolutionPolicy.resolveWarConflict(
-        existing: existingWar,
-        incoming: war,
-        activeKingdomContext: effectiveKingdom,
-      );
-      warToSave = conflictRes.resolved;
+      if (isOneWayArchiveSeal) {
+        warToSave = existingWar.copyWith(
+          status: WarStatus.archived,
+          updatedAt: war.updatedAt ?? DateTime.now().toUtc(),
+          version: existingWar.version + 1,
+        );
+      } else {
+        final conflictRes = WarConflictResolutionPolicy.resolveWarConflict(
+          existing: existingWar,
+          incoming: war,
+          activeKingdomContext: effectiveKingdom,
+        );
+        warToSave = conflictRes.resolved;
+      }
     } else {
       warToSave = war.copyWith(
         kingdomNumber: war.kingdomNumber ?? effectiveKingdom,
@@ -1653,7 +1893,6 @@ class LocalWarRepository implements WarRepository {
     String? userId,
     int? kingdomNumber,
     bool requireOnlineConfirmation = false,
-    AppRole? callerRole,
     Set<AssistantPermission>? callerPermissions,
     bool isAssistantExpired = false,
   }) async {
@@ -1716,6 +1955,45 @@ class LocalWarRepository implements WarRepository {
           incomingKingdomNumber: entry.kingdomNumber,
         );
       }
+
+      // التحقق من الحقول الديناميكية المعرّفة من المنسق (entryFieldDefinitions)
+      if (war.entryFieldDefinitions.isNotEmpty) {
+        for (final field in war.entryFieldDefinitions) {
+          if (!field.isVisible) continue;
+          final rawVal = entry.customFieldValues[field.id];
+          final isEmpty =
+              rawVal == null || rawVal.toString().trim().isEmpty;
+          if (field.isRequired && isEmpty) {
+            throw ArgumentError(
+              'الحقل الإلزامي "${field.label}" مطلوب لإتمام إدخال الحرب.',
+            );
+          }
+          if (!isEmpty &&
+              (field.dataType == FieldDataType.integer ||
+                  field.dataType == FieldDataType.decimal ||
+                  field.dataType == FieldDataType.percentage ||
+                  field.dataType == FieldDataType.durationMinutes)) {
+            final parsedNum = rawVal is num
+                ? rawVal
+                : num.tryParse(rawVal.toString());
+            if (parsedNum == null) {
+              throw ArgumentError(
+                'قيمة الحقل "${field.label}" يجب أن تكون رقمية صالحة.',
+              );
+            }
+            if (field.minValue != null && parsedNum < field.minValue!) {
+              throw ArgumentError(
+                'قيمة الحقل "${field.label}" أقل من الحد الأدنى (${field.minValue}).',
+              );
+            }
+            if (field.maxValue != null && parsedNum > field.maxValue!) {
+              throw ArgumentError(
+                'قيمة الحقل "${field.label}" تتجاوز الحد الأقصى (${field.maxValue}).',
+              );
+            }
+          }
+        }
+      }
     }
 
     // التحقق من صلاحيات الإدخال بالنيابة (input_on_behalf)
@@ -1727,24 +2005,19 @@ class LocalWarRepository implements WarRepository {
             entry.playerId != entry.coordinatorId);
 
     if (isExplicitOnBehalf) {
-      final kingdomRole =
-          (_kingdomService.hasActiveKingdom &&
-              (_kingdomService.activeKingdomNumber == effectiveKingdom ||
-                  effectiveKingdom == null))
-          ? _kingdomService.activeRole
-          : null;
-      final effectiveRole =
-          callerRole ??
-          kingdomRole ??
-          (_authService.isAuthenticated
-              ? _authService.currentSession.primaryRole
-              : AppRole.coordinator);
+      final effectiveRole = resolveAuthoritativeWarRole(
+        effectiveKingdom,
+        authService: _authService,
+        kingdomService: _kingdomService,
+      );
 
-      if (effectiveRole == AppRole.player) {
+      if (effectiveRole == null ||
+          effectiveRole == AppRole.player ||
+          effectiveRole == AppRole.owner) {
         throw UnauthorizedOperationException(
-          message: 'غير مصرح: لا يملك اللاعب صلاحية الإدخال بالنيابة عن لاعبين آخرين.',
+          message: 'غير مصرح: لا يملك هذا الدور صلاحية الإدخال بالنيابة عن لاعبين آخرين.',
           operation: 'input_on_behalf',
-          role: effectiveRole,
+          role: effectiveRole ?? AppRole.player,
         );
       }
 
@@ -1756,9 +2029,13 @@ class LocalWarRepository implements WarRepository {
             role: effectiveRole,
           );
         }
+        final effectivePermissions = _kingdomService.hasActiveKingdom
+            ? _kingdomService.activePermissions
+            : (callerPermissions ?? const <AssistantPermission>{});
         final hasPerm =
-            callerPermissions?.contains(AssistantPermission.inputOnBehalf) ??
-            false;
+            effectivePermissions.contains(AssistantPermission.inputOnBehalf) ||
+            (callerPermissions?.contains(AssistantPermission.inputOnBehalf) ??
+                false);
         if (!hasPerm) {
           throw UnauthorizedOperationException(
             message: 'غير مصرح: لا يملك المساعد صلاحية الإدخال بالنيابة (غير مفوضة).',
@@ -2000,33 +2277,41 @@ class LocalWarRepository implements WarRepository {
     String entryId, {
     required String coordinatorId,
     String? warId,
-    AppRole? callerRole,
     Set<AssistantPermission>? callerPermissions,
     String? userId,
     int? kingdomNumber,
   }) async {
-    final canApprove =
-        callerRole == AppRole.owner ||
-        callerRole == AppRole.kingdomOwner ||
-        callerRole == AppRole.coordinator ||
-        (callerRole == AppRole.assistantCoordinator &&
-            (callerPermissions?.contains(
-                  AssistantPermission.reviewAndApprove,
-                ) ??
-                false));
-    if (callerRole != null && !canApprove) {
-      throw UnauthorizedOperationException(
-        message: 'ليس لديك صلاحية اعتماد إدخالات الحرب رسمياً.',
-        operation: 'approveEntry',
-        role: callerRole,
-      );
-    }
-
     final prefs = await SharedPreferences.getInstance();
     final effectiveKingdom =
         kingdomNumber ??
         (warId != null ? _lookupWarKingdom(warId, prefs) : null) ??
         _kingdomService.activeKingdomNumber;
+
+    final effectiveRole = resolveAuthoritativeWarRole(
+      effectiveKingdom,
+      authService: _authService,
+      kingdomService: _kingdomService,
+    );
+    final effectivePermissions =
+        _kingdomService.hasActiveKingdom &&
+            _kingdomService.activePermissions.isNotEmpty
+        ? _kingdomService.activePermissions
+        : (callerPermissions ?? const <AssistantPermission>{});
+
+    final canApprove =
+        effectiveRole == AppRole.kingdomOwner ||
+        effectiveRole == AppRole.coordinator ||
+        (effectiveRole == AppRole.assistantCoordinator &&
+            effectivePermissions.contains(
+              AssistantPermission.reviewAndApprove,
+            ));
+    if (!canApprove) {
+      throw UnauthorizedOperationException(
+        message: 'ليس لديك صلاحية اعتماد إدخالات الحرب رسمياً.',
+        operation: 'approveEntry',
+        role: effectiveRole ?? AppRole.player,
+      );
+    }
     final List<WarEntity> wars;
     if (warId != null) {
       final w = await getWarById(
@@ -2056,6 +2341,7 @@ class LocalWarRepository implements WarRepository {
         final target = entries[idx];
         final approved = target.copyWith(
           isApproved: true,
+          reviewStatus: EntryReviewStatus.approved,
           approvedBy: coordinatorId,
           approvedAt: DateTime.now().toUtc(),
           syncStatus: EntrySyncStatus.authoritativeApproved,
@@ -2094,6 +2380,280 @@ class LocalWarRepository implements WarRepository {
         return;
       }
     }
+  }
+
+  @override
+  Future<void> rejectEntry(
+    String entryId, {
+    required String coordinatorId,
+    required String reason,
+    bool requestCorrection = false,
+    String? warId,
+    Set<AssistantPermission>? callerPermissions,
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    final cleanReason = reason.trim();
+    if (cleanReason.isEmpty) {
+      throw ArgumentError('يجب توثيق سبب الرفض أو طلب التصحيح.');
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    final effectiveKingdom =
+        kingdomNumber ??
+        (warId != null ? _lookupWarKingdom(warId, prefs) : null) ??
+        _kingdomService.activeKingdomNumber;
+
+    final effectiveRole = resolveAuthoritativeWarRole(
+      effectiveKingdom,
+      authService: _authService,
+      kingdomService: _kingdomService,
+    );
+    final effectivePermissions =
+        _kingdomService.hasActiveKingdom &&
+            _kingdomService.activePermissions.isNotEmpty
+        ? _kingdomService.activePermissions
+        : (callerPermissions ?? const <AssistantPermission>{});
+
+    final canReview =
+        effectiveRole == AppRole.kingdomOwner ||
+        effectiveRole == AppRole.coordinator ||
+        (effectiveRole == AppRole.assistantCoordinator &&
+            effectivePermissions.contains(
+              AssistantPermission.reviewAndApprove,
+            ));
+    if (!canReview) {
+      throw UnauthorizedOperationException(
+        message: 'ليس لديك صلاحية رفض أو طلب تصحيح إدخالات الحرب.',
+        operation: 'rejectEntry',
+        role: effectiveRole ?? AppRole.player,
+      );
+    }
+
+    final wars = warId != null
+        ? [
+            await getWarById(
+              warId,
+              userId: userId,
+              kingdomNumber: effectiveKingdom,
+            ),
+          ].whereType<WarEntity>().toList()
+        : await getWars(userId: userId, kingdomNumber: effectiveKingdom);
+
+    for (final war in wars) {
+      if (warId != null && war.id != warId) continue;
+      if (war.isSettled) {
+        throw WarSettlementException(
+          message: 'لا يمكن رفض أو تعديل إدخالات حرب مسوّاة ومقفلة نهائياً (Settlement Locked).',
+          warId: war.id,
+        );
+      }
+      final entries = await getEntries(
+        war.id,
+        userId: userId,
+        kingdomNumber: effectiveKingdom ?? war.kingdomNumber,
+      );
+      final idx = entries.indexWhere((e) => e.id == entryId);
+      if (idx != -1) {
+        final target = entries[idx];
+        final now = DateTime.now().toUtc();
+        final newStatus = requestCorrection
+            ? EntryReviewStatus.needsCorrection
+            : EntryReviewStatus.rejected;
+        final updated = target.copyWith(
+          isApproved: false,
+          reviewStatus: newStatus,
+          rejectionReason: cleanReason,
+          rejectedBy: coordinatorId,
+          rejectedAt: now,
+          overrideReason: cleanReason,
+          syncStatus: target.syncStatus == EntrySyncStatus.authoritativeApproved
+              ? EntrySyncStatus.synced
+              : target.syncStatus,
+          updatedAt: now,
+          revisionVersion: target.revisionVersion + 1,
+        );
+        entries[idx] = updated;
+        final baseKey = '$_entriesBasePrefix${war.id}';
+        final encoded = entries.map((e) => jsonEncode(e.toMap())).toList();
+
+        final sharedKey = _scopeResolver.buildSharedWarKey('entries', war.id);
+        await prefs.setStringList(sharedKey, encoded);
+        await _scopeResolver.writeScopedStringList(
+          prefs,
+          baseKey,
+          encoded,
+          overrideUserId: userId,
+        );
+
+        await logCoordinatorAction(
+          CoordinatorAuditLog(
+            id: 'audit_reject_${now.millisecondsSinceEpoch}',
+            warId: war.id,
+            coordinatorId: coordinatorId,
+            action: requestCorrection
+                ? 'request_entry_correction'
+                : 'reject_entry_with_reason',
+            targetPlayerId: target.playerId,
+            fieldChanged: 'review_status',
+            oldValue: target.reviewStatus.name,
+            newValue: newStatus.name,
+            reason: cleanReason,
+            timestamp: now,
+          ),
+          userId: userId,
+          kingdomNumber: effectiveKingdom ?? war.kingdomNumber,
+        );
+        return;
+      }
+    }
+  }
+
+  @override
+  Future<void> closeInterval(
+    String warId,
+    String intervalId, {
+    required String closedBy,
+    Set<AssistantPermission>? callerPermissions,
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    final effectiveKingdom = _resolveKingdom(kingdomNumber, warId: warId);
+    final effectiveRole = resolveAuthoritativeWarRole(
+      effectiveKingdom,
+      authService: _authService,
+      kingdomService: _kingdomService,
+    );
+    final effectivePermissions =
+        _kingdomService.hasActiveKingdom &&
+            _kingdomService.activePermissions.isNotEmpty
+        ? _kingdomService.activePermissions
+        : (callerPermissions ?? const <AssistantPermission>{});
+
+    final canClose =
+        effectiveRole == AppRole.kingdomOwner ||
+        effectiveRole == AppRole.coordinator ||
+        (effectiveRole == AppRole.assistantCoordinator &&
+            effectivePermissions.contains(
+              AssistantPermission.openCloseIntervals,
+            ));
+    if (!canClose) {
+      throw UnauthorizedOperationException(
+        message: 'ليس لديك صلاحية إغلاق فترات الحرب.',
+        operation: 'closeInterval',
+        role: effectiveRole ?? AppRole.player,
+      );
+    }
+
+    final war = await getWarById(
+      warId,
+      userId: userId,
+      kingdomNumber: effectiveKingdom,
+    );
+    if (war != null && war.isSettled) {
+      throw WarSettlementException(
+        message: 'لا يمكن تعديل فترات حرب مسوّاة ومقفلة نهائياً.',
+        warId: warId,
+      );
+    }
+
+    final intervals = await getIntervals(
+      warId,
+      userId: userId,
+      kingdomNumber: effectiveKingdom,
+    );
+    final idx = intervals.indexWhere((i) => i.id == intervalId);
+    if (idx == -1) return;
+
+    final now = DateTime.now().toUtc();
+    final updated = intervals[idx].copyWith(
+      manualStatus: 'closed',
+      closedBy: closedBy,
+      closedAt: now,
+      updatedAt: now,
+    );
+    await saveInterval(
+      updated,
+      userId: userId,
+      kingdomNumber: effectiveKingdom,
+    );
+
+    await logCoordinatorAction(
+      CoordinatorAuditLog(
+        id: 'audit_close_itv_${now.millisecondsSinceEpoch}',
+        warId: warId,
+        coordinatorId: closedBy,
+        action: 'close_interval_manual',
+        targetPlayerId: 'ALL',
+        fieldChanged: 'manual_status',
+        oldValue: intervals[idx].manualStatus ?? 'auto',
+        newValue: 'closed',
+        reason: 'إغلاق الفترة #${updated.intervalNumber} يدوياً',
+        timestamp: now,
+      ),
+      userId: userId,
+      kingdomNumber: effectiveKingdom,
+    );
+  }
+
+  @override
+  Future<void> archiveWar(
+    String warId, {
+    required String archivedBy,
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    final effectiveKingdom = _resolveKingdom(kingdomNumber, warId: warId);
+    final effectiveRole = resolveAuthoritativeWarRole(
+      effectiveKingdom,
+      authService: _authService,
+      kingdomService: _kingdomService,
+    );
+    if (effectiveRole == null ||
+        !RBACAuthorityManager.canCreateWar(effectiveRole)) {
+      throw UnauthorizedOperationException(
+        message: 'غير مصرح: أرشفة الحرب مخصصة للمنسق أو مالك المملكة فقط.',
+        operation: 'archiveWar',
+        role: effectiveRole ?? AppRole.player,
+      );
+    }
+
+    final war = await getWarById(
+      warId,
+      userId: userId,
+      kingdomNumber: effectiveKingdom,
+    );
+    if (war == null) return;
+    if (war.status == WarStatus.archived) return;
+
+    final now = DateTime.now().toUtc();
+    final archived = war.copyWith(
+      status: WarStatus.archived,
+      updatedAt: now,
+      version: war.version + 1,
+    );
+    await _persistWarInternal(
+      archived,
+      userId: userId,
+      kingdomNumber: effectiveKingdom,
+    );
+
+    await logCoordinatorAction(
+      CoordinatorAuditLog(
+        id: 'audit_archive_${now.millisecondsSinceEpoch}',
+        warId: warId,
+        coordinatorId: archivedBy,
+        action: 'archive_war',
+        targetPlayerId: 'ALL',
+        fieldChanged: 'status',
+        oldValue: war.status.name,
+        newValue: WarStatus.archived.name,
+        reason: 'أرشفة وإغلاق الحرب نهائياً',
+        timestamp: now,
+      ),
+      userId: userId,
+      kingdomNumber: effectiveKingdom,
+    );
   }
 
   // ------------------------- الخصوم -------------------------
@@ -2488,7 +3048,6 @@ class LocalWarRepository implements WarRepository {
   Future<WarSettlementRecord> settleWarConsumption(
     String warId, {
     required String settledBy,
-    AppRole? callerRole,
     Set<AssistantPermission>? callerPermissions,
     String? userId,
     int? kingdomNumber,
@@ -2542,35 +3101,31 @@ class LocalWarRepository implements WarRepository {
       }
 
       // 4. التحقق الصارم من الصلاحيات (RBAC Check)
-      final kingdomRole =
-          (_kingdomService.hasActiveKingdom &&
-              (_kingdomService.activeKingdomNumber == effectiveKingdom ||
-                  effectiveKingdom == null))
-          ? _kingdomService.activeRole
-          : null;
-
-      final effectiveRole =
-          callerRole ??
-          kingdomRole ??
-          (_authService.isAuthenticated
-              ? _authService.currentSession.primaryRole
-              : AppRole.player);
+      final effectiveRole = resolveAuthoritativeWarRole(
+        effectiveKingdom,
+        authService: _authService,
+        kingdomService: _kingdomService,
+      );
+      final effectivePermissions =
+          _kingdomService.hasActiveKingdom &&
+              _kingdomService.activePermissions.isNotEmpty
+          ? _kingdomService.activePermissions
+          : (callerPermissions ?? const <AssistantPermission>{});
 
       final hasPermission =
           effectiveRole == AppRole.kingdomOwner ||
           effectiveRole == AppRole.coordinator ||
           (effectiveRole == AppRole.assistantCoordinator &&
-              (callerPermissions?.contains(
-                    AssistantPermission.reviewAndApprove,
-                  ) ??
-                  false));
+              effectivePermissions.contains(
+                AssistantPermission.reviewAndApprove,
+              ));
 
       if (!hasPermission) {
         throw UnauthorizedOperationException(
           message:
-              'غير مصرح: لا يملك هذا الدور (${effectiveRole.name}) صلاحية اعتماد نتائج الحرب وخصم الاستهلاك.',
+              'غير مصرح: لا يملك هذا الدور (${effectiveRole?.name ?? 'unauthenticated'}) صلاحية اعتماد نتائج الحرب وخصم الاستهلاك.',
           operation: 'settleWarConsumption',
-          role: effectiveRole,
+          role: effectiveRole ?? AppRole.player,
         );
       }
 
@@ -2708,10 +3263,16 @@ class LocalWarRepository implements WarRepository {
         if (war.warType.usesResources && detail.resourcesConsumedMillions > 0) {
           final halfDeduction =
               (detail.resourcesConsumedMillions * 1000000.0) / 2.0;
-          final updatedWheatDirect = (profile.resources.wheat.direct - halfDeduction)
-              .clamp(0.0, double.infinity);
-          final updatedWoodDirect = (profile.resources.wood.direct - halfDeduction)
-              .clamp(0.0, double.infinity);
+          final updatedWheatDirect =
+              (profile.resources.wheat.direct - halfDeduction).clamp(
+                0.0,
+                double.infinity,
+              );
+          final updatedWoodDirect =
+              (profile.resources.wood.direct - halfDeduction).clamp(
+                0.0,
+                double.infinity,
+              );
 
           updatedResources = CastleResourceInventory(
             wheat: ResourceBalance(
@@ -2734,7 +3295,8 @@ class LocalWarRepository implements WarRepository {
 
         // حفظ الرصيد المعدل للتسريعات والموارد مع الحفاظ التام والصارم على أعداد الجيش
         if ((war.warType.usesSpeedups && detail.speedupHoursConsumed > 0) ||
-            (war.warType.usesResources && detail.resourcesConsumedMillions > 0)) {
+            (war.warType.usesResources &&
+                detail.resourcesConsumedMillions > 0)) {
           final updatedProfile = profile.copyWith(
             speedups: updatedSpeedups,
             resources: updatedResources,
@@ -2807,7 +3369,6 @@ class LocalWarRepository implements WarRepository {
       );
       await saveWar(
         updatedWar,
-        callerRole: effectiveRole,
         userId: userId,
         kingdomNumber: effectiveKingdom,
       );
@@ -2844,7 +3405,6 @@ class LocalWarRepository implements WarRepository {
     required String reason,
     required String affectedPlayerId,
     Map<String, dynamic> correctionDetails = const {},
-    AppRole? callerRole,
     String? userId,
     int? kingdomNumber,
   }) async {
@@ -2867,15 +3427,17 @@ class LocalWarRepository implements WarRepository {
       );
     }
 
-    final role = callerRole ?? AppRole.coordinator;
-    if (role != AppRole.coordinator &&
-        role != AppRole.kingdomOwner &&
-        role != AppRole.owner) {
+    final role = resolveAuthoritativeWarRole(
+      effectiveKingdom,
+      authService: _authService,
+      kingdomService: _kingdomService,
+    );
+    if (role != AppRole.coordinator && role != AppRole.kingdomOwner) {
       throw UnauthorizedOperationException(
         message:
-            'غير مصرح: لا يملك هذا الدور ($role) صلاحية تصحيح تسوية الحرب.',
+            'غير مصرح: لا يملك هذا الدور (${role?.name ?? 'unauthenticated'}) صلاحية تصحيح تسوية الحرب.',
         operation: 'correctWarSettlement',
-        role: role,
+        role: role ?? AppRole.player,
       );
     }
 

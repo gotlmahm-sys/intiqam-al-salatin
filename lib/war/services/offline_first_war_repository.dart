@@ -333,8 +333,9 @@ class OfflineFirstWarRepository implements WarRepository {
 
         if (localWar == null) {
           // حرب جديدة سحابياً: حفظها محلياً
-          await local.saveWar(
+          await local.cacheRemoteWar(
             rWar,
+            syncAuthority: this,
             userId: effectiveUserId,
             kingdomNumber: effectiveKingdom,
           );
@@ -382,8 +383,9 @@ class OfflineFirstWarRepository implements WarRepository {
           );
           if (warMergeResult.strategy !=
               ConflictResolutionStrategy.staleRejected) {
-            await local.saveWar(
+            await local.cacheRemoteWar(
               warMergeResult.mergedRecord,
+              syncAuthority: this,
               userId: effectiveUserId,
               kingdomNumber: effectiveKingdom,
             );
@@ -661,20 +663,43 @@ class OfflineFirstWarRepository implements WarRepository {
   @override
   Future<void> saveWar(
     WarEntity war, {
-    AppRole? callerRole,
     String? userId,
     int? kingdomNumber,
     bool requireOnlineConfirmation = false,
   }) async {
+    if (!authService.isAuthenticated) {
+      throw const UnauthorizedOperationException(
+        message: 'غير مصرح: يجب تسجيل الدخول لإنشاء أو حفظ المعارك.',
+        operation: 'saveWar',
+        role: AppRole.player,
+      );
+    }
+
+    final effectiveKingdom =
+        kingdomNumber ??
+        war.kingdomNumber ??
+        kingdomService.activeKingdomNumber;
+    final effectiveRole = LocalWarRepository.resolveAuthoritativeWarRole(
+      effectiveKingdom,
+      authService: authService,
+      kingdomService: kingdomService,
+    );
+
+    if (effectiveRole == null ||
+        !RBACAuthorityManager.canCreateWar(effectiveRole)) {
+      throw UnauthorizedOperationException(
+        message: effectiveRole == null
+            ? 'غير مصرح: يجب توفر جلسة موثوقة وعضوية مخولة في المملكة المستهدفة لإنشاء أو حفظ المعارك.'
+            : 'غير مصرح: لا يملك هذا الدور (${effectiveRole.name}) صلاحية إنشاء أو حفظ المعارك.',
+        operation: 'saveWar',
+        role: effectiveRole ?? AppRole.player,
+      );
+    }
+
     if (requireOnlineConfirmation) {
       if (!isCloudAvailable) {
         _pendingWarIds.add(war.id);
-        await local.saveWar(
-          war,
-          callerRole: callerRole,
-          userId: userId,
-          kingdomNumber: kingdomNumber,
-        );
+        await local.saveWar(war, userId: userId, kingdomNumber: kingdomNumber);
         throw const OnlineFirstSyncException(
           'لا يوجد اتصال بالخادم؛ لم يتم حفظ التغييرات سحابياً',
         );
@@ -682,34 +707,19 @@ class OfflineFirstWarRepository implements WarRepository {
 
       try {
         await remote!.upsertWar(war, kingdomId: kingdomService.activeKingdomId);
-        await local.saveWar(
-          war,
-          callerRole: callerRole,
-          userId: userId,
-          kingdomNumber: kingdomNumber,
-        );
+        await local.saveWar(war, userId: userId, kingdomNumber: kingdomNumber);
         _pendingWarIds.remove(war.id);
         return;
       } catch (e) {
         _pendingWarIds.add(war.id);
-        await local.saveWar(
-          war,
-          callerRole: callerRole,
-          userId: userId,
-          kingdomNumber: kingdomNumber,
-        );
+        await local.saveWar(war, userId: userId, kingdomNumber: kingdomNumber);
         throw OnlineFirstSyncException('فشل حفظ المعركة في الخادم: $e', e);
       }
     }
 
     // 1. الحفظ المحلي الفوري ووسم الحرب بالتعليق
     _pendingWarIds.add(war.id);
-    await local.saveWar(
-      war,
-      callerRole: callerRole,
-      userId: userId,
-      kingdomNumber: kingdomNumber,
-    );
+    await local.saveWar(war, userId: userId, kingdomNumber: kingdomNumber);
 
     // 2. محاولة الدفع التلقائي في الخلفية إذا توفر الاتصال
     _triggerAutoPush();
@@ -993,7 +1003,6 @@ class OfflineFirstWarRepository implements WarRepository {
     String? userId,
     int? kingdomNumber,
     bool requireOnlineConfirmation = false,
-    AppRole? callerRole,
     Set<AssistantPermission>? callerPermissions,
     bool isAssistantExpired = false,
   }) async {
@@ -1007,7 +1016,6 @@ class OfflineFirstWarRepository implements WarRepository {
           isCoordinatorAction: isCoordinatorAction,
           userId: userId,
           kingdomNumber: kingdomNumber,
-          callerRole: callerRole,
           callerPermissions: callerPermissions,
           isAssistantExpired: isAssistantExpired,
         );
@@ -1028,7 +1036,6 @@ class OfflineFirstWarRepository implements WarRepository {
           isCoordinatorAction: isCoordinatorAction,
           userId: userId,
           kingdomNumber: kingdomNumber,
-          callerRole: callerRole,
           callerPermissions: callerPermissions,
           isAssistantExpired: isAssistantExpired,
         );
@@ -1042,7 +1049,6 @@ class OfflineFirstWarRepository implements WarRepository {
           isCoordinatorAction: isCoordinatorAction,
           userId: userId,
           kingdomNumber: kingdomNumber,
-          callerRole: callerRole,
           callerPermissions: callerPermissions,
           isAssistantExpired: isAssistantExpired,
         );
@@ -1063,7 +1069,6 @@ class OfflineFirstWarRepository implements WarRepository {
       isCoordinatorAction: isCoordinatorAction,
       userId: userId,
       kingdomNumber: kingdomNumber,
-      callerRole: callerRole,
       callerPermissions: callerPermissions,
       isAssistantExpired: isAssistantExpired,
     );
@@ -1079,7 +1084,6 @@ class OfflineFirstWarRepository implements WarRepository {
     String entryId, {
     required String coordinatorId,
     String? warId,
-    AppRole? callerRole,
     Set<AssistantPermission>? callerPermissions,
     String? userId,
     int? kingdomNumber,
@@ -1088,7 +1092,6 @@ class OfflineFirstWarRepository implements WarRepository {
       entryId,
       coordinatorId: coordinatorId,
       warId: warId,
-      callerRole: callerRole,
       callerPermissions: callerPermissions,
       userId: userId,
       kingdomNumber: kingdomNumber,
@@ -1109,6 +1112,82 @@ class OfflineFirstWarRepository implements WarRepository {
         );
       }
     }
+    _triggerAutoPush();
+  }
+
+  @override
+  Future<void> rejectEntry(
+    String entryId, {
+    required String coordinatorId,
+    required String reason,
+    bool requestCorrection = false,
+    String? warId,
+    Set<AssistantPermission>? callerPermissions,
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    await local.rejectEntry(
+      entryId,
+      coordinatorId: coordinatorId,
+      reason: reason,
+      requestCorrection: requestCorrection,
+      warId: warId,
+      callerPermissions: callerPermissions,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
+
+    if (isCloudAvailable && remote != null && warId != null) {
+      try {
+        final entries = await local.getEntries(
+          warId,
+          userId: userId,
+          kingdomNumber: kingdomNumber,
+        );
+        final rejected = entries.firstWhere((e) => e.id == entryId);
+        await remote!.upsertEntry(rejected);
+      } catch (e) {
+        debugPrint('⚠️ [OfflineFirstWarRepo] فشل رفع رفض الإدخال سحابياً: $e');
+      }
+    }
+    _triggerAutoPush();
+  }
+
+  @override
+  Future<void> closeInterval(
+    String warId,
+    String intervalId, {
+    required String closedBy,
+    Set<AssistantPermission>? callerPermissions,
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    await local.closeInterval(
+      warId,
+      intervalId,
+      closedBy: closedBy,
+      callerPermissions: callerPermissions,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
+    _pendingWarIds.add(warId);
+    _triggerAutoPush();
+  }
+
+  @override
+  Future<void> archiveWar(
+    String warId, {
+    required String archivedBy,
+    String? userId,
+    int? kingdomNumber,
+  }) async {
+    await local.archiveWar(
+      warId,
+      archivedBy: archivedBy,
+      userId: userId,
+      kingdomNumber: kingdomNumber,
+    );
+    _pendingWarIds.add(warId);
     _triggerAutoPush();
   }
 
@@ -1212,7 +1291,6 @@ class OfflineFirstWarRepository implements WarRepository {
   Future<WarSettlementRecord> settleWarConsumption(
     String warId, {
     required String settledBy,
-    AppRole? callerRole,
     Set<AssistantPermission>? callerPermissions,
     String? userId,
     int? kingdomNumber,
@@ -1220,7 +1298,6 @@ class OfflineFirstWarRepository implements WarRepository {
     final record = await local.settleWarConsumption(
       warId,
       settledBy: settledBy,
-      callerRole: callerRole,
       callerPermissions: callerPermissions,
       userId: userId,
       kingdomNumber: kingdomNumber,
@@ -1251,7 +1328,6 @@ class OfflineFirstWarRepository implements WarRepository {
     required String reason,
     required String affectedPlayerId,
     Map<String, dynamic> correctionDetails = const {},
-    AppRole? callerRole,
     String? userId,
     int? kingdomNumber,
   }) async {
@@ -1262,7 +1338,6 @@ class OfflineFirstWarRepository implements WarRepository {
       reason: reason,
       affectedPlayerId: affectedPlayerId,
       correctionDetails: correctionDetails,
-      callerRole: callerRole,
       userId: userId,
       kingdomNumber: kingdomNumber,
     );

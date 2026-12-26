@@ -26,14 +26,16 @@ CREATE INDEX IF NOT EXISTS idx_war_settlements_settled_by ON public.war_settleme
 -- تفعيل RLS على جدول التسويات
 ALTER TABLE public.war_settlements ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Allow members of host kingdom to view war settlements" ON public.war_settlements;
 CREATE POLICY "Allow members of host kingdom to view war settlements"
     ON public.war_settlements FOR SELECT
     USING (
         EXISTS (
             SELECT 1 FROM public.wars w
-            JOIN public.kingdom_members km ON km.kingdom_id = w.kingdom_id
+            JOIN public.kingdom_memberships km ON km.kingdom_id = w.kingdom_id
             WHERE w.id = war_settlements.war_id
               AND km.user_id = auth.uid()
+              AND km.membership_status = 'active'
         )
     );
 
@@ -124,19 +126,24 @@ CREATE TRIGGER trg_guard_settled_war_intervals
     FOR EACH ROW
     EXECUTE FUNCTION public.guard_settled_war_child_entities();
 
--- د) الأهداف التكتيكية (war_building_objectives)
-DROP TRIGGER IF EXISTS trg_guard_settled_war_objectives ON public.war_building_objectives;
-CREATE TRIGGER trg_guard_settled_war_objectives
-    BEFORE INSERT OR UPDATE OR DELETE ON public.war_building_objectives
-    FOR EACH ROW
-    EXECUTE FUNCTION public.guard_settled_war_child_entities();
-
--- هـ) الخصوم (war_opponents)
-DROP TRIGGER IF EXISTS trg_guard_settled_war_opponents ON public.war_opponents;
-CREATE TRIGGER trg_guard_settled_war_opponents
-    BEFORE INSERT OR UPDATE OR DELETE ON public.war_opponents
-    FOR EACH ROW
-    EXECUTE FUNCTION public.guard_settled_war_child_entities();
+-- د) الأهداف التكتيكية (war_building_objectives) و هـ) الخصوم (war_opponents) عند وجودها
+DO $$
+BEGIN
+    IF to_regclass('public.war_building_objectives') IS NOT NULL THEN
+        DROP TRIGGER IF EXISTS trg_guard_settled_war_objectives ON public.war_building_objectives;
+        CREATE TRIGGER trg_guard_settled_war_objectives
+            BEFORE INSERT OR UPDATE OR DELETE ON public.war_building_objectives
+            FOR EACH ROW
+            EXECUTE FUNCTION public.guard_settled_war_child_entities();
+    END IF;
+    IF to_regclass('public.war_opponents') IS NOT NULL THEN
+        DROP TRIGGER IF EXISTS trg_guard_settled_war_opponents ON public.war_opponents;
+        CREATE TRIGGER trg_guard_settled_war_opponents
+            BEFORE INSERT OR UPDATE OR DELETE ON public.war_opponents
+            FOR EACH ROW
+            EXECUTE FUNCTION public.guard_settled_war_child_entities();
+    END IF;
+END $$;
 
 -- ------------------------------------------------------------------------------
 -- 3. إجراء التخزين الذري لاعتماد استهلاك الحرب (settle_war_consumption_v1)
@@ -194,7 +201,7 @@ BEGIN
                 'idempotent_replay', true
             );
         ELSE
-            RAISE EXCEPTION 'WarSettlementException: المعركة مقفلة كمسواة لكن إيصال التسوية غير موجود.', p_war_id;
+            RAISE EXCEPTION 'WarSettlementException: المعركة [%] مقفلة كمسواة لكن إيصال التسوية غير موجود.', p_war_id;
         END IF;
     END IF;
 

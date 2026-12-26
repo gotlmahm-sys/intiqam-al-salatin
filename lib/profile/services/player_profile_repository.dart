@@ -192,13 +192,40 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
   Future<PlayerProfile> getProfile({String? userId, int? kingdomNumber}) async {
     final effectiveKingdom = _resolveKingdom(kingdomNumber);
     final prefs = await SharedPreferences.getInstance();
-    final raw = await _scopeResolver.readScopedKingdomString(
+    String? raw = await _scopeResolver.readScopedKingdomString(
       prefs,
       _profileBaseKey,
-      kingdomNumber: kingdomNumber,
+      kingdomNumber: effectiveKingdom,
       overrideUserId: userId,
       legacyKey: _legacyProfileKey,
     );
+
+    if ((raw == null || raw.isEmpty) &&
+        kingdomNumber == null &&
+        _kingdomService.activeKingdomNumber == null) {
+      final scope = _scopeResolver.resolveScope(userId);
+      final prefix = 'intiqam_${scope}_';
+      final suffix = '_$_profileBaseKey';
+      for (final key in prefs.getKeys()) {
+        if (key.startsWith(prefix) && key.endsWith(suffix)) {
+          final candidate = prefs.getString(key);
+          if (candidate != null && candidate.trim().isNotEmpty) {
+            try {
+              final map = jsonDecode(candidate) as Map<String, dynamic>;
+              if (map['player_name'] == 'سلطان المجد' &&
+                  map['player_uid'] == '77889900' &&
+                  !map.containsKey('is_initialized')) {
+                continue;
+              }
+              if (map['is_initialized'] as bool? ?? true) {
+                raw = candidate;
+                break;
+              }
+            } catch (_) {}
+          }
+        }
+      }
+    }
 
     if (raw == null || raw.isEmpty) {
       return PlayerProfile.empty(
@@ -249,12 +276,6 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
       _profileBaseKey,
       toSave.toJson(),
       kingdomNumber: effectiveKingdom,
-      overrideUserId: userId,
-    );
-    await _scopeResolver.writeScopedString(
-      prefs,
-      _profileBaseKey,
-      toSave.toJson(),
       overrideUserId: userId,
     );
   }

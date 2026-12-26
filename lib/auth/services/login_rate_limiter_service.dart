@@ -9,6 +9,9 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/config/supabase_config.dart';
+import '../../core/services/supabase_service.dart';
+
 /// نتيجة فحص حد المحاولات
 class RateLimitStatus {
   final bool isAllowed;
@@ -155,5 +158,104 @@ class LoginRateLimiterService {
   /// تصفير سجل المحاولات لحساب محدد
   Future<void> reset(String email) async {
     await _prefs.remove(_buildKey(email));
+  }
+
+  /// حساب مدة الانتظار التدريجية بالثواني بعد 10 محاولات فاشلة
+  /// 10..11 => 60 ثانية، 12..13 => 300 ثانية، 14 => 900 ثانية، 15+ => 3600 ثانية
+  static int progressiveWaitSecondsForAttempts(int failedAttempts) {
+    if (failedAttempts >= 15) return 3600;
+    if (failedAttempts == 14) return 900;
+    if (failedAttempts >= 12) return 300;
+    if (failedAttempts >= 10) return 60;
+    return 0;
+  }
+
+  /// فحص حد المحاولات من جهة الخادم (check_login_rate_limit) مع الدمج مع الفحص المحلي
+  Future<RateLimitStatus> checkServerRateLimit(String email) async {
+    final localStatus = checkRateLimit(email);
+    if (!localStatus.isAllowed) {
+      return localStatus;
+    }
+
+    final normalized = email.trim().toLowerCase();
+    if (normalized.isEmpty ||
+        !SupabaseConfig.isConfigured ||
+        SupabaseService.client == null) {
+      return localStatus;
+    }
+
+    try {
+      final res = await SupabaseService.client!.rpc(
+        'check_login_rate_limit',
+        params: {'p_identifier': normalized},
+      );
+      if (res is Map) {
+        final allowed = res['allowed'] != false;
+        final waitSeconds = (res['wait_seconds'] as num?)?.toInt() ?? 0;
+        final failedAttempts = (res['failed_attempts'] as num?)?.toInt() ?? 0;
+        if (!allowed) {
+          final waitMins = (waitSeconds / 60).ceil().clamp(1, 1440);
+          return RateLimitStatus(
+            isAllowed: false,
+            message:
+                'تم تقييد تسجيل الدخول مؤقتاً ($failedAttempts محاولات فاشلة). يرجى الانتظار $waitMins دقيقة والمحاولة مجدداً.',
+            remainingAttemptsThisHour: 0,
+            remainingAttemptsToday: (maxAttemptsPerDay - failedAttempts).clamp(
+              0,
+              maxAttemptsPerDay,
+            ),
+            retryAfter: Duration(seconds: waitSeconds),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('⚠️ [LoginRateLimiterService] Server rate check fallback: $e');
+    }
+
+    return localStatus;
+  }
+
+  /// تسجيل محاولة الدخول في الخادم (record_login_attempt) والمخزن المحلي معاً
+  Future<RateLimitStatus> recordServerAttempt(
+    String email, {
+    required bool isSuccess,
+  }) async {
+    await recordAttempt(email, isSuccess: isSuccess);
+
+    final normalized = email.trim().toLowerCase();
+    if (normalized.isEmpty ||
+        !SupabaseConfig.isConfigured ||
+        SupabaseService.client == null) {
+      return checkRateLimit(email);
+    }
+
+    try {
+      final res = await SupabaseService.client!.rpc(
+        'record_login_attempt',
+        params: {'p_identifier': normalized, 'p_success': isSuccess},
+      );
+      if (res is Map && res['allowed'] == false) {
+        final waitSeconds = (res['wait_seconds'] as num?)?.toInt() ?? 60;
+        final failedAttempts = (res['failed_attempts'] as num?)?.toInt() ?? 10;
+        final waitMins = (waitSeconds / 60).ceil().clamp(1, 1440);
+        return RateLimitStatus(
+          isAllowed: false,
+          message:
+              'تم تقييد تسجيل الدخول مؤقتاً ($failedAttempts محاولات فاشلة). يرجى الانتظار $waitMins دقيقة.',
+          remainingAttemptsThisHour: 0,
+          remainingAttemptsToday: (maxAttemptsPerDay - failedAttempts).clamp(
+            0,
+            maxAttemptsPerDay,
+          ),
+          retryAfter: Duration(seconds: waitSeconds),
+        );
+      }
+    } catch (e) {
+      debugPrint(
+        '⚠️ [LoginRateLimiterService] Server rate record fallback: $e',
+      );
+    }
+
+    return checkRateLimit(email);
   }
 }

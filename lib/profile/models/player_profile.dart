@@ -2,9 +2,10 @@ import 'dart:convert';
 
 /// حدود المستويات القابلة للتعديل ديناميكياً بواسطة المنسق والمالك
 class CoordinatorLevelBounds {
-  final int maxCastleLevel; // الحد الأقصى لمستوى القلعة (افتراضي مؤقت 40)
-  final int maxPrinceLevel; // الحد الأقصى لمستوى الأمير (افتراضي مؤقت 60)
-  final int maxGloryLevel; // الحد الأقصى لمستوى المجد (افتراضي مؤقت 5)
+  final int maxCastleLevel; // الحد الأقصى لمستوى القلعة (1–30)
+  final int maxPrestigeLevel; // الحد الأقصى للهيبة (1–10)
+  final int maxPrinceLevel; // الحد الأقصى لمستوى الأمير (1–110)
+  final int maxGloryLevel; // الحد الأقصى لمستوى المجد (1–70)
   final int maxEagleLevel; // الحد الأقصى لمستوى النسر (افتراضي مؤقت 30)
   final int maxOldTitanLevel; // مستوى المارد القديم (بحد أقصى معتمد 350)
   final int maxNewTitanLevel; // مستوى المارد الجديد (بحد أقصى معتمد 450)
@@ -13,8 +14,9 @@ class CoordinatorLevelBounds {
 
   const CoordinatorLevelBounds({
     this.maxCastleLevel = 40,
+    this.maxPrestigeLevel = 10,
     this.maxPrinceLevel = 60,
-    this.maxGloryLevel = 5,
+    this.maxGloryLevel = 70,
     this.maxEagleLevel = 30,
     this.maxOldTitanLevel = 350,
     this.maxNewTitanLevel = 450,
@@ -24,6 +26,7 @@ class CoordinatorLevelBounds {
 
   CoordinatorLevelBounds copyWith({
     int? maxCastleLevel,
+    int? maxPrestigeLevel,
     int? maxPrinceLevel,
     int? maxGloryLevel,
     int? maxEagleLevel,
@@ -34,6 +37,7 @@ class CoordinatorLevelBounds {
   }) {
     return CoordinatorLevelBounds(
       maxCastleLevel: maxCastleLevel ?? this.maxCastleLevel,
+      maxPrestigeLevel: maxPrestigeLevel ?? this.maxPrestigeLevel,
       maxPrinceLevel: maxPrinceLevel ?? this.maxPrinceLevel,
       maxGloryLevel: maxGloryLevel ?? this.maxGloryLevel,
       maxEagleLevel: maxEagleLevel ?? this.maxEagleLevel,
@@ -46,6 +50,7 @@ class CoordinatorLevelBounds {
 
   Map<String, dynamic> toMap() => {
     'max_castle_level': maxCastleLevel,
+    'max_prestige_level': maxPrestigeLevel,
     'max_prince_level': maxPrinceLevel,
     'max_glory_level': maxGloryLevel,
     'max_eagle_level': maxEagleLevel,
@@ -59,8 +64,9 @@ class CoordinatorLevelBounds {
     if (map == null) return const CoordinatorLevelBounds();
     return CoordinatorLevelBounds(
       maxCastleLevel: (map['max_castle_level'] as num?)?.toInt() ?? 40,
+      maxPrestigeLevel: (map['max_prestige_level'] as num?)?.toInt() ?? 10,
       maxPrinceLevel: (map['max_prince_level'] as num?)?.toInt() ?? 60,
-      maxGloryLevel: (map['max_glory_level'] as num?)?.toInt() ?? 5,
+      maxGloryLevel: (map['max_glory_level'] as num?)?.toInt() ?? 70,
       maxEagleLevel: (map['max_eagle_level'] as num?)?.toInt() ?? 30,
       maxOldTitanLevel: (map['max_old_titan_level'] as num?)?.toInt() ?? 350,
       maxNewTitanLevel: (map['max_new_titan_level'] as num?)?.toInt() ?? 450,
@@ -277,16 +283,22 @@ class CastleTroopInventory {
 /// الكيان الشامل لملف اللاعب ومخزون القلعة مع الحقول التكتيكية الموسعة
 class PlayerProfile {
   final String id;
+  final String internalPlayerId; // المعرف الداخلي الثابت المنفصل عن UID والاسم
   final String playerUid; // معرّف اللاعب (UID) فريد
   final String playerName; // اسم اللاعب
   final String castleName; // اسم القلعة
+  final String castleLine; // خط القلعة: archers | infantry | dual
+  final Map<String, dynamic> customFields; // حقول قلعة قابلة للتوسع مستقبلاً
   final int kingdomNumber; // رقم المملكة (1 إلى 1000)
   final String kingdomName; // اسم المملكة
-  final String coordinatorName; // المنسق المرتبط باللاعب
+  final String coordinatorName; // قائد المملكة / المنسق المرتبط
   final String allianceTag; // وسم التحالف (مثل [VIP])
-  final int castleLevel; // مستوى القلعة
-  final int princeLevel; // مستوى الأمير
-  final int gloryLevel; // مستوى المجد
+  final int castleLevel; // مستوى القلعة (1–30)
+  final int? prestigeLevel; // مستوى الهيبة (1–10)
+  final int princeLevel; // مستوى الأمير (1–110)
+  final int gloryLevel; // مستوى المجد (1–70)
+  final int oldMonsterLevel; // مستوى الوحش القديم (1–350)
+  final int newMonsterLevel; // مستوى الوحش الجديد (1–450)
   final double combatPower; // القوة القتالية
   final int oldTitanLevel; // مستوى المارد القديم
   final int newTitanLevel; // مستوى المارد الجديد
@@ -338,8 +350,9 @@ class PlayerProfile {
   final int unitsInTraining; // القوات قيد التدريب حالياً
   final double trainingSpeedPct; // سرعة التدريب (%)
 
-  // تتبع وقت انتهاء درع الحماية
+  // تتبع وقت انتهاء درع الحماية ومضاد التجسس
   final DateTime? peaceShieldExpiresAt; // وقت انتهاء درع الحماية بتوقيت UTC
+  final DateTime? antiSpyExpiresAt; // وقت انتهاء مضاد التجسس بتوقيت UTC
 
   final bool isPrivacyEnabled; // مفتاح خصوصية القلعة والمخزون (REQ-42) لمنع تسريب البيانات للمنسق
   final bool isInitialized; // هل تم إعداد وتأكيد بيانات القلعة من المستخدم أم هو حساب جديد فارغ؟
@@ -350,16 +363,22 @@ class PlayerProfile {
 
   const PlayerProfile({
     required this.id,
+    this.internalPlayerId = '',
     this.playerUid = '',
     this.playerName = 'أمير المملكة',
     this.castleName = 'قلعة جديدة',
+    this.castleLine = '',
+    this.customFields = const {},
     this.kingdomNumber = 1205,
     this.kingdomName = 'مملكة النصر',
     this.coordinatorName = 'منسق عام',
     this.allianceTag = '',
     this.castleLevel = 30,
+    this.prestigeLevel,
     this.princeLevel = 45,
     this.gloryLevel = 1,
+    this.oldMonsterLevel = 1,
+    this.newMonsterLevel = 1,
     this.combatPower = 0.0,
     this.oldTitanLevel = 20,
     this.newTitanLevel = 15,
@@ -399,6 +418,7 @@ class PlayerProfile {
     this.unitsInTraining = 0,
     this.trainingSpeedPct = 0.0,
     this.peaceShieldExpiresAt,
+    this.antiSpyExpiresAt,
     this.isPrivacyEnabled = true,
     this.isInitialized = true,
     required this.updatedAt,
@@ -414,6 +434,8 @@ class PlayerProfile {
       playerUid: '',
       playerName: '',
       castleName: '',
+      castleLine: '',
+      customFields: const {},
       kingdomNumber: kingdomNumber,
       kingdomName: 'مملكة #$kingdomNumber',
       coordinatorName: '',
@@ -421,6 +443,8 @@ class PlayerProfile {
       castleLevel: 0,
       princeLevel: 0,
       gloryLevel: 0,
+      oldMonsterLevel: 0,
+      newMonsterLevel: 0,
       combatPower: 0.0,
       oldTitanLevel: 0,
       newTitanLevel: 0,
@@ -460,6 +484,7 @@ class PlayerProfile {
       unitsInTraining: 0,
       trainingSpeedPct: 0.0,
       peaceShieldExpiresAt: null,
+      antiSpyExpiresAt: null,
       isPrivacyEnabled: true,
       isInitialized: false,
       updatedAt: DateTime.now(),
@@ -494,18 +519,50 @@ class PlayerProfile {
     return '$hours س و $minutes د متبقية';
   }
 
+  /// هل مضاد التجسس مفعل حالياً؟
+  bool get isAntiSpyActive =>
+      antiSpyExpiresAt != null &&
+      antiSpyExpiresAt!.isAfter(DateTime.now().toUtc());
+
+  /// الوقت المتبقي لانتهاء مضاد التجسس
+  Duration get antiSpyRemaining {
+    if (!isAntiSpyActive) return Duration.zero;
+    return antiSpyExpiresAt!.difference(DateTime.now().toUtc());
+  }
+
+  /// حالة مضاد التجسس كنص منسق
+  String get formattedAntiSpyStatus {
+    if (!isAntiSpyActive) return 'منتهي';
+    final d = antiSpyRemaining;
+    final hours = d.inHours;
+    final minutes = d.inMinutes % 60;
+    if (hours >= 24) {
+      final days = hours ~/ 24;
+      final remHours = hours % 24;
+      return '$days يوم و $remHours س متبقية';
+    }
+    return '$hours س و $minutes د متبقية';
+  }
+
   PlayerProfile copyWith({
     String? id,
+    String? internalPlayerId,
     String? playerUid,
     String? playerName,
     String? castleName,
+    String? castleLine,
+    Map<String, dynamic>? customFields,
     int? kingdomNumber,
     String? kingdomName,
     String? coordinatorName,
     String? allianceTag,
     int? castleLevel,
+    int? prestigeLevel,
+    bool clearPrestigeLevel = false,
     int? princeLevel,
     int? gloryLevel,
+    int? oldMonsterLevel,
+    int? newMonsterLevel,
     double? combatPower,
     int? oldTitanLevel,
     int? newTitanLevel,
@@ -546,6 +603,8 @@ class PlayerProfile {
     double? trainingSpeedPct,
     DateTime? peaceShieldExpiresAt,
     bool clearPeaceShield = false,
+    DateTime? antiSpyExpiresAt,
+    bool clearAntiSpy = false,
     bool? isPrivacyEnabled,
     bool? isInitialized,
     DateTime? updatedAt,
@@ -555,16 +614,24 @@ class PlayerProfile {
   }) {
     return PlayerProfile(
       id: id ?? this.id,
+      internalPlayerId: internalPlayerId ?? this.internalPlayerId,
       playerUid: playerUid ?? this.playerUid,
       playerName: playerName ?? this.playerName,
       castleName: castleName ?? this.castleName,
+      castleLine: castleLine ?? this.castleLine,
+      customFields: customFields ?? this.customFields,
       kingdomNumber: kingdomNumber ?? this.kingdomNumber,
       kingdomName: kingdomName ?? this.kingdomName,
       coordinatorName: coordinatorName ?? this.coordinatorName,
       allianceTag: allianceTag ?? this.allianceTag,
       castleLevel: castleLevel ?? this.castleLevel,
+      prestigeLevel: clearPrestigeLevel
+          ? null
+          : (prestigeLevel ?? this.prestigeLevel),
       princeLevel: princeLevel ?? this.princeLevel,
       gloryLevel: gloryLevel ?? this.gloryLevel,
+      oldMonsterLevel: oldMonsterLevel ?? this.oldMonsterLevel,
+      newMonsterLevel: newMonsterLevel ?? this.newMonsterLevel,
       combatPower: combatPower ?? this.combatPower,
       oldTitanLevel: oldTitanLevel ?? this.oldTitanLevel,
       newTitanLevel: newTitanLevel ?? this.newTitanLevel,
@@ -612,6 +679,9 @@ class PlayerProfile {
       peaceShieldExpiresAt: clearPeaceShield
           ? null
           : (peaceShieldExpiresAt ?? this.peaceShieldExpiresAt),
+      antiSpyExpiresAt: clearAntiSpy
+          ? null
+          : (antiSpyExpiresAt ?? this.antiSpyExpiresAt),
       isPrivacyEnabled: isPrivacyEnabled ?? this.isPrivacyEnabled,
       isInitialized: isInitialized ?? this.isInitialized,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -623,16 +693,22 @@ class PlayerProfile {
 
   Map<String, dynamic> toMap() => {
     'id': id,
+    'internal_player_id': internalPlayerId,
     'player_uid': playerUid,
     'player_name': playerName,
     'castle_name': castleName,
+    'castle_line': castleLine,
+    'custom_fields': customFields,
     'kingdom_number': kingdomNumber,
     'kingdom_name': kingdomName,
     'coordinator_name': coordinatorName,
     'alliance_tag': allianceTag,
     'castle_level': castleLevel,
+    'prestige_level': prestigeLevel,
     'prince_level': princeLevel,
     'glory_level': gloryLevel,
+    'old_monster_level': oldMonsterLevel,
+    'new_monster_level': newMonsterLevel,
     'combat_power': combatPower,
     'old_titan_level': oldTitanLevel,
     'new_titan_level': newTitanLevel,
@@ -672,6 +748,7 @@ class PlayerProfile {
     'units_in_training': unitsInTraining,
     'training_speed_pct': trainingSpeedPct,
     'peace_shield_expires_at': peaceShieldExpiresAt?.toIso8601String(),
+    'anti_spy_expires_at': antiSpyExpiresAt?.toIso8601String(),
     'is_privacy_enabled': isPrivacyEnabled,
     'is_initialized': isInitialized,
     'updated_at': updatedAt.toIso8601String(),
@@ -692,16 +769,25 @@ class PlayerProfile {
 
     return PlayerProfile(
       id: map['id']?.toString() ?? 'default_profile',
+      internalPlayerId: map['internal_player_id']?.toString() ??
+          (map['id']?.toString() ?? 'default_profile'),
       playerUid: map['player_uid']?.toString() ?? '',
       playerName: map['player_name']?.toString() ?? 'أمير المملكة',
       castleName: map['castle_name']?.toString() ?? 'قلعة جديدة',
+      castleLine: map['castle_line']?.toString() ?? '',
+      customFields: map['custom_fields'] is Map
+          ? Map<String, dynamic>.from(map['custom_fields'] as Map)
+          : const {},
       kingdomNumber: (map['kingdom_number'] as num?)?.toInt() ?? 1205,
       kingdomName: map['kingdom_name']?.toString() ?? 'مملكة النصر',
       coordinatorName: map['coordinator_name']?.toString() ?? 'منسق عام',
       allianceTag: map['alliance_tag']?.toString() ?? '',
       castleLevel: (map['castle_level'] as num?)?.toInt() ?? 30,
+      prestigeLevel: (map['prestige_level'] as num?)?.toInt(),
       princeLevel: (map['prince_level'] as num?)?.toInt() ?? 45,
       gloryLevel: (map['glory_level'] as num?)?.toInt() ?? 1,
+      oldMonsterLevel: (map['old_monster_level'] as num?)?.toInt() ?? 1,
+      newMonsterLevel: (map['new_monster_level'] as num?)?.toInt() ?? 1,
       combatPower: (map['combat_power'] as num?)?.toDouble() ?? 0.0,
       oldTitanLevel: (map['old_titan_level'] as num?)?.toInt() ?? 20,
       newTitanLevel: (map['new_titan_level'] as num?)?.toInt() ?? 15,
@@ -757,6 +843,9 @@ class PlayerProfile {
       peaceShieldExpiresAt: map['peace_shield_expires_at'] != null
           ? DateTime.tryParse(map['peace_shield_expires_at'].toString())
                 ?.toUtc()
+          : null,
+      antiSpyExpiresAt: map['anti_spy_expires_at'] != null
+          ? DateTime.tryParse(map['anti_spy_expires_at'].toString())?.toUtc()
           : null,
       isPrivacyEnabled: (map['is_privacy_enabled'] as bool?) ?? true,
       isInitialized:

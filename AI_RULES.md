@@ -1,7 +1,7 @@
 # AI_RULES.md — ميثاق وقواعد العمل الصارمة لأي وكيل ذكاء اصطناعي (AI Agent) أو مطور
 
 > **الحالة:** وثيقة تشريعية حاكمة وملزمة لكافة وكلاء الذكاء الاصطناعي (AI Agents) والمطورين العاملين على المشروع  
-> **الإصدار:** 3.0.0 (نوفمبر 2026)  
+> **الإصدار:** 3.1.0 (نوفمبر 2026 — محدث بعد المراجعة الأمنية الشاملة)  
 > **الهدف:** ضبط السلوك البرمجي والهندسي لأي AI Agent، ومنع الاجتهاد العشوائي، وفرض الانضباط المعماري الصارم، وتفادي الأخطاء التراكمية.
 
 ---
@@ -9,7 +9,7 @@
 ## 1. القواعد الإلزامية الإحدى عشرة (The 11 Mandatory AI Rules)
 
 ### قاعدة 1: قراءة وفهم الوثائق المرجعية قبل كتابة أو تعديل أي سطر كود
-* يُلزم أي AI Agent بقراءة وثيقة [PROJECT_SPEC.md](file:///c:/Users/DELL/Desktop/انتقام%20جديد/PROJECT_SPEC.md) و [MVP_IMPLEMENTATION_PLAN.md](file:///c:/Users/DELL/Desktop/انتقام%20جديد/MVP_IMPLEMENTATION_PLAN.md) و [ARCHITECTURE.md](file:///c:/Users/DELL/Desktop/انتقام%20جديد/ARCHITECTURE.md) المتعلقة بمهمته قبل الشروع في التعديل.
+* يُلزم أي AI Agent بقراءة وثيقة [PROJECT_SPEC.md](file:///c:/Users/DELL/Desktop/انتقام%20جديد/PROJECT_SPEC.md) و [docs/product/IMPLEMENTATION_PLAN.md](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/IMPLEMENTATION_PLAN.md) و [ARCHITECTURE.md](file:///c:/Users/DELL/Desktop/انتقام%20جديد/ARCHITECTURE.md) المتعلقة بمهمته قبل الشروع في التعديل.
 * يُحظر الاعتماد على التخمين أو التكهن بسلوك النظام دون مراجعة الوثيقة المعتمدة.
 
 ### قاعدة 2: الالتزام الصارم بخطة الـ MVP المعتمدة والمرحلية (Strict MVP Adherence)

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../theme.dart';
+
 /// زر رجوع موحد وذكي لمسارات العمل (Standardized Workflow Back Button)
 ///
 /// يضمن:
@@ -30,7 +32,7 @@ class WorkflowBackButton extends StatelessWidget {
         builder: (ctx) => AlertDialog(
           title: const Row(
             children: [
-              Icon(Icons.warning_amber_rounded, color: Colors.amber),
+              Icon(Icons.warning_amber_rounded, color: AppColors.statusWarning),
               SizedBox(width: 8),
               Text('تنبيه: مدخلات غير محفوظة'),
             ],
@@ -115,7 +117,7 @@ class WorkflowPopScope extends StatelessWidget {
           builder: (ctx) => AlertDialog(
             title: const Row(
               children: [
-                Icon(Icons.warning_amber_rounded, color: Colors.amber),
+                Icon(Icons.warning_amber_rounded, color: AppColors.statusWarning),
                 SizedBox(width: 8),
                 Text('تنبيه: مدخلات غير محفوظة'),
               ],

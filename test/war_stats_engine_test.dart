@@ -1,12 +1,24 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:intiqam_flutter/rbac/models/rbac_models.dart';
 import 'package:intiqam_flutter/war/models/war_models.dart';
 import 'package:intiqam_flutter/war/war_stats_engine.dart';
 import 'package:intiqam_flutter/war/services/war_repository.dart';
 
 void main() {
   group('Phase D: WarStatsEngine & War Lifecycle Tests', () {
-    setUp(() {
+    setUp(() async {
+    await SupabaseAuthService.instance.setSessionForTesting(
+      const UserSessionState(
+        userId: 'coord_test_user',
+        email: 'coord@kingdom.com',
+        primaryRole: AppRole.coordinator,
+        isOwner: false,
+        accountStatus: AccountStatus.active,
+        rawRoles: ['coordinator'],
+      ),
+    );
       SharedPreferences.setMockInitialValues({});
     });
 

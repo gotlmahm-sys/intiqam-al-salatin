@@ -390,10 +390,13 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // التحقق من ظهور بطاقة الحرب في واجهة المنسق
-        expect(find.text('معركة الحصن الحاسم'), findsWidgets);
+        // التحقق من ظهور بطاقة الحرب المدمجة وأيقونات الحرب الثلاث في واجهة المنسق
+        expect(find.textContaining('معركة الحصن الحاسم'), findsWidgets);
         expect(find.text('نشطة'), findsWidgets);
-        expect(find.text('• الخصم: #777'), findsOneWidget);
+        expect(find.textContaining('خصم #777'), findsWidgets);
+        expect(find.byKey(const Key('war_hub_settings_icon')), findsOneWidget);
+        expect(find.byKey(const Key('war_hub_kingdom_icon')), findsOneWidget);
+        expect(find.byKey(const Key('war_hub_opponent_icon')), findsOneWidget);
 
         // التحقق من وجود مغير الحروب وأزرار التصفية
         expect(find.text('جميع الحروب (1)'), findsOneWidget);

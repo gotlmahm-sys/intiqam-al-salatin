@@ -63,7 +63,7 @@ void main() {
     expect(find.byKey(const Key('cycle_seconds_input')), findsOneWidget);
 
     // التمرير في شاشة الحاسبة للوصول لزر الحفظ والمخرجات المتوقعة
-    await tester.drag(find.byType(ListView).last, const Offset(0, -950));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -1400));
     await tester.pumpAndSettle();
 
     expect(find.text('المخرجات المتوقعة'), findsOneWidget);

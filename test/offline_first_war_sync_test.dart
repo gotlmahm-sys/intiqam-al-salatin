@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:intiqam_flutter/core/services/network_connectivity_service.dart';
@@ -34,12 +35,14 @@ class FakeSupabaseWarRepository extends SupabaseWarRepository {
     fetchWarsCallCount++;
     if (shouldFail) throw Exception(failureReason);
     return remoteWars.values.where((w) {
-      if (kingdomId != null && w.kingdomId != null && w.kingdomId != kingdomId)
+      if (kingdomId != null && w.kingdomId != null && w.kingdomId != kingdomId) {
         return false;
+      }
       if (kingdomNumber != null &&
           w.kingdomNumber != null &&
-          w.kingdomNumber != kingdomNumber)
+          w.kingdomNumber != kingdomNumber) {
         return false;
+      }
       return true;
     }).toList();
   }
@@ -143,6 +146,16 @@ void main() {
   late OfflineFirstWarRepository repository;
 
   setUp(() async {
+    await SupabaseAuthService.instance.setSessionForTesting(
+      const UserSessionState(
+        userId: 'coord_test_user',
+        email: 'coord@kingdom.com',
+        primaryRole: AppRole.coordinator,
+        isOwner: false,
+        accountStatus: AccountStatus.active,
+        rawRoles: ['coordinator'],
+      ),
+    );
     SharedPreferences.setMockInitialValues({});
     fakeRemote = FakeSupabaseWarRepository();
     connectivityMonitor = SimpleNetworkConnectivityMonitor(
@@ -188,7 +201,7 @@ void main() {
       );
 
       // حفظ محلياً
-      await repository.saveWar(war, callerRole: AppRole.coordinator);
+      await repository.saveWar(war);
       await repository.saveEntry(entry);
 
       // تشغيل المزامنة
@@ -367,7 +380,7 @@ void main() {
       );
 
       // الحفظ يتم محلياً دون أي استثناء أو تعطل
-      await repository.saveWar(war, callerRole: AppRole.coordinator);
+      await repository.saveWar(war);
       await repository.saveEntry(entry);
 
       final syncResult = await repository.syncAll(kingdomNumber: 750);
@@ -405,7 +418,7 @@ void main() {
         kingdomNumber: 750,
       );
 
-      await repository.saveWar(war, callerRole: AppRole.coordinator);
+      await repository.saveWar(war);
       await repository.saveEntry(entry);
 
       expect(fakeRemote.remoteWars.containsKey(war.id), isFalse);
@@ -449,7 +462,7 @@ void main() {
           kingdomNumber: 750,
         );
 
-        await repository.saveWar(war, callerRole: AppRole.coordinator);
+        await repository.saveWar(war);
         await repository.saveEntry(entry);
 
         // المحاولة الأولى
@@ -585,7 +598,7 @@ void main() {
         startTime: DateTime.utc(2026, 10, 29, 10, 0),
         kingdomNumber: 750,
       );
-      await repository.saveWar(war, callerRole: AppRole.coordinator);
+      await repository.saveWar(war);
 
       // محاولة المزامنة مع سحابة ترجع خطأ
       final result = await repository.syncAll(kingdomNumber: 750);

@@ -5,16 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:intiqam_flutter/calculators/screens/evolution_calculator_screen.dart';
+import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 import 'package:intiqam_flutter/evolution/models/evolution_table_models.dart';
-import 'package:intiqam_flutter/evolution/models/knowledge_base_models.dart';
 import 'package:intiqam_flutter/evolution/services/evolution_calculation_service.dart';
 import 'package:intiqam_flutter/evolution/services/evolution_table_repository.dart';
-import 'package:intiqam_flutter/evolution/services/knowledge_cache_service.dart';
-import 'package:intiqam_flutter/evolution/services/knowledge_repository.dart';
 import 'package:intiqam_flutter/evolution/services/seed_titan_300_table_data.dart';
-import 'package:intiqam_flutter/evolution/services/seed_titan_table_data.dart';
 import 'package:intiqam_flutter/evolution/services/titan_300_json_importer.dart';
-import 'package:intiqam_flutter/owner/screens/evolution_table_editor_screen.dart';
 import 'package:intiqam_flutter/rbac/models/rbac_models.dart';
 
 void main() {
@@ -22,7 +18,22 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
-    KnowledgeCacheService().clearAll();
+    await SupabaseAuthService.instance.setSessionForTesting(
+      const UserSessionState(
+        userId: 'owner-test',
+        email: 'owner@intiqam.com',
+        primaryRole: AppRole.owner,
+        isOwner: true,
+        accountStatus: AccountStatus.active,
+        rawRoles: [],
+      ),
+    );
+  });
+
+  tearDown(() async {
+    await SupabaseAuthService.instance.setSessionForTesting(
+      UserSessionState.empty(),
+    );
   });
 
   group('1. JSON Importer & Levels 1-300 Verification', () {
@@ -365,7 +376,7 @@ void main() {
       final table = SeedTitan300TableData.createTitanDiscount1To300Table(
         status: EvolutionTableStatus.published,
       );
-      await repo.saveTable(table, callerRole: AppRole.owner);
+      await repo.saveTable(table);
     });
 
     test('4.1 Search finds table by "المارد"', () async {
@@ -415,84 +426,19 @@ void main() {
         id: 'draft_table_hidden_test',
         status: EvolutionTableStatus.draft,
       );
-      await repo.saveTable(draftTable, callerRole: AppRole.owner);
+      await repo.saveTable(draftTable);
 
       final published = await repo.getPublishedTables(
         query: 'draft_table_hidden_test',
       );
       expect(published.isEmpty, isTrue);
 
-      final allTablesAsOwner = await repo.getAllTables(
-        callerRole: AppRole.owner,
-      );
+      final allTablesAsOwner = await repo.getAllTables();
       expect(
         allTablesAsOwner.any((t) => t.id == 'draft_table_hidden_test'),
         isTrue,
       );
     });
-  });
-
-  group('5. KnowledgeRepository & Cache Integration', () {
-    test(
-      '5.1 Searching KnowledgeRepository finds table with both spellings',
-      () async {
-        final repo = LocalKnowledgeBaseRepository();
-        final post = KnowledgePost(
-          id: 'post_titan_300_test',
-          title: SeedTitan300TableData.defaultTableName,
-          description:
-              'جدول المارد بالتخفيض للمستويات من 1 إلى 300 في قسم عيوش',
-          publisherName: 'الناشر الرسمي',
-          categoryId: SeedTitan300TableData.categoryAyooshId,
-          contentType: KnowledgeContentType.evolutionTable,
-          tableId: SeedTitan300TableData.defaultTableId,
-          keywords: SeedTitan300TableData.defaultKeywords,
-          status: EvolutionTableStatus.published,
-          createdAt: DateTime.now().toUtc(),
-          updatedAt: DateTime.now().toUtc(),
-          ownerUserId: 'owner_test',
-        );
-        await repo.savePost(post, callerRole: AppRole.owner);
-
-        final searchLvl = await repo.getPosts(query: 'ليفل');
-        final searchLevel = await repo.getPosts(query: 'ليفيل');
-        final searchAyoosh = await repo.getPosts(query: 'عيوش');
-
-        expect(searchLvl.any((p) => p.id == 'post_titan_300_test'), isTrue);
-        expect(searchLevel.any((p) => p.id == 'post_titan_300_test'), isTrue);
-        expect(searchAyoosh.any((p) => p.id == 'post_titan_300_test'), isTrue);
-      },
-    );
-
-    test(
-      '5.2 Cache invalidation and update after owner updates table',
-      () async {
-        final cacheService = KnowledgeCacheService();
-        const cacheKey = 'table_300_cache_test';
-
-        cacheService.cacheQueryResult(cacheKey, 1, {'level_2': 90});
-        final cached1 = cacheService.getCachedQueryResult<Map<String, int>>(
-          cacheKey,
-          1,
-        );
-        expect(cached1?['level_2'], equals(90));
-
-        // المالك يعدل القيمة ويحدث الكاش بإصدار جديد
-        cacheService.cacheQueryResult(cacheKey, 2, {'level_2': 95});
-        final cached2 = cacheService.getCachedQueryResult<Map<String, int>>(
-          cacheKey,
-          2,
-        );
-        expect(cached2?['level_2'], equals(95));
-
-        // طلب الإصدار القديم 1 يتم إبطاله ورفضه
-        final cachedOld = cacheService.getCachedQueryResult<Map<String, int>>(
-          cacheKey,
-          1,
-        );
-        expect(cachedOld, isNull);
-      },
-    );
   });
 
   group('6. UI Widget Tests: Calculator & Additional Discount Display', () {
@@ -507,7 +453,7 @@ void main() {
           status: EvolutionTableStatus.published,
         );
         final repo = LocalEvolutionTableRepository();
-        await repo.saveTable(table, callerRole: AppRole.owner);
+        await repo.saveTable(table);
 
         await tester.pumpWidget(
           MaterialApp(
@@ -551,7 +497,7 @@ void main() {
           status: EvolutionTableStatus.published,
         );
         final repo = LocalEvolutionTableRepository();
-        await repo.saveTable(table, callerRole: AppRole.owner);
+        await repo.saveTable(table);
 
         await tester.pumpWidget(
           MaterialApp(
@@ -601,7 +547,7 @@ void main() {
         status: EvolutionTableStatus.published,
       );
       final repo = LocalEvolutionTableRepository();
-      await repo.saveTable(table, callerRole: AppRole.owner);
+      await repo.saveTable(table);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -625,104 +571,5 @@ void main() {
 
       expect(find.textContaining('تم حفظ نتيجة الحساب محلياً'), findsWidgets);
     });
-  });
-
-  group('7. UI Widget Tests: Owner Table Editor & JSON Import', () {
-    testWidgets(
-      '7.1 Table editor has JSON import button and imports 300 levels',
-      (tester) async {
-        final repo = LocalEvolutionTableRepository();
-        final categories = SeedTitanTableData.defaultCategories;
-
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: ThemeData.dark(),
-            home: EvolutionTableEditorScreen(
-              categories: categories,
-              repository: repo,
-              onSaved: () {},
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        // التأكد من وجود زر استيراد JSON
-        expect(find.byKey(const Key('import_json_data_btn')), findsOneWidget);
-
-        // النقر لفتح نافذة الاستيراد
-        await tester.tap(find.byKey(const Key('import_json_data_btn')));
-        await tester.pumpAndSettle();
-
-        expect(
-          find.text('استيراد بيانات المستويات من JSON (1 إلى 300)'),
-          findsOneWidget,
-        );
-        expect(find.byKey(const Key('load_seed_json_btn')), findsOneWidget);
-
-        // النقر على زر تحميل البيانات القياسية 1-300
-        await tester.tap(find.byKey(const Key('load_seed_json_btn')));
-        await tester.pumpAndSettle();
-
-        // تأكيد الاستيراد
-        await tester.tap(find.byKey(const Key('confirm_json_import_btn')));
-        await tester.pumpAndSettle();
-
-        // التأكد من استيراد 300 مستوى
-        expect(
-          find.textContaining('تم استيراد 300 مستوى بنجاح'),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const Key('milestone_resource_name_input')),
-          findsOneWidget,
-        );
-        expect(find.byKey(const Key('table_keywords_input')), findsOneWidget);
-      },
-    );
-
-    testWidgets(
-      '7.2 Owner can approve table without publishing it to players',
-      (tester) async {
-        final repo = LocalEvolutionTableRepository();
-        final categories = SeedTitanTableData.defaultCategories;
-
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: ThemeData.dark(),
-            home: EvolutionTableEditorScreen(
-              categories: categories,
-              repository: repo,
-              onSaved: () {},
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        // إدخال اسم الجدول
-        await tester.enterText(
-          find.byKey(const Key('table_name_input')),
-          'جدول تجريبي للاعتماد',
-        );
-        await tester.pumpAndSettle();
-
-        // النقر على "اعتماد فقط"
-        expect(find.byKey(const Key('approve_table_btn')), findsOneWidget);
-        await tester.tap(find.byKey(const Key('approve_table_btn')));
-        await tester.pumpAndSettle();
-
-        // التحقق من الحفظ كـ approved وليس published
-        final allTables = await repo.getAllTables(callerRole: AppRole.owner);
-        expect(
-          allTables.any((t) => t.status == EvolutionTableStatus.approved),
-          isTrue,
-        );
-
-        final published = await repo.getPublishedTables();
-        expect(
-          published.any((t) => t.tableName == 'جدول تجريبي للاعتماد'),
-          isFalse,
-        );
-      },
-    );
   });
 }

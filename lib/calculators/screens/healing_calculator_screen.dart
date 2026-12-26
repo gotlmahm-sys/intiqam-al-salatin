@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 
+import '../../core/services/supabase_auth_service.dart';
+import '../../kingdom/services/active_kingdom_service.dart';
 import '../../profile/services/player_profile_repository.dart';
+import '../../rbac/models/rbac_models.dart';
 import '../../theme.dart';
 import '../healing_calculator_engine.dart';
+import '../services/calculator_cloud_operations_service.dart';
 import '../models/calculation_record.dart';
 import '../models/calculation_template.dart';
 import '../models/calculator_display_settings.dart';
 import '../services/calculation_record_repository.dart';
 import 'calculation_records_screen.dart';
+import '../widgets/multi_troop_distribution_card.dart';
 
 /// شاشة حاسبة العلاج والمورد الحاكم (Bottleneck Analysis Screen)
 /// تدعم:
@@ -35,8 +40,17 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
   // Wounded count
   final _woundedController = TextEditingController(text: '5000');
 
-  // Glory war switch
+  // War type & Glory war options
+  static const Map<String, String> _warTypes = {
+    'legendary': 'الأسطوري',
+    'cloud': 'السحاب',
+    'pyramid': 'الهرم',
+    'desert': 'الصحراء الغامضة',
+    'glory': 'حرب المجد',
+  };
+  String _selectedWarType = 'legendary';
   bool _isGloryWar = false;
+  bool _gloryUseCoinsInsteadOfSpeedups = true;
 
   // Cost per soldier controllers
   final _costWheatController = TextEditingController(text: '20');
@@ -55,7 +69,9 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
   final _stockCoinsController = TextEditingController(text: '5000');
 
   HealingCalculationResult? _result;
+  List<ResourceBoxSuggestion> _boxSuggestions = const [];
   bool _isSavingRecord = false;
+  bool _isCommittingAtomic = false;
 
   @override
   void initState() {
@@ -103,6 +119,9 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
           : '';
       if (totalSpeedupSeconds > 0) {
         _stockSpeedupSecondsController.text = totalSpeedupSeconds.toString();
+      }
+      if (stock.gloryCoins > 0) {
+        _stockCoinsController.text = stock.gloryCoins.toString();
       }
       _recalculate();
     });
@@ -182,8 +201,12 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
       wood: _parseDouble(_costWoodController),
       iron: _parseDouble(_costIronController),
       silver: _parseDouble(_costSilverController),
-      seconds: _parseDouble(_costSecondsController),
-      gloryCoins: _parseDouble(_costCoinsController),
+      seconds: (_isGloryWar && _gloryUseCoinsInsteadOfSpeedups)
+          ? 0.0
+          : _parseDouble(_costSecondsController),
+      gloryCoins: (_isGloryWar && !_gloryUseCoinsInsteadOfSpeedups)
+          ? 0.0
+          : _parseDouble(_costCoinsController),
     );
 
     final stock = AvailableHealingStock(
@@ -203,6 +226,93 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
         isGloryWar: _isGloryWar,
       );
     });
+    _refreshBoxSuggestions();
+  }
+
+  Future<void> _refreshBoxSuggestions() async {
+    final res = _result;
+    if (res == null || res.isFullyHealable) {
+      if (mounted && _boxSuggestions.isNotEmpty) {
+        setState(() => _boxSuggestions = const []);
+      }
+      return;
+    }
+    final boxes = await _profileRepo.getDetailedBoxes();
+    final deficits = <String, int>{
+      for (final e in res.deficit.entries)
+        if (e.value > 0) e.key: e.value.ceil(),
+    };
+    final suggestions = CalculatorCloudOperationsService.instance
+        .suggestBoxOpeningForDeficit(deficits: deficits, boxes: boxes);
+    if (mounted) {
+      setState(() => _boxSuggestions = suggestions);
+    }
+  }
+
+  Future<void> _loadCloudRatesForHealing() async {
+    final uid = SupabaseAuthService.instance.currentSession.userId;
+    final res = await CalculatorCloudOperationsService.instance
+        .loadCloudPlayerRates(userId: uid);
+    if (!mounted) return;
+    if (!res.fromCloud || res.rates.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            res.errorMessage ?? 'لا توجد معدلات علاج سحابية محفوظة.',
+          ),
+        ),
+      );
+      return;
+    }
+    final rate = res.rates.first;
+    setState(() {
+      _costWheatController.text = rate.healingWheat.toStringAsFixed(0);
+      _costWoodController.text = rate.healingWood.toStringAsFixed(0);
+      _costIronController.text = rate.healingIron.toStringAsFixed(0);
+      _costSilverController.text = rate.healingSilver.toStringAsFixed(0);
+      _costSecondsController.text = rate.healingTimeSec.toStringAsFixed(0);
+    });
+    _recalculate();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('تم تحميل معدلات العلاج من السحابة بنجاح.')),
+    );
+  }
+
+  Future<void> _commitHealingAtomic() async {
+    final res = _result;
+    if (res == null || res.maxHealableSoldiers <= 0) return;
+    final uid = SupabaseAuthService.instance.currentSession.userId;
+    final actorId = uid.isEmpty ? 'local_player' : uid;
+    final idemKey =
+        'heal_${actorId}_${res.maxHealableSoldiers}_${DateTime.now().millisecondsSinceEpoch ~/ 3000}';
+    setState(() => _isCommittingAtomic = true);
+    final reqMap = <String, int>{
+      'wheat': (res.consumed['wheat'] ?? 0).ceil(),
+      'wood': (res.consumed['wood'] ?? 0).ceil(),
+      'iron': (res.consumed['iron'] ?? 0).ceil(),
+      'silver': (res.consumed['silver'] ?? 0).ceil(),
+    };
+    final execRes = await CalculatorCloudOperationsService.instance
+        .executeAtomicTrainingOrHealing(
+          ownerUserId: actorId,
+          kingdomId: ActiveKingdomService.instance.activeKingdomId,
+          idempotencyKey: idemKey,
+          operationType: 'healing',
+          unitsCount: res.maxHealableSoldiers,
+          requiredResources: reqMap,
+          requiredSpeedupMinutes: (res.consumed['speedups'] ?? 0) / 60.0,
+          localProfileRepo: _profileRepo,
+        );
+    if (!mounted) return;
+    setState(() => _isCommittingAtomic = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(execRes.message),
+        backgroundColor: execRes.success
+            ? AppColors.statusSuccess
+            : AppColors.statusDanger,
+      ),
+    );
   }
 
   Future<void> _saveRecord() async {
@@ -578,6 +688,25 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: _warTypes.entries.map((entry) {
+                    return ChoiceChip(
+                      key: Key('healing_war_type_${entry.key}'),
+                      label: Text(entry.value, style: const TextStyle(fontSize: 12)),
+                      selected: _selectedWarType == entry.key,
+                      onSelected: (_) {
+                        setState(() {
+                          _selectedWarType = entry.key;
+                          _isGloryWar = entry.key == 'glory';
+                        });
+                        _recalculate();
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 8),
                 SwitchListTile.adaptive(
                   key: const Key('glory_war_switch'),
                   contentPadding: EdgeInsets.zero,
@@ -586,15 +715,50 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
-                    'يتطلب استهلاك عملات علاج المجد بالإضافة للموارد والتسريع',
+                    'يدعم الاختيار بين تسريعات العلاج أو عملات علاج المجد',
                     style: TextStyle(fontSize: 12, color: textMuted),
                   ),
                   value: _isGloryWar,
                   onChanged: (val) {
-                    setState(() => _isGloryWar = val);
+                    setState(() {
+                      _isGloryWar = val;
+                      _selectedWarType = val
+                          ? 'glory'
+                          : (_selectedWarType == 'glory'
+                              ? 'legendary'
+                              : _selectedWarType);
+                    });
                     _recalculate();
                   },
                 ),
+                if (_isGloryWar) ...[
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      ChoiceChip(
+                        key: const Key('glory_mode_coins_chip'),
+                        label: const Text('عملات علاج المجد',
+                            style: TextStyle(fontSize: 12)),
+                        selected: _gloryUseCoinsInsteadOfSpeedups,
+                        onSelected: (_) {
+                          setState(() => _gloryUseCoinsInsteadOfSpeedups = true);
+                          _recalculate();
+                        },
+                      ),
+                      ChoiceChip(
+                        key: const Key('glory_mode_speedups_chip'),
+                        label: const Text('تسريعات العلاج',
+                            style: TextStyle(fontSize: 12)),
+                        selected: !_gloryUseCoinsInsteadOfSpeedups,
+                        onSelected: (_) {
+                          setState(() => _gloryUseCoinsInsteadOfSpeedups = false);
+                          _recalculate();
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                ],
 
                 const SizedBox(height: 16),
 
@@ -654,6 +818,24 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
                   runSpacing: 4,
                   children: [
                     _buildSectionHeader('3. الرصيد المتاح في المخزون والحقيبة'),
+                    TextButton.icon(
+                      key: const Key('healing_fastest_rate_btn'),
+                      onPressed: _showFastestKingdomHealingRateDialog,
+                      icon: const Icon(Icons.leaderboard_outlined, size: 16),
+                      label: const Text(
+                        'أسرع معدل في المملكة',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
+                    TextButton.icon(
+                      key: const Key('healing_pull_cloud_rates_btn'),
+                      onPressed: _loadCloudRatesForHealing,
+                      icon: const Icon(Icons.cloud_download_outlined, size: 16),
+                      label: const Text(
+                        'معدلات السحابة',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
                     TextButton.icon(
                       key: const Key('healing_pull_from_castle_btn'),
                       onPressed: _pullStockFromPlayerProfile,
@@ -728,6 +910,62 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showFastestKingdomHealingRateDialog() async {
+    final role = ActiveKingdomService.instance.activeRole ??
+        SupabaseAuthService.instance.currentSession.primaryRole;
+    final canSeeName = role == AppRole.owner ||
+        role == AppRole.kingdomOwner ||
+        role == AppRole.coordinator ||
+        role == AppRole.assistantCoordinator;
+
+    final uid = SupabaseAuthService.instance.currentSession.userId;
+    final cloudRes = await CalculatorCloudOperationsService.instance
+        .loadCloudPlayerRates(userId: uid);
+    final currentSecPerTroop = double.tryParse(_costSecondsController.text) ?? 0;
+
+    var bestSecPerTroop = currentSecPerTroop;
+    var bestLabel = 'معدلك الحالي';
+    for (final r in cloudRes.rates) {
+      if (r.healingTimeSec > 0 &&
+          (bestSecPerTroop <= 0 || r.healingTimeSec < bestSecPerTroop)) {
+        bestSecPerTroop = r.healingTimeSec;
+        bestLabel = canSeeName ? 'أسرع معدل سحابي في المملكة' : 'أسرع معدل في المملكة';
+      }
+    }
+
+    if (!mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('مقارنة أسرع معدل علاج في المملكة'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('معدلك الحالي: ${currentSecPerTroop.toStringAsFixed(2)} ث/جندي'),
+              const SizedBox(height: 6),
+              Text(
+                'أسرع معدل ($bestLabel): ${bestSecPerTroop.toStringAsFixed(2)} ث/جندي',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.primaryBronze,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إغلاق'),
+            ),
+          ],
         ),
       ),
     );
@@ -996,6 +1234,57 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                 ),
+              ),
+            ),
+          ),
+          if (_boxSuggestions.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              key: const Key('healing_box_suggestions_card'),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: AppColors.primaryGold.withValues(alpha: 0.45),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'اقتراح فك صناديق الحقيبة لتغطية العجز (دون خصم تلقائي):',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 4),
+                  ..._boxSuggestions.map(
+                    (s) => Text(
+                      '• ${s.label} (×${s.factor}): عجز ${s.deficitAmount} ← مقترح فك ${s.suggestedUnsafeBoxes + s.suggestedSafeBoxes} (آمن: ${s.suggestedSafeBoxes} / غير آمن: ${s.suggestedUnsafeBoxes})',
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          MultiTroopDistributionCard(
+            key: const Key('healing_multi_troop_card'),
+            title: 'توزيع العلاج على أكثر من نوع جيش',
+            unitLabel: 'مصاب',
+            totalAvailable:
+                (_result?.maxHealableSoldiers ?? _parseInt(_woundedController))
+                    .toDouble(),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              key: const Key('commit_healing_atomic_btn'),
+              onPressed: _isCommittingAtomic ? null : _commitHealingAtomic,
+              icon: const Icon(Icons.verified_outlined, size: 18),
+              label: Text(
+                _isCommittingAtomic
+                    ? 'جارٍ الاعتماد الذري...'
+                    : 'اعتماد العلاج وخصم المخزون ذرياً',
               ),
             ),
           ),

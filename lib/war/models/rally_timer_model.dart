@@ -109,10 +109,12 @@ class RallyTimer {
 
   /// لون العداد حسب الحالة
   Color get timerColor {
-    if (isExpired || state == RallyTimerState.expired)
+    if (isExpired || state == RallyTimerState.expired) {
       return Colors.red.shade700;
-    if (isInWarningZone || state == RallyTimerState.warning)
+    }
+    if (isInWarningZone || state == RallyTimerState.warning) {
       return Colors.orange.shade700;
+    }
     if (state == RallyTimerState.renewed) return Colors.blue.shade600;
     return Colors.green.shade700;
   }

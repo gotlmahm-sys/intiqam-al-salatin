@@ -1,33 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'auth/screens/supabase_auth_screen.dart';
-import 'auth/widgets/account_switcher_dialog.dart';
 import 'auth/widgets/auth_gate.dart';
 import 'calculators/screens/evolution_calculator_screen.dart';
-import 'evolution/screens/knowledge_library_screen.dart';
 import 'calculators/screens/healing_calculator_screen.dart';
 import 'calculators/screens/march_speedup_screen.dart';
-import 'calculators/screens/monster_energy_screen.dart';
-import 'calculators/screens/speedup_converter_screen.dart';
 import 'calculators/training_calculator_screen.dart';
-import 'coordinator/screens/coordinator_admin_panel.dart';
-import 'coordinator/screens/coordinator_army_screen.dart';
+import 'coordinator/screens/coordinator_workspace_screen.dart';
 import 'core/services/navigation_restore_service.dart';
 import 'core/services/supabase_auth_service.dart';
+import 'core/widgets/app_logout_dialog.dart';
 import 'core/widgets/platform_top_header.dart';
 import 'core/widgets/customize_cards_order_dialog.dart';
+import 'features/screens/permission_center_screen.dart';
+import 'features/screens/permission_summary_screen.dart';
 import 'kingdom/services/active_kingdom_service.dart';
 import 'kingdom/widgets/kingdom_selector_widget.dart';
 import 'notifications/screens/notification_center_screen.dart';
 import 'owner/screens/owner_dashboard_screen.dart';
-import 'profile/screens/backup_restore_screen.dart';
 import 'profile/screens/player_profile_screen.dart';
 import 'rbac/models/rbac_models.dart';
-import 'rbac/screens/local_rbac_screen.dart';
-import 'reports/screens/monthly_reports_screen.dart';
 import 'war/screens/assistant_war_matrix_screen.dart';
-import 'war/screens/opponent_formation_advisor_screen.dart';
 import 'war/screens/war_management_screen.dart';
 import 'home_screen.dart';
 import 'theme.dart';
@@ -239,6 +232,19 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                   },
                   child: const Text('العودة لبوابة المصادقة'),
                 ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  key: const Key('main_nav_local_calculators_btn'),
+                  icon: const Icon(Icons.calculate_outlined, size: 18),
+                  label: const Text('استخدام الحاسبات المحلية (دون صلاحيات مملكة)'),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const TrainingCalculatorScreen(),
+                      ),
+                    );
+                  },
+                ),
               ],
             ),
           ),
@@ -387,13 +393,13 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
     return Scaffold(
       appBar: PlatformTopHeader(
-        title: 'تطوير القلعة • الجداول والحاسبات والمعرفة',
+        title: 'تطوير القلعة',
         onToggleTheme: widget.onToggleTheme,
         isDarkMode: widget.isDarkMode,
         onBackStep: _navigateBackStep,
         onSectionHome: () => setState(() {}),
         onGlobalHome: () => _onDestinationSelected(AppTab.home.index),
-        showSyncBadge: true,
+        showSyncBadge: false,
         showLogout: true,
         logoutButtonKey: const Key('evolution_hub_logout_btn'),
         extraActions: [
@@ -419,268 +425,298 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
             child: ListView(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
               children: [
-                // بطاقة متابعة جيش المملكة للمنسق (الدفعة 1.1)
-                InkWell(
-                  key: const Key('coordinator_army_card'),
-                  onTap: () async {
-                    final activeRole = ActiveKingdomService.instance.activeRole;
-                    final role =
-                        activeRole ??
-                        await SupabaseAuthService.instance.getEffectiveRole();
-
-                    // التحقق من الصلاحية: صاحب المملكة والمنسق فقط (مع استبعاد المالك واللاعب العادي)
-                    final isAuthorized =
-                        role == AppRole.coordinator ||
-                        role == AppRole.kingdomOwner;
-
-                    if (!mounted) return;
-                    if (!isAuthorized) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            role == AppRole.owner
-                                ? 'عزل المالك: حساب المالك مخصص للإدارة العامة ولا يطلع على السجلات التكتيكية للجيوش.'
-                                : 'هذه الشاشة مخصصة لمنسقي المملكة وصاحب المملكة فقط.',
-                          ),
-                          backgroundColor: Colors.redAccent,
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                      return;
+                // إظهار بطاقات المنسق وصاحب المملكة فقط للأدوار المصرح لها (منع تسربها في واجهة اللاعب والمالك)
+                ValueListenableBuilder<UserSessionState>(
+                  valueListenable: SupabaseAuthService.instance.sessionNotifier,
+                  builder: (context, session, _) {
+                    final effectiveRole =
+                        ActiveKingdomService.instance.activeRole ??
+                        session.primaryRole;
+                    final canManageKingdom =
+                        effectiveRole == AppRole.coordinator ||
+                        effectiveRole == AppRole.kingdomOwner;
+                    if (!canManageKingdom) {
+                      return const SizedBox.shrink();
                     }
-
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => CoordinatorArmyScreen(
-                          onToggleTheme: widget.onToggleTheme,
-                          isDarkMode: widget.isDarkMode,
-                        ),
-                      ),
-                    );
-                  },
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: cardBg,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: AppColors.primaryBronze,
-                        width: 1.8,
-                      ),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    return Column(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryBronze.withValues(
-                              alpha: 0.15,
-                            ),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Icon(
-                            Icons.table_chart_outlined,
-                            color: AppColors.primaryBronze,
-                            size: 26,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Wrap(
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                spacing: 8,
-                                runSpacing: 4,
-                                children: [
-                                  const Text(
-                                    'متابعة جيوش المملكة (المنسق)',
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                    ),
+                        // بطاقة متابعة جيش المملكة للمنسق (الدفعة 1.1)
+                        InkWell(
+                          key: const Key('coordinator_army_card'),
+                          onTap: () async {
+                            final activeRole =
+                                ActiveKingdomService.instance.activeRole;
+                            final role =
+                                activeRole ??
+                                await SupabaseAuthService.instance
+                                    .getEffectiveRole();
+
+                            // التحقق من الصلاحية: صاحب المملكة والمنسق فقط (مع استبعاد المالك واللاعب العادي)
+                            final isAuthorized =
+                                role == AppRole.coordinator ||
+                                role == AppRole.kingdomOwner;
+
+                            if (!context.mounted) return;
+                            if (!isAuthorized) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    role == AppRole.owner
+                                        ? 'عزل المالك: حساب المالك مخصص للإدارة العامة ولا يطلع على السجلات التكتيكية للجيوش.'
+                                        : 'هذه الشاشة مخصصة لمنسقي المملكة وصاحب المملكة فقط.',
                                   ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primaryBronze.withValues(
-                                        alpha: 0.2,
-                                      ),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: const Text(
-                                      'المنسق',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: AppColors.primaryBronze,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'جدول متابعة القلاع بتثبيت UID، الفلاتر الزمنية الأربعة، تخصيص الأعمدة، وتصحيح الأرقام غير المدمر.',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: textMuted,
-                                  height: 1.4,
+                                  backgroundColor: Colors.redAccent,
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                              return;
+                            }
+
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => CoordinatorWorkspaceScreen(
+                                  onToggleTheme: widget.onToggleTheme,
+                                  isDarkMode: widget.isDarkMode,
+                                  initialIndex: 1,
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                        Icon(
-                          Directionality.of(context) == TextDirection.rtl
-                              ? Icons.arrow_back_ios_new
-                              : Icons.arrow_forward_ios,
-                          size: 16,
-                          color: AppColors.primaryBronze,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 16),
-
-                // بطاقة إدارة المنسقين ورموز الربط لصاحب المملكة
-                InkWell(
-                  key: const Key('kingdom_owner_codes_card'),
-                  onTap: () async {
-                    final activeRole = ActiveKingdomService.instance.activeRole;
-                    final role =
-                        activeRole ??
-                        await SupabaseAuthService.instance.getEffectiveRole();
-
-                    final isAuthorized =
-                        role == AppRole.coordinator ||
-                        role == AppRole.kingdomOwner ||
-                        role == AppRole.owner;
-
-                    if (!mounted) return;
-                    if (!isAuthorized) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'هذه الشاشة مخصصة لإدارة المنسقين وصاحب المملكة فقط.',
-                          ),
-                          backgroundColor: Colors.redAccent,
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                      return;
-                    }
-
-                    final kd =
-                        ActiveKingdomService.instance.activeKingdomId ??
-                        'k-1001';
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => CoordinatorAdminPanel(
-                          onToggleTheme: widget.onToggleTheme,
-                          isDarkMode: widget.isDarkMode,
-                          kingdomId: kd,
-                        ),
-                      ),
-                    );
-                  },
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: cardBg,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: AppColors.statusSuccess.withValues(alpha: 0.6),
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: AppColors.statusSuccess.withValues(
-                              alpha: 0.15,
-                            ),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Icon(
-                            Icons.admin_panel_settings_outlined,
-                            color: AppColors.statusSuccess,
-                            size: 26,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Wrap(
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                spacing: 8,
-                                runSpacing: 4,
-                                children: [
-                                  const Text(
-                                    'إدارة المنسقين ورموز الربط',
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.statusSuccess.withValues(
-                                        alpha: 0.2,
-                                      ),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: const Text(
-                                      'صاحب المملكة',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: AppColors.statusSuccess,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                            );
+                          },
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: cardBg,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: isDark
+                                    ? AppColors.darkBorder
+                                    : AppColors.lightBorder,
                               ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'توليد رموز ربط اللاعبين بمنسق محدد، إلغاء وتجديد الرموز، وإدارة صلاحيات المساعدين.',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: textMuted,
-                                  height: 1.4,
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primaryBronze.withValues(
+                                      alpha: 0.15,
+                                    ),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: const Icon(
+                                    Icons.table_chart_outlined,
+                                    color: AppColors.primaryBronze,
+                                    size: 26,
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Wrap(
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        spacing: 8,
+                                        runSpacing: 4,
+                                        children: [
+                                          const Text(
+                                            'متابعة جيوش المملكة (المنسق)',
+                                            style: TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.primaryBronze
+                                                  .withValues(alpha: 0.2),
+                                              borderRadius:
+                                                  BorderRadius.circular(4),
+                                            ),
+                                            child: const Text(
+                                              'المنسق',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: AppColors.primaryBronze,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        'جدول متابعة القلاع بتثبيت UID، الفلاتر الزمنية الأربعة، تخصيص الأعمدة، وتصحيح الأرقام غير المدمر.',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: textMuted,
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  Directionality.of(context) ==
+                                          TextDirection.rtl
+                                      ? Icons.arrow_back_ios_new
+                                      : Icons.arrow_forward_ios,
+                                  size: 16,
+                                  color: AppColors.primaryBronze,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 16),
+
+                        // بطاقة إدارة المنسقين ورموز الربط لصاحب المملكة
+                        InkWell(
+                          key: const Key('kingdom_owner_codes_card'),
+                          onTap: () async {
+                            final activeRole =
+                                ActiveKingdomService.instance.activeRole;
+                            final role =
+                                activeRole ??
+                                await SupabaseAuthService.instance
+                                    .getEffectiveRole();
+
+                            final isAuthorized =
+                                role == AppRole.coordinator ||
+                                role == AppRole.kingdomOwner ||
+                                role == AppRole.owner;
+
+                            if (!context.mounted) return;
+                            if (!isAuthorized) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'هذه الشاشة مخصصة لإدارة المنسقين وصاحب المملكة فقط.',
+                                  ),
+                                  backgroundColor: Colors.redAccent,
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                              return;
+                            }
+
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => CoordinatorWorkspaceScreen(
+                                  onToggleTheme: widget.onToggleTheme,
+                                  isDarkMode: widget.isDarkMode,
                                 ),
                               ),
-                            ],
+                            );
+                          },
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: cardBg,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: AppColors.statusSuccess.withValues(
+                                  alpha: 0.6,
+                                ),
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.statusSuccess.withValues(
+                                      alpha: 0.15,
+                                    ),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: const Icon(
+                                    Icons.admin_panel_settings_outlined,
+                                    color: AppColors.statusSuccess,
+                                    size: 26,
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Wrap(
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        spacing: 8,
+                                        runSpacing: 4,
+                                        children: [
+                                          const Text(
+                                            'إدارة المنسقين ورموز الربط',
+                                            style: TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.statusSuccess
+                                                  .withValues(alpha: 0.2),
+                                              borderRadius:
+                                                  BorderRadius.circular(4),
+                                            ),
+                                            child: const Text(
+                                              'صاحب المملكة',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: AppColors.statusSuccess,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        'توليد رموز ربط اللاعبين بمنسق محدد، إلغاء وتجديد الرموز، وإدارة صلاحيات المساعدين.',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: textMuted,
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  Directionality.of(context) ==
+                                          TextDirection.rtl
+                                      ? Icons.arrow_back_ios_new
+                                      : Icons.arrow_forward_ios,
+                                  size: 16,
+                                  color: AppColors.statusSuccess,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        Icon(
-                          Directionality.of(context) == TextDirection.rtl
-                              ? Icons.arrow_back_ios_new
-                              : Icons.arrow_forward_ios,
-                          size: 16,
-                          color: AppColors.statusSuccess,
-                        ),
+                        const SizedBox(height: 16),
                       ],
-                    ),
-                  ),
+                    );
+                  },
                 ),
 
                 const SizedBox(height: 16),
@@ -889,107 +925,6 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
                 const SizedBox(height: 18),
 
-                // بطاقة محول وموزع التسريعات
-                InkWell(
-                  key: const Key('speedup_converter_card'),
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const SpeedupConverterScreen(),
-                      ),
-                    );
-                  },
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: cardBg,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: AppColors.primaryBronze.withValues(alpha: 0.5),
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryBronze.withValues(
-                              alpha: 0.12,
-                            ),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Icon(
-                            Icons.speed_outlined,
-                            color: AppColors.primaryBronze,
-                            size: 26,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  const Text(
-                                    'محول وموزع التسريعات',
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.statusSuccess.withValues(
-                                        alpha: 0.15,
-                                      ),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: const Text(
-                                      'مفعلة',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: AppColors.statusSuccess,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'حساب رصيد التسريعات الإجمالي والتوزيع الأمثل التنازلي على هدف محدد بأقل فاقد.',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: textMuted,
-                                  height: 1.4,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(
-                          Directionality.of(context) == TextDirection.rtl
-                              ? Icons.arrow_back_ios_new
-                              : Icons.arrow_forward_ios,
-                          size: 16,
-                          color: AppColors.primaryBronze,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 18),
-
                 // بطاقة حاسبة مراحل التطور والأبحاث (REQ Evolution Lookup)
                 InkWell(
                   key: const Key('evolution_calculator_card'),
@@ -1094,219 +1029,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
                 const SizedBox(height: 18),
 
-                // بطاقة مكتبة المعلومات والبطاقات والخصائص (REQ Knowledge Library)
-                InkWell(
-                  key: const Key('knowledge_library_card'),
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => KnowledgeLibraryScreen(
-                          onToggleTheme: widget.onToggleTheme,
-                          isDarkMode: widget.isDarkMode,
-                        ),
-                      ),
-                    );
-                  },
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: cardBg,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: AppColors.primaryGold.withValues(alpha: 0.5),
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryGold.withValues(
-                              alpha: 0.15,
-                            ),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Icon(
-                            Icons.menu_book_outlined,
-                            color: AppColors.primaryGold,
-                            size: 26,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  const Text(
-                                    'مكتبة المعلومات والبطاقات',
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primaryGold.withValues(
-                                        alpha: 0.2,
-                                      ),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: const Text(
-                                      'جديد',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: AppColors.primaryGold,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'البحث بالاسم والناشر والمجموعة في بطاقات المارد وخصائصها وتأثيراتها، مع أسئلة تفاعلية وصور مرجعية.',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: textMuted,
-                                  height: 1.4,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(
-                          Directionality.of(context) == TextDirection.rtl
-                              ? Icons.arrow_back_ios_new
-                              : Icons.arrow_forward_ios,
-                          size: 16,
-                          color: AppColors.primaryGold,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 18),
-
-                // بطاقة مستشار التشكيلات العسكرية للخصم (REQ Opponent Advisor)
-                InkWell(
-                  key: const Key('opponent_formation_advisor_card'),
-                  onTap: () {
-                    final activeKd =
-                        ActiveKingdomService.instance.activeKingdomId ??
-                        'global';
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => OpponentFormationAdvisorScreen(
-                          warId: 'war-$activeKd',
-                          onToggleTheme: widget.onToggleTheme,
-                          isDarkMode: widget.isDarkMode,
-                        ),
-                      ),
-                    );
-                  },
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: cardBg,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: AppColors.primaryBronze.withValues(alpha: 0.5),
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryBronze.withValues(
-                              alpha: 0.12,
-                            ),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Icon(
-                            Icons.groups_outlined,
-                            color: AppColors.primaryBronze,
-                            size: 26,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  const Flexible(
-                                    child: Text(
-                                      'مستشار التشكيلات العسكرية للخصم',
-                                      style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.statusSuccess.withValues(
-                                        alpha: 0.15,
-                                      ),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: const Text(
-                                      'مفعلة',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: AppColors.statusSuccess,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'تحليل تقرير استطلاع العدو واقتراح أفضل نسب تشكيلة مضادة وحساب نسبة التفوق التكتيكي.',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: textMuted,
-                                  height: 1.4,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(
-                          Directionality.of(context) == TextDirection.rtl
-                              ? Icons.arrow_back_ios_new
-                              : Icons.arrow_forward_ios,
-                          size: 16,
-                          color: AppColors.primaryBronze,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 18),
+                // بطاقة مكتبة المعلومات معزولة ومؤجلة (D-108)
+                const SizedBox.shrink(),
 
                 // بطاقة حاسبة تسريعات المسيرة والوصول (March Speedups & Boosts)
                 InkWell(
@@ -1338,14 +1062,14 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: Colors.amber.shade700.withValues(
+                            color: AppColors.statusWarning.withValues(
                               alpha: 0.15,
                             ),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Icon(
                             Icons.bolt,
-                            color: Colors.amber.shade800,
+                            color: AppColors.statusWarning,
                             size: 26,
                           ),
                         ),
@@ -1390,7 +1114,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                'حساب تسريعات المسيرة وضغطات 25% و 50% المركبة، وتوقيت الوصول بالثواني بتوقيت UTC والمحلي، وحساب المسافة من الإحداثيات.',
+                                'حساب تسريعات المسيرة وضغطات 25% و 50% بالوضع الحالي والعكسي للوصول في الوقت المستهدف بدقة.',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: textMuted,
@@ -1406,216 +1130,6 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                               : Icons.arrow_forward_ios,
                           size: 16,
                           color: AppColors.primaryBronze,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 18),
-
-                // بطاقة حاسبة طاقة الوحوش والخبرة (Monster Energy & XP)
-                InkWell(
-                  key: const Key('monster_energy_card'),
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => MonsterEnergyScreen(
-                          onToggleTheme: widget.onToggleTheme,
-                          isDarkMode: widget.isDarkMode,
-                        ),
-                      ),
-                    );
-                  },
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: cardBg,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: AppColors.primaryBronze.withValues(alpha: 0.5),
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: Colors.teal.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Icon(
-                            Icons.battery_charging_full_outlined,
-                            color: Colors.teal,
-                            size: 26,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  const Flexible(
-                                    child: Text(
-                                      'حاسبة طاقة الوحوش والخبرة',
-                                      style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.statusSuccess.withValues(
-                                        alpha: 0.15,
-                                      ),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: const Text(
-                                      'مفعلة',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: AppColors.statusSuccess,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'حساب استهلاك الطاقة الفعلي لكل مستوى وحش، واستهلاك الجرعات، والخبرة XP اللازمة، وزمن استعادة الطاقة حتى الامتلاء.',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: textMuted,
-                                  height: 1.4,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(
-                          Directionality.of(context) == TextDirection.rtl
-                              ? Icons.arrow_back_ios_new
-                              : Icons.arrow_forward_ios,
-                          size: 16,
-                          color: AppColors.primaryBronze,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 18),
-
-                // بطاقة التقارير الشهرية المجمعة (REQ-54)
-                InkWell(
-                  key: const Key('monthly_reports_card'),
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => MonthlyReportsScreen(
-                          onToggleTheme: widget.onToggleTheme,
-                          isDarkMode: widget.isDarkMode,
-                        ),
-                      ),
-                    );
-                  },
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: cardBg,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: AppColors.primaryGold.withValues(alpha: 0.6),
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryGold.withValues(
-                              alpha: 0.15,
-                            ),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Icon(
-                            Icons.query_stats,
-                            color: AppColors.primaryGold,
-                            size: 26,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  const Flexible(
-                                    child: Text(
-                                      'التقارير الشهرية المجمعة',
-                                      style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primaryGold.withValues(
-                                        alpha: 0.2,
-                                      ),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: const Text(
-                                      'تحليلات',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: AppColors.primaryGold,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'تجميع وتحليل مؤشرات أداء المملكة شهرياً: الخسائر، ونسب البقاء، واستهلاك التسريعات.',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: textMuted,
-                                  height: 1.4,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(
-                          Directionality.of(context) == TextDirection.rtl
-                              ? Icons.arrow_back_ios_new
-                              : Icons.arrow_forward_ios,
-                          size: 16,
-                          color: AppColors.primaryGold,
                         ),
                       ],
                     ),
@@ -1703,16 +1217,39 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                session.isAuthenticated
-                                    ? (session.email.isNotEmpty
-                                          ? session.email
-                                          : 'معرف: ${session.userId.length > 8 ? session.userId.substring(0, 8) : session.userId}')
-                                    : 'مستخدم تجريبي / غير مسجل',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16,
-                                ),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      session.isAuthenticated
+                                          ? (session.email.isNotEmpty
+                                                ? session.email
+                                                : 'معرف: ${session.userId.length > 8 ? session.userId.substring(0, 8) : session.userId}')
+                                          : 'مستخدم تجريبي / غير مسجل',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 16,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (session.email.isNotEmpty)
+                                    IconButton(
+                                      key: const Key('settings_copy_email_btn'),
+                                      tooltip: 'نسخ البريد الإلكتروني',
+                                      icon: const Icon(Icons.copy_outlined, size: 18),
+                                      onPressed: () {
+                                        Clipboard.setData(
+                                          ClipboardData(text: session.email),
+                                        );
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          const SnackBar(
+                                            content: Text('تم نسخ البريد الإلكتروني.'),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                ],
                               ),
                               const SizedBox(height: 4),
                               Row(
@@ -1729,7 +1266,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                                       borderRadius: BorderRadius.circular(6),
                                     ),
                                     child: Text(
-                                      'الدور: ${session.primaryRole.name}',
+                                      'الدور: ${session.primaryRole.titleArabic}',
                                       style: const TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.bold,
@@ -1788,39 +1325,21 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            key: const Key('settings_account_switcher_btn'),
-                            icon: const Icon(Icons.switch_account, size: 18),
-                            label: const Text('تبديل الحساب'),
-                            onPressed: () => AccountSwitcherDialog.show(
-                              context,
-                              onToggleTheme: widget.onToggleTheme,
-                              isDarkMode: widget.isDarkMode,
-                            ),
-                          ),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        key: const Key('settings_card_logout_btn'),
+                        icon: const Icon(
+                          Icons.logout,
+                          size: 18,
+                          color: AppColors.statusDanger,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            key: const Key('settings_auth_management_btn'),
-                            icon: const Icon(Icons.manage_accounts, size: 18),
-                            label: const Text('إدارة الحسابات'),
-                            onPressed: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => SupabaseAuthScreen(
-                                    onToggleTheme: widget.onToggleTheme,
-                                    isDarkMode: widget.isDarkMode,
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
+                        label: const Text(
+                          'تسجيل خروج',
+                          style: TextStyle(color: AppColors.statusDanger),
                         ),
-                      ],
+                        onPressed: () => showAppLogoutConfirmationDialog(context),
+                      ),
                     ),
                   ],
                 ),
@@ -1910,21 +1429,34 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
               child: Column(
                 children: [
                   ListTile(
-                    key: const Key('settings_backup_restore_tile'),
+                    key: const Key('settings_permission_center_tile'),
                     leading: const Icon(
-                      Icons.security,
-                      color: AppColors.primaryGold,
+                      Icons.verified_user_outlined,
+                      color: AppColors.primaryBronze,
                     ),
-                    title: const Text('النسخ الاحتياطي المشفر AES والترحيل'),
+                    title: const Text('مركز الصلاحيات الموحد'),
                     subtitle: Text(
-                      'تصدير واستيراد بيانات القلاع والجيوش بأمان كامل',
+                      'إدارة الصلاحيات الممنوحة والواردة والطلبات والقوالب الجاهزة',
                       style: TextStyle(fontSize: 12, color: textMuted),
                     ),
                     trailing: const Icon(Icons.arrow_forward_ios, size: 14),
                     onTap: () {
+                      final activeKd =
+                          ActiveKingdomService.instance.activeKingdomNumber ??
+                          1001;
                       Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) => const BackupRestoreScreen(),
+                          builder: (_) => PermissionCenterScreen(
+                            currentUserId: session.userId.isNotEmpty
+                                ? session.userId
+                                : 'current_player',
+                            currentUserName: session.email.isNotEmpty
+                                ? session.email.split('@').first
+                                : 'اللاعب الحالي',
+                            kingdomNumber: activeKd,
+                            onToggleTheme: widget.onToggleTheme,
+                            isDarkMode: widget.isDarkMode,
+                          ),
                         ),
                       );
                     },
@@ -1936,16 +1468,20 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                       Icons.rule_folder_outlined,
                       color: AppColors.primaryGold,
                     ),
-                    title: const Text('سجل الصلاحيات والتدقيق المحلي (RBAC)'),
+                    title: const Text('ملخص الصلاحيات وسجل الوصول'),
                     subtitle: Text(
-                      'مراجعة صلاحيات الدور النشط وسجل العمليات الحساسة',
+                      'مراجعة جميع صلاحيات الميزات والمصادر وحالتها',
                       style: TextStyle(fontSize: 12, color: textMuted),
                     ),
                     trailing: const Icon(Icons.arrow_forward_ios, size: 14),
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) => LocalRbacScreen(
+                          builder: (_) => PermissionSummaryScreen(
+                            currentUserId: session.userId.isNotEmpty
+                                ? session.userId
+                                : 'local_player',
+                            kingdomNumber: ActiveKingdomService.instance.activeKingdomNumber ?? 1205,
                             onToggleTheme: widget.onToggleTheme,
                             isDarkMode: widget.isDarkMode,
                           ),
@@ -2011,8 +1547,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                       ),
                       const Divider(height: 1),
                     ],
-                    if (session.primaryRole == AppRole.owner ||
-                        session.primaryRole == AppRole.kingdomOwner ||
+                    if (session.primaryRole == AppRole.kingdomOwner ||
                         session.primaryRole == AppRole.coordinator) ...[
                       ListTile(
                         key: const Key('settings_portal_coordinator_army_tile'),
@@ -2031,9 +1566,10 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                         onTap: () {
                           Navigator.of(context).push(
                             MaterialPageRoute(
-                              builder: (_) => CoordinatorArmyScreen(
+                              builder: (_) => CoordinatorWorkspaceScreen(
                                 onToggleTheme: widget.onToggleTheme,
                                 isDarkMode: widget.isDarkMode,
+                                initialIndex: 1,
                               ),
                             ),
                           );
@@ -2057,7 +1593,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                         onTap: () {
                           Navigator.of(context).push(
                             MaterialPageRoute(
-                              builder: (_) => CoordinatorAdminPanel(
+                              builder: (_) => CoordinatorWorkspaceScreen(
                                 onToggleTheme: widget.onToggleTheme,
                                 isDarkMode: widget.isDarkMode,
                               ),
@@ -2067,11 +1603,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                       ),
                       const Divider(height: 1),
                     ],
-                    if (session.primaryRole == AppRole.owner ||
-                        session.primaryRole == AppRole.kingdomOwner ||
-                        session.primaryRole == AppRole.coordinator ||
-                        session.primaryRole ==
-                            AppRole.assistantCoordinator) ...[
+                    if (session.primaryRole == AppRole.assistantCoordinator) ...[
                       ListTile(
                         key: const Key('settings_portal_assistant_matrix_tile'),
                         leading: const Icon(
@@ -2116,7 +1648,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'الإصدار 1.0.0 • بنية البيانات الآمنة (Offline-First / Supabase Sync)',
+                    'الإصدار 1.0.0 • حفظ محلي ومزامنة سحابية آمنة',
                     style: TextStyle(fontSize: 11, color: textMuted),
                   ),
                 ],

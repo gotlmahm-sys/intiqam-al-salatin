@@ -51,13 +51,14 @@ void main() {
 
     test('2. Generates upcoming war schedule notification when war is within 24 hours', () async {
       final nowUtc = DateTime.now().toUtc();
+      final twoHoursLater = nowUtc.add(const Duration(hours: 2));
       final schedule = KingdomWarSchedule(
         id: 'war_sched_100',
         kingdomId: '1001',
         title: 'معركة قصر العرش الكبرى',
-        dayOfWeek: nowUtc.weekday,
-        startHourUtc: (nowUtc.hour + 2) % 24,
-        startMinuteUtc: 0,
+        dayOfWeek: twoHoursLater.weekday,
+        startHourUtc: twoHoursLater.hour,
+        startMinuteUtc: twoHoursLater.minute,
         createdAt: nowUtc,
         updatedAt: nowUtc,
       );

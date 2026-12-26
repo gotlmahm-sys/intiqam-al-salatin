@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,7 +14,17 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('CloudDataSyncService Offline-First Tests', () {
-    setUp(() {
+    setUp(() async {
+    await SupabaseAuthService.instance.setSessionForTesting(
+      const UserSessionState(
+        userId: 'coord_test_user',
+        email: 'coord@kingdom.com',
+        primaryRole: AppRole.coordinator,
+        isOwner: false,
+        accountStatus: AccountStatus.active,
+        rawRoles: ['coordinator'],
+      ),
+    );
       SharedPreferences.setMockInitialValues({});
     });
 

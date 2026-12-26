@@ -135,8 +135,8 @@ void main() {
       '1.1 المالك يحفظ وينشر جدول استهلاك حجر النجم دون أي كود مخصص',
       () async {
         final repo = LocalEvolutionTableRepository();
-        await repo.saveCategory(starStoneCategory, callerRole: AppRole.owner);
-        await repo.saveTable(starStoneTable, callerRole: AppRole.owner);
+        await repo.saveCategory(starStoneCategory);
+        await repo.saveTable(starStoneTable);
 
         final published = await repo.getPublishedTables();
         expect(
@@ -183,8 +183,8 @@ void main() {
       '1.3 واجهة اللاعب تعرض مدخلات حجر النجم وتحسب التكلفة الإجمالية تلقائياً',
       (tester) async {
         final repo = LocalEvolutionTableRepository();
-        await repo.saveCategory(starStoneCategory, callerRole: AppRole.owner);
-        await repo.saveTable(starStoneTable, callerRole: AppRole.owner);
+        await repo.saveCategory(starStoneCategory);
+        await repo.saveTable(starStoneTable);
 
         await tester.pumpWidget(
           buildTestableWidget(
@@ -310,8 +310,8 @@ void main() {
       '2.2 واجهة اللاعب تخفي أزرار الأوضاع غير المدعومة وتعرض الأوضاع المدعومة فقط ديناميكياً',
       (tester) async {
         final repo = LocalEvolutionTableRepository();
-        await repo.saveCategory(dragonCategory, callerRole: AppRole.owner);
-        await repo.saveTable(dragonTable, callerRole: AppRole.owner);
+        await repo.saveCategory(dragonCategory);
+        await repo.saveTable(dragonTable);
 
         await tester.pumpWidget(
           buildTestableWidget(
@@ -402,7 +402,7 @@ void main() {
           ownerUserId: 'owner-test-user-id',
         );
 
-        await repo.saveTable(initialTable, callerRole: AppRole.owner);
+        await repo.saveTable(initialTable);
 
         // المالك يضيف مورد جديد "الذهب" ويحدث الصفوف بإضافة تكلفة الذهب دون لمس الفضة
         final updatedRows = initialTable.rows.map((row) {
@@ -425,7 +425,7 @@ void main() {
           sortOrder: 5,
         );
 
-        await repo.saveTable(updatedTable, callerRole: AppRole.owner);
+        await repo.saveTable(updatedTable);
 
         final reloaded = await repo.getTableById('table_silver_upgrade');
         expect(reloaded, isNotNull);
@@ -586,7 +586,7 @@ void main() {
           ownerUserId: 'owner-test-user-id',
         );
 
-        await repo.saveTable(draftTable, callerRole: AppRole.owner);
+        await repo.saveTable(draftTable);
 
         // استعلام اللاعبين عن الجداول المنشورة لا يعيد المسودة
         final playerVisibleTables = await repo.getPublishedTables();
@@ -596,7 +596,7 @@ void main() {
         );
 
         // بينما استعلام المالك getAllTables يظهرها للمراجعة
-        final ownerTables = await repo.getAllTables(callerRole: AppRole.owner);
+        final ownerTables = await repo.getAllTables();
         expect(ownerTables.any((t) => t.id == 'draft_table_1'), isTrue);
       },
     );

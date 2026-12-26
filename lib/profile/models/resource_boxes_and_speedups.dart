@@ -22,6 +22,13 @@ const List<ResourceBoxTier> kResourceBoxTiers = [
   ResourceBoxTier(size: 300000000, label: '300 مليون'),
 ];
 
+const List<ResourceBoxTier> kFourCoreBoxTiers = [
+  ResourceBoxTier(size: 150000, label: '150 ألف'),
+  ResourceBoxTier(size: 500000, label: '500 ألف'),
+  ResourceBoxTier(size: 1500000, label: '1.5 مليون'),
+  ResourceBoxTier(size: 5000000, label: '5 ملايين'),
+];
+
 /// معاملات تحويل الصناديق إلى مكافئ القمح المعتمدة
 /// القمح = 1x، الخشب = 1x، الحديد = 6x، الفضة = 24x
 class ResourceConversionRates {
@@ -46,16 +53,38 @@ class ResourceConversionRates {
   }
 }
 
-/// مخزون صناديق الموارد المستقل لكل نوع
+/// مخزون صناديق الموارد المستقل لكل نوع مع فصل الآمن عن غير الآمن ونسب التوزيع 100%
 class DetailedResourceBoxes {
   // نوع المورد (wheat, wood, iron, silver) -> حجم الصندوق (size) -> عدد الصناديق
-  final Map<String, Map<int, int>> boxesByType;
+  final Map<String, Map<int, int>> safeBoxes;
+  final Map<String, Map<int, int>> unsafeBoxes;
+  final Map<String, double> allocationPercentages;
 
-  const DetailedResourceBoxes({this.boxesByType = const {}});
+  const DetailedResourceBoxes({
+    Map<String, Map<int, int>>? boxesByType,
+    Map<String, Map<int, int>>? safeBoxes,
+    Map<String, Map<int, int>>? unsafeBoxes,
+    this.allocationPercentages = const {},
+  })  : safeBoxes = safeBoxes ?? boxesByType ?? const {},
+        unsafeBoxes = unsafeBoxes ?? const {};
 
-  /// حساب إجمالي القيمة الفعلية للمورد من صناديقه
-  double totalValueFor(String resourceKey) {
-    final map = boxesByType[resourceKey];
+  /// توافق عكسي مع القارئ القديم: يجمع الآمن + غير الآمن لكل مورد وفئة
+  Map<String, Map<int, int>> get boxesByType {
+    final merged = <String, Map<int, int>>{};
+    for (final entry in safeBoxes.entries) {
+      merged[entry.key] = Map<int, int>.from(entry.value);
+    }
+    for (final entry in unsafeBoxes.entries) {
+      final target = merged.putIfAbsent(entry.key, () => {});
+      entry.value.forEach((size, count) {
+        target[size] = (target[size] ?? 0) + count;
+      });
+    }
+    return merged;
+  }
+
+  static double _sumMap(Map<String, Map<int, int>> src, String resourceKey) {
+    final map = src[resourceKey];
     if (map == null || map.isEmpty) return 0.0;
     var sum = 0.0;
     map.forEach((size, count) {
@@ -64,41 +93,109 @@ class DetailedResourceBoxes {
     return sum;
   }
 
-  /// حساب إجمالي مكافئ القمح لجميع الصناديق
-  double get totalWheatEquivalent {
+  double safeTotalFor(String resourceKey) => _sumMap(safeBoxes, resourceKey);
+  double unsafeTotalFor(String resourceKey) => _sumMap(unsafeBoxes, resourceKey);
+
+  /// حساب إجمالي القيمة الفعلية للمورد من صناديقه (آمن + غير آمن)
+  double totalValueFor(String resourceKey) =>
+      safeTotalFor(resourceKey) + unsafeTotalFor(resourceKey);
+
+  double get safeWheatEquivalent {
     var total = 0.0;
     for (final res in ['wheat', 'wood', 'iron', 'silver']) {
-      final val = totalValueFor(res);
-      total += val * ResourceConversionRates.getFactor(res);
+      total += safeTotalFor(res) * ResourceConversionRates.getFactor(res);
     }
     return total;
   }
 
-  Map<String, dynamic> toMap() {
+  double get unsafeWheatEquivalent {
+    var total = 0.0;
+    for (final res in ['wheat', 'wood', 'iron', 'silver']) {
+      total += unsafeTotalFor(res) * ResourceConversionRates.getFactor(res);
+    }
+    return total;
+  }
+
+  /// حساب إجمالي مكافئ القمح لجميع الصناديق (آمن + غير آمن)
+  double get totalWheatEquivalent =>
+      safeWheatEquivalent + unsafeWheatEquivalent;
+
+  double get allocationSum =>
+      (allocationPercentages['wheat'] ?? 0.0) +
+      (allocationPercentages['wood'] ?? 0.0) +
+      (allocationPercentages['iron'] ?? 0.0) +
+      (allocationPercentages['silver'] ?? 0.0);
+
+  bool get isAllocationValid => (allocationSum - 100.0).abs() < 0.01;
+
+  /// الناتج الموزع لمورد معين بناءً على نسبته المئوية من إجمالي مكافئ القمح
+  double allocatedAmountFor(String resourceKey) {
+    final factor = ResourceConversionRates.getFactor(resourceKey);
+    if (factor <= 0) return 0.0;
+    final pct = allocationPercentages[resourceKey] ?? 0.0;
+    return (totalWheatEquivalent * (pct / 100.0)) / factor;
+  }
+
+  static Map<String, dynamic> _encodeBoxesMap(Map<String, Map<int, int>> src) {
     final result = <String, dynamic>{};
-    boxesByType.forEach((resKey, tierMap) {
+    src.forEach((resKey, tierMap) {
       result[resKey] = tierMap.map((k, v) => MapEntry(k.toString(), v));
     });
     return result;
   }
 
-  factory DetailedResourceBoxes.fromMap(Map<String, dynamic>? map) {
-    if (map == null) return const DetailedResourceBoxes();
+  static Map<String, Map<int, int>> _decodeBoxesMap(dynamic raw) {
     final parsed = <String, Map<int, int>>{};
-    map.forEach((resKey, subMap) {
+    if (raw is! Map) return parsed;
+    raw.forEach((resKey, subMap) {
       if (subMap is Map) {
         final tiers = <int, int>{};
         subMap.forEach((k, v) {
           final size = int.tryParse(k.toString());
           final count = (v as num?)?.toInt() ?? 0;
-          if (size != null) {
-            tiers[size] = count;
-          }
+          if (size != null) tiers[size] = count;
         });
-        parsed[resKey] = tiers;
+        parsed[resKey.toString()] = tiers;
       }
     });
-    return DetailedResourceBoxes(boxesByType: parsed);
+    return parsed;
+  }
+
+  Map<String, dynamic> toMap() => {
+    ..._encodeBoxesMap(boxesByType),
+    'safe_boxes': _encodeBoxesMap(safeBoxes),
+    'unsafe_boxes': _encodeBoxesMap(unsafeBoxes),
+    'allocation_percentages': allocationPercentages,
+  };
+
+  factory DetailedResourceBoxes.fromMap(Map<String, dynamic>? map) {
+    if (map == null) return const DetailedResourceBoxes();
+    final hasSplit =
+        map.containsKey('safe_boxes') || map.containsKey('unsafe_boxes');
+    final safe = hasSplit
+        ? _decodeBoxesMap(map['safe_boxes'])
+        : _decodeBoxesMap(map);
+    final unsafe = hasSplit
+        ? _decodeBoxesMap(map['unsafe_boxes'])
+        : const <String, Map<int, int>>{};
+
+    final rawPct = map['allocation_percentages'];
+    final pctMap = <String, double>{
+      'wheat': 25.0,
+      'wood': 25.0,
+      'iron': 25.0,
+      'silver': 25.0,
+    };
+    if (rawPct is Map) {
+      for (final k in ['wheat', 'wood', 'iron', 'silver']) {
+        if (rawPct[k] is num) pctMap[k] = (rawPct[k] as num).toDouble();
+      }
+    }
+    return DetailedResourceBoxes(
+      safeBoxes: safe,
+      unsafeBoxes: unsafe,
+      allocationPercentages: pctMap,
+    );
   }
 }
 
@@ -133,12 +230,18 @@ class DetailedSpeedupStock {
   final Map<String, int> training;
   final Map<String, int> healing;
   final int boxes2h;
+  final int marchSpeedup25;
+  final int marchSpeedup50;
+  final int gloryCoins;
 
   const DetailedSpeedupStock({
     this.universal = const {},
     this.training = const {},
     this.healing = const {},
     this.boxes2h = 0,
+    this.marchSpeedup25 = 0,
+    this.marchSpeedup50 = 0,
+    this.gloryCoins = 0,
   });
 
   /// حساب الساعات لفئة معينة
@@ -181,6 +284,9 @@ class DetailedSpeedupStock {
     'training': training,
     'healing': healing,
     'boxes2h': boxes2h,
+    'march_speedup_25': marchSpeedup25,
+    'march_speedup_50': marchSpeedup50,
+    'glory_coins': gloryCoins,
   };
 
   factory DetailedSpeedupStock.fromMap(Map<String, dynamic>? map) {
@@ -199,6 +305,9 @@ class DetailedSpeedupStock {
       training: parse(map['training']),
       healing: parse(map['healing']),
       boxes2h: (map['boxes2h'] as num?)?.toInt() ?? 0,
+      marchSpeedup25: (map['march_speedup_25'] as num?)?.toInt() ?? 0,
+      marchSpeedup50: (map['march_speedup_50'] as num?)?.toInt() ?? 0,
+      gloryCoins: (map['glory_coins'] as num?)?.toInt() ?? 0,
     );
   }
 }

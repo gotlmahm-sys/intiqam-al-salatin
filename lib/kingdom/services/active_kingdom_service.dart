@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/errors/unauthorized_operation_exception.dart';
 import '../../core/services/storage_scope_resolver.dart';
 import '../../core/services/supabase_auth_service.dart';
+import '../../core/services/supabase_service.dart';
 import '../../rbac/models/rbac_models.dart';
 import '../models/kingdom_models.dart';
 
@@ -123,22 +124,25 @@ class ActiveKingdomService extends ChangeNotifier {
 
   /// التحقق من صلاحية دور المنسق في المملكة النشطة
   bool get canCoordinateInActiveKingdom {
-    if (_currentMembership == null || !_currentMembership!.isActive)
+    if (_currentMembership == null || !_currentMembership!.isActive) {
       return false;
+    }
     return _currentMembership!.isCoordinator;
   }
 
   /// التحقق من صلاحية دور المساعد أو المنسق في المملكة النشطة
   bool get canAssistInActiveKingdom {
-    if (_currentMembership == null || !_currentMembership!.isActive)
+    if (_currentMembership == null || !_currentMembership!.isActive) {
       return false;
+    }
     return _currentMembership!.isCoordinator || _currentMembership!.isAssistant;
   }
 
   /// التحقق من صلاحية تفصيلية محددة للمساعد في المملكة النشطة
   bool hasAssistantPermission(AssistantPermission permission) {
-    if (_currentMembership == null || !_currentMembership!.isActive)
+    if (_currentMembership == null || !_currentMembership!.isActive) {
       return false;
+    }
     if (_currentMembership!.isCoordinator) return true;
     if (_currentMembership!.isAssistant) {
       return _currentMembership!.grantedPermissions.contains(permission);
@@ -460,6 +464,29 @@ class ActiveKingdomService extends ChangeNotifier {
       }
     }
 
+    _activeEpoch++;
+    notifyListeners();
+  }
+
+  /// تهيئة سياق مملكة معاينة محلي معزول (Demo Mode فقط — محظور عند تهيئة Supabase الحي)
+  Future<void> setDemoKingdomContext(
+    int kingdomNumber, {
+    AppRole role = AppRole.player,
+  }) async {
+    if (SupabaseService.isInitialized) return;
+    final m = KingdomMembership(
+      id: 'mem_demo_$kingdomNumber',
+      kingdomId: 'kd_demo_$kingdomNumber',
+      userId: _authService.currentSession.userId.isNotEmpty
+          ? _authService.currentSession.userId
+          : 'demo_user',
+      kingdomNumber: kingdomNumber,
+      kingdomName: 'مملكة المعاينة #$kingdomNumber',
+      roleInKingdom: role,
+      joinedAt: DateTime.now(),
+    );
+    _availableMemberships = [m];
+    _currentMembership = m;
     _activeEpoch++;
     notifyListeners();
   }

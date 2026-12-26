@@ -8,6 +8,7 @@ import '../../rbac/models/rbac_models.dart';
 import '../../rbac/services/audit_repository.dart';
 import '../../theme.dart';
 import '../models/war_models.dart';
+import '../services/offline_first_war_repository.dart';
 import '../services/war_repository.dart';
 
 /// لوحة مصفوفة الحرب المخصصة لمساعد المنسق (REQ-49)
@@ -54,6 +55,7 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
   late final TabController _tabController;
   late final WarRepository _repository;
   late final AuditRepository _auditRepo;
+  bool _createdRepositoryLocally = false;
 
   AppRole _currentRole = AppRole.assistantCoordinator;
   Set<AssistantPermission> _assistantPermissions = {};
@@ -69,7 +71,12 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
-    _repository = widget.repository ?? LocalWarRepository();
+    if (widget.repository == null) {
+      _repository = OfflineFirstWarRepository();
+      _createdRepositoryLocally = true;
+    } else {
+      _repository = widget.repository!;
+    }
     _auditRepo = widget.auditRepository ?? LocalAuditRepository();
 
     _initPermissions();
@@ -79,6 +86,10 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
   @override
   void dispose() {
     _tabController.dispose();
+    final repo = _repository;
+    if (_createdRepositoryLocally && repo is OfflineFirstWarRepository) {
+      repo.dispose();
+    }
     super.dispose();
   }
 
@@ -156,32 +167,33 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
   Future<void> _loadWarData() async {
     setState(() => _isLoading = true);
     try {
+      final repo = _repository;
+      if (repo is OfflineFirstWarRepository) {
+        try {
+          await repo.syncAll();
+        } catch (_) {}
+      }
       final wars = await _repository.getWars();
       WarEntity? current = _selectedWar;
 
       if (wars.isEmpty) {
-        // إنشاء حرب تجريبية للمحاكاة المحلية إذا لم تكن هناك حروب
-        final defaultWar = WarEntity(
-          id: 'war-assistant-demo-01',
-          title: 'حرب تحالف الممالك التكتيكية (محلية)',
-          warType: WarType.speedupsAndCoins,
-          status: WarStatus.active,
-          opponentKingdomNumber: 305,
-          startTime: DateTime.now().subtract(const Duration(hours: 1)),
-          durationHours: 3,
-          updateCount: 4,
-          coordinatorInstructions: 'التركيز على مصفوفة الفرسان والمشاة.',
-        );
-        await _repository.saveWar(defaultWar, callerRole: AppRole.coordinator);
-        current = defaultWar;
-      } else {
-        current = current != null
-            ? wars.firstWhere(
-                (w) => w.id == current!.id,
-                orElse: () => wars.first,
-              )
-            : wars.first;
+        _selectedWar = null;
+        if (mounted) {
+          setState(() {
+            _participants = [];
+            _entries = [];
+            _opponents = [];
+          });
+        }
+        return;
       }
+
+      current = current != null
+          ? wars.firstWhere(
+              (w) => w.id == current!.id,
+              orElse: () => wars.first,
+            )
+          : wars.first;
 
       _selectedWar = current;
       await _loadDetailsForWar(current.id);
@@ -195,77 +207,17 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
     final entries = await _repository.getEntries(warId);
     final opps = await _repository.getOpponents(warId);
 
-    List<WarParticipant> loadedParticipants = parts;
-    if (parts.isEmpty) {
-      final p1 = WarParticipant(
-        id: 'part-01',
-        warId: warId,
-        playerId: 'player-101',
-        playerName: 'الفارس المغوار',
-        baselineArmy: 850000,
-        participationBudgetPct: 50.0,
-        lockedBaselineSpeedups: 120.0,
-        lockedBaselineCoins: 5000.0,
-      );
-      final p2 = WarParticipant(
-        id: 'part-02',
-        warId: warId,
-        playerId: 'player-102',
-        playerName: 'سيف العدالة',
-        baselineArmy: 620000,
-        participationBudgetPct: 75.0,
-        lockedBaselineSpeedups: 80.0,
-        lockedBaselineCoins: 3000.0,
-      );
-      await _repository.saveParticipant(p1);
-      await _repository.saveParticipant(p2);
-      loadedParticipants = [p1, p2];
-    }
-
-    List<WarEntry> loadedEntries = entries;
-    if (entries.isEmpty) {
-      final e1 = WarEntry(
-        id: 'entry-01',
-        warId: warId,
-        intervalId: 'int-01',
-        playerId: 'player-101',
-        intervalNumber: 1,
-        recordedAt: DateTime.now().subtract(const Duration(minutes: 25)),
-        armyLost: 45000,
-        armyHealed: 30000,
-        speedupsUsed: 15.0,
-        coinsUsed: 500.0,
-      );
-      await _repository.saveEntry(e1);
-      loadedEntries = [e1];
-    }
-
-    List<WarOpponentKingdom> loadedOpps = opps;
-    if (opps.isEmpty) {
-      final o1 = WarOpponentKingdom(
-        id: 'opp-01',
-        warId: warId,
-        kingdomNumber: 305,
-        leaderName: 'الملك الصامد',
-        allianceTag: 'VIC',
-        marchStatus: MarchStatus.marching,
-        marchDurationSeconds: 120,
-        coordinatorNotes: 'مسيرة متقدمة نحو المنارة الشمالية',
-      );
-      await _repository.saveOpponent(o1);
-      loadedOpps = [o1];
-    }
-
     if (mounted) {
       setState(() {
-        _participants = loadedParticipants;
-        _entries = loadedEntries;
-        _opponents = loadedOpps;
+        _participants = parts;
+        _entries = entries;
+        _opponents = opps;
       });
     }
   }
 
   void _showAddParticipantDialog() {
+    if (_selectedWar == null) return;
     if (!_hasPermission(AssistantPermission.editWarMatrix)) {
       _showPermissionDeniedSnackBar('تعديل مصفوفة المشاركين (edit_war_matrix)');
       return;
@@ -417,7 +369,7 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('تم تدقيق هذا الإدخال واعتماده مسبقاً.'),
-          backgroundColor: Colors.amber,
+          backgroundColor: AppColors.statusWarning,
         ),
       );
       return;
@@ -778,9 +730,50 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
                   // 3. محدد الحرب النشطة
                   if (_selectedWar != null) _buildWarSelectorHeader(cardBg),
 
-                  // 4. محتوى التبويبات الثلاثة
+                  // 4. محتوى التبويبات الثلاثة أو الحالة الفارغة عند عدم وجود حروب
                   Expanded(
-                    child: TabBarView(
+                    child: _selectedWar == null
+                        ? Center(
+                            key: const Key('assistant_no_wars_empty_state'),
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.shield_outlined,
+                                    size: 52,
+                                    color: textMuted,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  const Text(
+                                    'لا توجد حروب نشطة حالياً في مملكتك',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'بانتظار قيام المنسق أو صاحب المملكة بإنشاء حرب وتفويضك لمتابعتها.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: textMuted,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  OutlinedButton.icon(
+                                    onPressed: _loadWarData,
+                                    icon: const Icon(Icons.refresh, size: 18),
+                                    label: const Text('تحديث الحروب'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : TabBarView(
+                      physics: const NeverScrollableScrollPhysics(),
                       controller: _tabController,
                       children: [
                         _buildParticipantsMatrixTab(cardBg, textMuted),
@@ -1001,11 +994,7 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'الجيش الأساسي: ${p.baselineArmy} | نسبة المشاركة: ${p.participationBudgetPct.toInt()}%',
-                        style: TextStyle(fontSize: 11, color: textMuted),
-                      ),
-                      Text(
-                        'ميزانية التسريع: ${p.budgetedSpeedups.toStringAsFixed(1)} س | العملات: ${p.budgetedCoins.toInt()}',
+                        'مشارك معتمد في الحرب',
                         style: TextStyle(fontSize: 11, color: textMuted),
                       ),
                     ],
@@ -1075,7 +1064,7 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
               border: Border.all(
                 color: isApproved
                     ? AppColors.statusSuccess.withValues(alpha: 0.4)
-                    : Colors.amber.withValues(alpha: 0.4),
+                    : AppColors.statusWarning.withValues(alpha: 0.4),
               ),
             ),
             child: Column(
@@ -1099,7 +1088,7 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
                       decoration: BoxDecoration(
                         color: isApproved
                             ? AppColors.statusSuccess.withValues(alpha: 0.15)
-                            : Colors.amber.withValues(alpha: 0.15),
+                            : AppColors.statusWarning.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: Text(
@@ -1109,7 +1098,7 @@ class _AssistantWarMatrixScreenState extends State<AssistantWarMatrixScreen>
                           fontWeight: FontWeight.bold,
                           color: isApproved
                               ? AppColors.statusSuccess
-                              : Colors.amber.shade800,
+                              : AppColors.statusWarning,
                         ),
                       ),
                     ),

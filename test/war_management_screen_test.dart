@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 import 'package:intiqam_flutter/rbac/models/rbac_models.dart';
 import 'package:intiqam_flutter/war/screens/war_management_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  setUp(() {
+  setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    SupabaseAuthService.resetForTesting();
+  });
+
+  tearDown(() {
+    SupabaseAuthService.resetForTesting();
   });
 
   testWidgets(
@@ -40,6 +46,16 @@ void main() {
   testWidgets(
     'REQ-26: Coordinator can create war, record snapshot and freeze war',
     (tester) async {
+      await SupabaseAuthService.instance.setSessionForTesting(
+        const UserSessionState(
+          userId: 'coord_wm_test',
+          email: 'coord@kingdom1205.com',
+          primaryRole: AppRole.coordinator,
+          isOwner: false,
+          accountStatus: AccountStatus.active,
+          rawRoles: ['coordinator'],
+        ),
+      );
       tester.view.physicalSize = const Size(1000, 1000);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -73,37 +89,18 @@ void main() {
       await tester.tap(find.byKey(const Key('confirm_create_war_btn')));
       await tester.pumpAndSettle();
 
-      // Verify war is created and active
-      expect(find.text('معركة المملكة'), findsWidgets);
+      // Verify war is created and active with inline 3-icon hub (and no manual snapshot/freeze buttons)
+      expect(find.textContaining('معركة المملكة'), findsWidgets);
       expect(find.text('نشطة'), findsWidgets);
+      expect(find.byKey(const Key('war_hub_settings_icon')), findsOneWidget);
+      expect(find.byKey(const Key('war_hub_kingdom_icon')), findsOneWidget);
+      expect(find.byKey(const Key('war_hub_opponent_icon')), findsOneWidget);
 
-      // Add a snapshot
-      final addSnapBtn = find.byKey(const Key('add_snapshot_btn'));
-      expect(addSnapBtn, findsOneWidget);
-      await tester.ensureVisible(addSnapBtn);
-      await tester.tap(addSnapBtn);
+      await tester.tap(find.byKey(const Key('war_hub_settings_icon')));
       await tester.pumpAndSettle();
-
-      expect(find.text('تسجيل لقطة زمنية للجيش'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('confirm_add_snapshot_btn')));
-      await tester.pumpAndSettle();
-
-      // Verify Army Stats Computed
-      expect(
-        find.text('إحصائيات الجيش الصافي (اللقطة الأخيرة)'),
-        findsOneWidget,
-      );
-      expect(find.text('الصافي الحالي'), findsOneWidget);
-      expect(find.text('1 لقطة'), findsOneWidget);
-
-      // Freeze war (transitions to finished)
-      final freezeBtn = find.byKey(const Key('freeze_war_btn'));
-      expect(freezeBtn, findsOneWidget);
-      await tester.ensureVisible(freezeBtn);
-      await tester.tap(freezeBtn);
-      await tester.pumpAndSettle();
-
-      expect(find.text('مكتملة (مجمدة)'), findsWidgets);
+      expect(find.byKey(const Key('war_inline_settings_page')), findsOneWidget);
+      expect(find.byKey(const Key('add_snapshot_btn')), findsNothing);
+      expect(find.byKey(const Key('manual_freeze_war_btn')), findsNothing);
     },
   );
 }

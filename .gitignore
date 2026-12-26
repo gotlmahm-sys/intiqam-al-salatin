@@ -53,6 +53,20 @@ legacy_ref/
 .env
 .env.*
 !.env.example
+!.env.staging.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+key.properties
+credentials.json
+service-account*.json
+serviceAccount*.json
+*firebase-adminsdk*.json
+.netrc
+.npmrc
 
 # Firebase Hosting & CLI local caches
 .firebase/
@@ -60,14 +74,24 @@ firebase-debug.log*
 firestore-debug.log*
 ui-debug.log*
 
-# Test credentials & data exports
+# Node / Playwright local caches
+node_modules/
+
+# Test credentials, DB dumps & data exports
 *.xlsx
+*.dump
+*.bak
+*.sqlite
+*.db
 
 # Supabase CLI local cache & pooler info
 supabase/.temp/
+supabase/.branches/
+supabase/.env*
 .temp/
 
 # Scratch & temporary workspace files
 scratch/
+.kilo/
 /ara.traineddata
 /eng.traineddata

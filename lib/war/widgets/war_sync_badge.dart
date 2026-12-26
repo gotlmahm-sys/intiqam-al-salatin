@@ -17,6 +17,7 @@ class WarSyncBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     Color bg;
     Color fg;
     IconData icon;
@@ -24,47 +25,47 @@ class WarSyncBadge extends StatelessWidget {
     String? tooltip = statusInfo.lastError;
 
     if (!statusInfo.isOnline || statusInfo.phase == WarSyncPhase.offline) {
-      bg = Colors.grey.withValues(alpha: 0.2);
-      fg = Colors.grey[300]!;
+      bg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9);
+      fg = isDark ? const Color(0xFFCBD5E1) : const Color(0xFF1E293B);
       icon = Icons.cloud_off_outlined;
       label = 'غير متصل (محلي فقط)';
     } else {
       switch (statusInfo.phase) {
         case WarSyncPhase.syncing:
-          bg = Colors.blue.withValues(alpha: 0.2);
-          fg = Colors.lightBlueAccent;
+          bg = isDark ? const Color(0xFF172554) : const Color(0xFFE8F1FE);
+          fg = isDark ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8);
           icon = Icons.sync;
           label = 'جارٍ تنفيذ المزامنة...';
           break;
         case WarSyncPhase.synced:
-          bg = Colors.green.withValues(alpha: 0.2);
-          fg = Colors.greenAccent;
+          bg = isDark ? const Color(0xFF064E3B) : const Color(0xFFECFDF5);
+          fg = isDark ? const Color(0xFF6EE7B7) : const Color(0xFF065F46);
           icon = Icons.cloud_done_outlined;
           label = 'متزامن سحابياً';
           break;
         case WarSyncPhase.error:
-          bg = Colors.red.withValues(alpha: 0.2);
-          fg = Colors.redAccent;
+          bg = isDark ? const Color(0xFF450A0A) : const Color(0xFFFEF2F2);
+          fg = isDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B);
           icon = Icons.sync_problem;
           label = 'فشلت المزامنة (انقر للمحاولة)';
           break;
         case WarSyncPhase.idle:
           if (statusInfo.pendingCount > 0) {
-            bg = Colors.amber.withValues(alpha: 0.2);
-            fg = Colors.amberAccent;
+            bg = isDark ? const Color(0xFF1E3A8A) : const Color(0xFFDBEAFE);
+            fg = isDark ? const Color(0xFF93C5FD) : const Color(0xFF1E40AF);
             icon = Icons.cloud_upload_outlined;
             label =
                 'محفوظ محلياً، بانتظار المزامنة (${statusInfo.pendingCount})';
           } else {
-            bg = Colors.green.withValues(alpha: 0.2);
-            fg = Colors.greenAccent;
+            bg = isDark ? const Color(0xFF064E3B) : const Color(0xFFECFDF5);
+            fg = isDark ? const Color(0xFF6EE7B7) : const Color(0xFF065F46);
             icon = Icons.cloud_done_outlined;
             label = 'متزامن سحابياً';
           }
           break;
         case WarSyncPhase.offline:
-          bg = Colors.grey.withValues(alpha: 0.2);
-          fg = Colors.grey[300]!;
+          bg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9);
+          fg = isDark ? const Color(0xFFCBD5E1) : const Color(0xFF1E293B);
           icon = Icons.cloud_off_outlined;
           label = 'غير متصل';
           break;

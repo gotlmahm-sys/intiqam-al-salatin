@@ -229,6 +229,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
           ),
         ),
         body: TabBarView(
+          physics: const NeverScrollableScrollPhysics(),
           controller: _tabController,
           children: [_buildExportTab(), _buildImportTab()],
         ),
@@ -519,7 +520,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen>
                       title: const Text(
                         'أؤكد رغبتي في استبدال البيانات التكتيكية المحلية الحالية بهذه النسخة',
                         style: TextStyle(
-                          color: Colors.amberAccent,
+                          color: AppColors.statusWarning,
                           fontSize: 13,
                         ),
                       ),

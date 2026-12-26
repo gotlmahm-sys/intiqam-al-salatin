@@ -166,7 +166,7 @@ void main() {
       () async {
         final fastToken = await authService.createFastLinkingCode(
           kingdomId: '1002',
-          targetRole: 'assistant',
+          targetRole: 'coordinator',
         );
 
         expect(fastToken.isInstantToken, isTrue);
@@ -180,7 +180,7 @@ void main() {
         // استهلاك صالح قبل انتهاء الدقيقة
         final res = await authService.redeemInvitationCode(fastToken.rawCode!);
         expect(res.success, isTrue);
-        expect(res.role, 'assistant');
+        expect(res.role, 'coordinator');
       },
     );
   });

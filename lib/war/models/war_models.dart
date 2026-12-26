@@ -1,6 +1,113 @@
+import '../../evolution/models/evolution_table_models.dart';
 import 'war_category_rules.dart';
 export 'war_category_rules.dart';
 export 'war_settlement_models.dart';
+
+/// مراحل دورة حياة حرب الممالك الكاملة (Draft -> Setup -> Preview -> Approved -> Published -> Entry -> Review -> Close -> Finish -> Settlement -> Archived)
+enum WarLifecycleStage {
+  draft,
+  setup,
+  preview,
+  approved,
+  published,
+  entry,
+  review,
+  closeIntervals,
+  finish,
+  settlement,
+  archived,
+}
+
+extension WarLifecycleStageExt on WarLifecycleStage {
+  String get apiKey {
+    switch (this) {
+      case WarLifecycleStage.draft:
+        return 'draft';
+      case WarLifecycleStage.setup:
+        return 'setup';
+      case WarLifecycleStage.preview:
+        return 'preview';
+      case WarLifecycleStage.approved:
+        return 'approved';
+      case WarLifecycleStage.published:
+        return 'published';
+      case WarLifecycleStage.entry:
+        return 'entry';
+      case WarLifecycleStage.review:
+        return 'review';
+      case WarLifecycleStage.closeIntervals:
+        return 'close_intervals';
+      case WarLifecycleStage.finish:
+        return 'finish';
+      case WarLifecycleStage.settlement:
+        return 'settlement';
+      case WarLifecycleStage.archived:
+        return 'archived';
+    }
+  }
+
+  String get label {
+    switch (this) {
+      case WarLifecycleStage.draft:
+        return 'مسودة';
+      case WarLifecycleStage.setup:
+        return 'تجهيز وإعداد';
+      case WarLifecycleStage.preview:
+        return 'معاينة';
+      case WarLifecycleStage.approved:
+        return 'معتمدة للنشر';
+      case WarLifecycleStage.published:
+        return 'منشورة للاعبين';
+      case WarLifecycleStage.entry:
+        return 'إدخال البيانات';
+      case WarLifecycleStage.review:
+        return 'مراجعة واعتماد';
+      case WarLifecycleStage.closeIntervals:
+        return 'إغلاق الفترات';
+      case WarLifecycleStage.finish:
+        return 'إنهاء الحرب';
+      case WarLifecycleStage.settlement:
+        return 'تسوية وخصم';
+      case WarLifecycleStage.archived:
+        return 'مؤرشفة';
+    }
+  }
+
+  bool get isVisibleToPlayers {
+    switch (this) {
+      case WarLifecycleStage.draft:
+      case WarLifecycleStage.setup:
+      case WarLifecycleStage.preview:
+      case WarLifecycleStage.approved:
+        return false;
+      case WarLifecycleStage.published:
+      case WarLifecycleStage.entry:
+      case WarLifecycleStage.review:
+      case WarLifecycleStage.closeIntervals:
+      case WarLifecycleStage.finish:
+      case WarLifecycleStage.settlement:
+      case WarLifecycleStage.archived:
+        return true;
+    }
+  }
+
+  static WarLifecycleStage fromApiKey(
+    String? value, {
+    WarStatus fallbackStatus = WarStatus.upcoming,
+    bool isSettled = false,
+  }) {
+    for (final stage in WarLifecycleStage.values) {
+      if (stage.apiKey == value || stage.name == value) {
+        return stage;
+      }
+    }
+    if (fallbackStatus == WarStatus.archived) return WarLifecycleStage.archived;
+    if (isSettled) return WarLifecycleStage.settlement;
+    if (fallbackStatus == WarStatus.finished) return WarLifecycleStage.finish;
+    if (fallbackStatus == WarStatus.active) return WarLifecycleStage.entry;
+    return WarLifecycleStage.published;
+  }
+}
 
 /// أنواع الحروب الخمسة المعتمدة في لعبة «انتقام السلاطين»
 enum WarType {
@@ -165,6 +272,40 @@ extension EntrySyncStatusExt on EntrySyncStatus {
   }
 }
 
+/// حالات مراجعة واعتماد إدخال اللاعب المستقلة عن حالة الحرب والفترة
+enum EntryReviewStatus {
+  draft, // مسودة محلية قبل الإرسال
+  submitted, // مرسل من اللاعب
+  pendingReview, // قيد المراجعة لدى المنسق
+  approved, // مقبول ومعتمد
+  rejected, // مرفوض مع توثيق السبب
+  needsCorrection, // مطلوب التصحيح وإعادة الإرسال
+}
+
+extension EntryReviewStatusExt on EntryReviewStatus {
+  String get label {
+    switch (this) {
+      case EntryReviewStatus.draft:
+        return 'مسودة';
+      case EntryReviewStatus.submitted:
+        return 'مرسل';
+      case EntryReviewStatus.pendingReview:
+        return 'قيد المراجعة';
+      case EntryReviewStatus.approved:
+        return 'مقبول ومعتمد';
+      case EntryReviewStatus.rejected:
+        return 'مرفوض';
+      case EntryReviewStatus.needsCorrection:
+        return 'يحتاج تصحيح';
+    }
+  }
+
+  bool get canPlayerEditOrResubmit =>
+      this == EntryReviewStatus.draft ||
+      this == EntryReviewStatus.rejected ||
+      this == EntryReviewStatus.needsCorrection;
+}
+
 /// تقييم وتيرة التزام اللاعب بالخطة
 enum PaceEvaluation {
   above, // تجاوز الخطة (> 105%)
@@ -304,6 +445,9 @@ class WarInterval {
   final DateTime openTime;
   final DateTime closeTime;
   final DateTime graceCloseTime;
+  final String? manualStatus; // 'closed' | 'open' | null
+  final String? closedBy;
+  final DateTime? closedAt;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
@@ -314,13 +458,17 @@ class WarInterval {
     required this.openTime,
     required this.closeTime,
     required this.graceCloseTime,
+    this.manualStatus,
+    this.closedBy,
+    this.closedAt,
     this.createdAt,
     this.updatedAt,
   });
 
-  /// تحديد حالة الفترة بناء على توقيت الخادم الموحد UTC وحالة الحرب
+  /// تحديد حالة الفترة بناء على توقيت الخادم الموحد UTC وحالة الحرب والإغلاق الإداري الصريح
   IntervalStatus getStatus({DateTime? currentTime, bool isWarSettled = false}) {
     if (isWarSettled) return IntervalStatus.settled;
+    if (manualStatus == 'closed') return IntervalStatus.closed;
     final now = (currentTime ?? DateTime.now()).toUtc();
     final openUtc = openTime.toUtc();
     final closeUtc = closeTime.toUtc();
@@ -332,6 +480,34 @@ class WarInterval {
     return IntervalStatus.closed;
   }
 
+  WarInterval copyWith({
+    String? id,
+    String? warId,
+    int? intervalNumber,
+    DateTime? openTime,
+    DateTime? closeTime,
+    DateTime? graceCloseTime,
+    String? manualStatus,
+    String? closedBy,
+    DateTime? closedAt,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) {
+    return WarInterval(
+      id: id ?? this.id,
+      warId: warId ?? this.warId,
+      intervalNumber: intervalNumber ?? this.intervalNumber,
+      openTime: openTime ?? this.openTime,
+      closeTime: closeTime ?? this.closeTime,
+      graceCloseTime: graceCloseTime ?? this.graceCloseTime,
+      manualStatus: manualStatus ?? this.manualStatus,
+      closedBy: closedBy ?? this.closedBy,
+      closedAt: closedAt ?? this.closedAt,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
   Map<String, dynamic> toMap() => {
     'id': id,
     'war_id': warId,
@@ -339,6 +515,9 @@ class WarInterval {
     'open_time': openTime.toUtc().toIso8601String(),
     'close_time': closeTime.toUtc().toIso8601String(),
     'grace_close_time': graceCloseTime.toUtc().toIso8601String(),
+    'manual_status': manualStatus,
+    'closed_by': closedBy,
+    'closed_at': closedAt?.toUtc().toIso8601String(),
     'created_at': createdAt?.toUtc().toIso8601String(),
     'updated_at': updatedAt?.toUtc().toIso8601String(),
   };
@@ -358,6 +537,11 @@ class WarInterval {
           (DateTime.tryParse(map['grace_close_time'].toString()) ??
                   DateTime.now())
               .toUtc(),
+      manualStatus: map['manual_status']?.toString(),
+      closedBy: map['closed_by']?.toString(),
+      closedAt: map['closed_at'] != null
+          ? DateTime.tryParse(map['closed_at'].toString())?.toUtc()
+          : null,
       createdAt: map['created_at'] != null
           ? (DateTime.tryParse(map['created_at'].toString()) ?? DateTime.now())
                 .toUtc()
@@ -559,8 +743,13 @@ class WarEntry {
   final bool isApproved; // هل تم اعتماد السجل رسمياً
   final String? approvedBy; // معرّف المنسق أو المساعد المعتمد
   final DateTime? approvedAt; // توقيت الاعتماد
+  final EntryReviewStatus reviewStatus; // حالة مراجعة الإدخال المستقلة
+  final String? rejectionReason; // سبب الرفض أو طلب التصحيح
+  final String? rejectedBy; // معرّف المنسق أو المساعد الرافض
+  final DateTime? rejectedAt; // توقيت الرفض
   final bool enteredOnBehalf; // هل تم الإدخال بالنيابة عن اللاعب
   final String? enteredByUserId; // معرّف المستخدم الذي نفذ الإدخال بالنيابة
+  final Map<String, dynamic> customFieldValues; // قيم الحقول الديناميكية للحرب
 
   const WarEntry({
     required this.id,
@@ -590,9 +779,18 @@ class WarEntry {
     this.isApproved = false,
     this.approvedBy,
     this.approvedAt,
+    EntryReviewStatus? reviewStatus,
+    this.rejectionReason,
+    this.rejectedBy,
+    this.rejectedAt,
     this.enteredOnBehalf = false,
     this.enteredByUserId,
-  });
+    this.customFieldValues = const {},
+  }) : reviewStatus =
+           reviewStatus ??
+           (isApproved
+               ? EntryReviewStatus.approved
+               : EntryReviewStatus.submitted);
 
   WarEntry copyWith({
     String? id,
@@ -622,9 +820,18 @@ class WarEntry {
     bool? isApproved,
     String? approvedBy,
     DateTime? approvedAt,
+    EntryReviewStatus? reviewStatus,
+    String? rejectionReason,
+    String? rejectedBy,
+    DateTime? rejectedAt,
     bool? enteredOnBehalf,
     String? enteredByUserId,
+    Map<String, dynamic>? customFieldValues,
   }) {
+    final resolvedApproved = isApproved ?? this.isApproved;
+    final resolvedReviewStatus =
+        reviewStatus ??
+        (isApproved == true ? EntryReviewStatus.approved : this.reviewStatus);
     return WarEntry(
       id: id ?? this.id,
       warId: warId ?? this.warId,
@@ -650,11 +857,16 @@ class WarEntry {
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       conflictLog: conflictLog ?? this.conflictLog,
-      isApproved: isApproved ?? this.isApproved,
+      isApproved: resolvedApproved,
       approvedBy: approvedBy ?? this.approvedBy,
       approvedAt: approvedAt ?? this.approvedAt,
+      reviewStatus: resolvedReviewStatus,
+      rejectionReason: rejectionReason ?? this.rejectionReason,
+      rejectedBy: rejectedBy ?? this.rejectedBy,
+      rejectedAt: rejectedAt ?? this.rejectedAt,
       enteredOnBehalf: enteredOnBehalf ?? this.enteredOnBehalf,
       enteredByUserId: enteredByUserId ?? this.enteredByUserId,
+      customFieldValues: customFieldValues ?? this.customFieldValues,
     );
   }
 
@@ -686,11 +898,27 @@ class WarEntry {
     'is_approved': isApproved,
     'approved_by': approvedBy,
     'approved_at': approvedAt?.toUtc().toIso8601String(),
+    'review_status': reviewStatus.name,
+    'rejection_reason': rejectionReason,
+    'rejected_by': rejectedBy,
+    'rejected_at': rejectedAt?.toUtc().toIso8601String(),
     'entered_on_behalf': enteredOnBehalf,
     'entered_by_user_id': enteredByUserId,
+    'custom_field_values': customFieldValues,
   };
 
   factory WarEntry.fromMap(Map<String, dynamic> map) {
+    final approved =
+        map['is_approved'] as bool? ??
+        (map['sync_status'] == 'authoritativeApproved');
+    final parsedReviewStatus = map['review_status'] != null
+        ? EntryReviewStatus.values.firstWhere(
+            (e) => e.name == map['review_status'],
+            orElse: () => approved
+                ? EntryReviewStatus.approved
+                : EntryReviewStatus.submitted,
+          )
+        : (approved ? EntryReviewStatus.approved : EntryReviewStatus.submitted);
     return WarEntry(
       id: map['id']?.toString() ?? '',
       warId: map['war_id']?.toString() ?? '',
@@ -717,7 +945,7 @@ class WarEntry {
       revisionVersion: (map['revision_version'] as num?)?.toInt() ?? 1,
       syncStatus: EntrySyncStatus.values.firstWhere(
         (e) => e.name == map['sync_status'],
-        orElse: () => (map['is_approved'] == true)
+        orElse: () => approved
             ? EntrySyncStatus.authoritativeApproved
             : EntrySyncStatus.synced,
       ),
@@ -735,12 +963,16 @@ class WarEntry {
       conflictLog: map['conflict_log'] is Map<String, dynamic>
           ? map['conflict_log'] as Map<String, dynamic>
           : null,
-      isApproved:
-          map['is_approved'] as bool? ??
-          (map['sync_status'] == 'authoritativeApproved'),
+      isApproved: approved,
       approvedBy: map['approved_by']?.toString(),
       approvedAt: map['approved_at'] != null
           ? DateTime.tryParse(map['approved_at'].toString())?.toUtc()
+          : null,
+      reviewStatus: parsedReviewStatus,
+      rejectionReason: map['rejection_reason']?.toString(),
+      rejectedBy: map['rejected_by']?.toString(),
+      rejectedAt: map['rejected_at'] != null
+          ? DateTime.tryParse(map['rejected_at'].toString())?.toUtc()
           : null,
       enteredOnBehalf:
           map['entered_on_behalf'] as bool? ??
@@ -751,6 +983,9 @@ class WarEntry {
       enteredByUserId:
           map['entered_by_user_id']?.toString() ??
           map['coordinator_id']?.toString(),
+      customFieldValues: map['custom_field_values'] is Map
+          ? Map<String, dynamic>.from(map['custom_field_values'] as Map)
+          : const {},
     );
   }
 }
@@ -1007,6 +1242,24 @@ class WarEntity {
   final List<String> requiredFields; // الحقول الإلزامية المطلوبة من اللاعبين
   final List<String> optionalFields; // الحقول الاختيارية المتاحة للاعبين
   final WarSubmissionFrequency submissionFrequency; // توقيت طلب البيانات
+  final WarLifecycleStage lifecycleStage; // مرحلة دورة حياة الحرب
+  final List<TableFieldDefinition> entryFieldDefinitions; // حقول الإدخال الديناميكية
+  final Map<String, dynamic> requiredInputsSpec; // مواصفات المدخلات المطلوبة (جيش/موارد/تسريعات)
+  final String? approvedBy; // معرّف المعتمد قبل النشر
+  final DateTime? approvedAt; // وقت الاعتماد
+  final DateTime? publishedAt; // وقت النشر الفعلي للاعبين
+  final DateTime? tablesRevealAtUtc; // ميعاد ظهور جداول الحرب للاعبين (UTC)
+  final List<String> featureKeys; // الميزات المعتمدة للحرب من Feature Registry
+  final List<String> marchAllowedRoles; // الأدوار المخولة بإدخال مسيرة الخصم
+  final int marchDefaultMinutes; // المدة الافتراضية لمسيرة الخصم بالدقائق
+
+  bool get isVisibleToPlayers => lifecycleStage.isVisibleToPlayers;
+
+  bool areTablesRevealedAt(DateTime nowUtc) {
+    final reveal = tablesRevealAtUtc;
+    if (reveal == null) return isVisibleToPlayers;
+    return !nowUtc.toUtc().isBefore(reveal.toUtc());
+  }
 
   const WarEntity({
     required this.id,
@@ -1037,6 +1290,16 @@ class WarEntity {
     this.requiredFields = const ['army_lost', 'army_healed', 'speedups'],
     this.optionalFields = const ['army_added', 'coins', 'resources'],
     this.submissionFrequency = WarSubmissionFrequency.perInterval,
+    this.lifecycleStage = WarLifecycleStage.published,
+    this.entryFieldDefinitions = const [],
+    this.requiredInputsSpec = const {},
+    this.approvedBy,
+    this.approvedAt,
+    this.publishedAt,
+    this.tablesRevealAtUtc,
+    this.featureKeys = const ['player_troops', 'player_resources', 'player_speedups'],
+    this.marchAllowedRoles = const ['coordinator', 'assistant_coordinator', 'assistant_kingdom'],
+    this.marchDefaultMinutes = 5,
   });
 
   Map<String, dynamic> toMap() => {
@@ -1068,6 +1331,17 @@ class WarEntity {
     'required_fields': requiredFields,
     'optional_fields': optionalFields,
     'submission_frequency': submissionFrequency.name,
+    'lifecycle_stage': lifecycleStage.apiKey,
+    'entry_field_definitions':
+        entryFieldDefinitions.map((f) => f.toMap()).toList(),
+    'required_inputs_spec': requiredInputsSpec,
+    'approved_by': approvedBy,
+    'approved_at': approvedAt?.toUtc().toIso8601String(),
+    'published_at': publishedAt?.toUtc().toIso8601String(),
+    'tables_reveal_at_utc': tablesRevealAtUtc?.toUtc().toIso8601String(),
+    'feature_keys': featureKeys,
+    'march_allowed_roles': marchAllowedRoles,
+    'march_default_minutes': marchDefaultMinutes,
   };
 
   factory WarEntity.fromMap(Map<String, dynamic> map) {
@@ -1136,6 +1410,46 @@ class WarEntity {
         (e) => e.name == map['submission_frequency'],
         orElse: () => WarSubmissionFrequency.perInterval,
       ),
+      lifecycleStage: WarLifecycleStageExt.fromApiKey(
+        map['lifecycle_stage']?.toString(),
+        fallbackStatus: WarStatus.values.firstWhere(
+          (e) => e.name == map['status'],
+          orElse: () => WarStatus.upcoming,
+        ),
+        isSettled: map['is_settled'] as bool? ?? false,
+      ),
+      entryFieldDefinitions:
+          (map['entry_field_definitions'] as List<dynamic>?)
+              ?.whereType<Map>()
+              .map(
+                (e) => TableFieldDefinition.fromMap(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList() ??
+          const [],
+      requiredInputsSpec: map['required_inputs_spec'] is Map
+          ? Map<String, dynamic>.from(map['required_inputs_spec'] as Map)
+          : const {},
+      approvedBy: map['approved_by']?.toString(),
+      approvedAt: map['approved_at'] != null
+          ? DateTime.tryParse(map['approved_at'].toString())?.toUtc()
+          : null,
+      publishedAt: map['published_at'] != null
+          ? DateTime.tryParse(map['published_at'].toString())?.toUtc()
+          : null,
+      tablesRevealAtUtc: map['tables_reveal_at_utc'] != null
+          ? DateTime.tryParse(map['tables_reveal_at_utc'].toString())?.toUtc()
+          : null,
+      featureKeys: (map['feature_keys'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const ['player_troops', 'player_resources', 'player_speedups'],
+      marchAllowedRoles: (map['march_allowed_roles'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const ['coordinator', 'assistant_coordinator', 'assistant_kingdom'],
+      marchDefaultMinutes: (map['march_default_minutes'] as num?)?.toInt() ?? 5,
     );
   }
 
@@ -1168,6 +1482,16 @@ class WarEntity {
     List<String>? requiredFields,
     List<String>? optionalFields,
     WarSubmissionFrequency? submissionFrequency,
+    WarLifecycleStage? lifecycleStage,
+    List<TableFieldDefinition>? entryFieldDefinitions,
+    Map<String, dynamic>? requiredInputsSpec,
+    String? approvedBy,
+    DateTime? approvedAt,
+    DateTime? publishedAt,
+    DateTime? tablesRevealAtUtc,
+    List<String>? featureKeys,
+    List<String>? marchAllowedRoles,
+    int? marchDefaultMinutes,
   }) {
     return WarEntity(
       id: id ?? this.id,
@@ -1200,6 +1524,17 @@ class WarEntity {
       requiredFields: requiredFields ?? this.requiredFields,
       optionalFields: optionalFields ?? this.optionalFields,
       submissionFrequency: submissionFrequency ?? this.submissionFrequency,
+      lifecycleStage: lifecycleStage ?? this.lifecycleStage,
+      entryFieldDefinitions:
+          entryFieldDefinitions ?? this.entryFieldDefinitions,
+      requiredInputsSpec: requiredInputsSpec ?? this.requiredInputsSpec,
+      approvedBy: approvedBy ?? this.approvedBy,
+      approvedAt: approvedAt ?? this.approvedAt,
+      publishedAt: publishedAt ?? this.publishedAt,
+      tablesRevealAtUtc: tablesRevealAtUtc ?? this.tablesRevealAtUtc,
+      featureKeys: featureKeys ?? this.featureKeys,
+      marchAllowedRoles: marchAllowedRoles ?? this.marchAllowedRoles,
+      marchDefaultMinutes: marchDefaultMinutes ?? this.marchDefaultMinutes,
     );
   }
 }

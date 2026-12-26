@@ -9,21 +9,15 @@ class CalculatorsHubCards {
   static const String coordinatorArmy = 'coordinator_army';
   static const String trainingCalc = 'training_calculator';
   static const String healingCalc = 'healing_calculator';
-  static const String speedupConverter = 'speedup_converter';
   static const String marchSpeedup = 'march_speedup';
-  static const String monsterEnergy = 'monster_energy';
   static const String evolutionCalc = 'evolution_calculator';
-  static const String formationAdvisor = 'formation_advisor';
 
   static const List<String> defaultOrder = [
     coordinatorArmy,
     trainingCalc,
     healingCalc,
-    speedupConverter,
     marchSpeedup,
-    monsterEnergy,
     evolutionCalc,
-    formationAdvisor,
   ];
 
   static String getCardTitle(String cardId) {
@@ -34,16 +28,10 @@ class CalculatorsHubCards {
         return 'حاسبة ساعات التدريب والتكتيك';
       case healingCalc:
         return 'حاسبة العلاج والمورد الحاكم';
-      case speedupConverter:
-        return 'محول وموزع التسريعات';
       case marchSpeedup:
         return 'حاسبة تسريعات المسيرة وضغطات 25% و 50%';
-      case monsterEnergy:
-        return 'حاسبة طاقة الوحوش والجرعات والخبرة';
       case evolutionCalc:
         return 'حاسبة التطور ورفع المستويات وOCR';
-      case formationAdvisor:
-        return 'مستشار التشكيلات المضادة لقوات الخصم';
       default:
         return cardId;
     }
@@ -84,6 +72,7 @@ class CardOrderService {
     try {
       final decoded = (jsonDecode(raw) as List)
           .map((e) => e.toString())
+          .where((e) => CalculatorsHubCards.defaultOrder.contains(e))
           .toList();
       // ضمان تضمين أي بطاقات جديدة مضافة للنظام لم تكن موجودة في الترتيب المحفوظ
       for (final defaultCard in CalculatorsHubCards.defaultOrder) {

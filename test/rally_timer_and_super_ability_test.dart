@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intiqam_flutter/war/models/rally_timer_model.dart';
-import 'package:intiqam_flutter/war/screens/rally_timer_screen.dart';
+import 'package:intiqam_flutter/war/services/unified_war_service.dart';
 import 'package:intiqam_flutter/war/widgets/super_ability_timer_widget.dart';
+import 'package:intiqam_flutter/war/widgets/war_march_countdown_widget.dart';
 
 void main() {
   group(
@@ -166,21 +167,45 @@ void main() {
     });
   });
 
-  group('RallyTimerScreen UI Widget Tests', () {
-    testWidgets('1. RallyTimerScreen renders tabs and demo timers', (
+  group('Unified WarMarchCountdownWidget Rally Tests', () {
+    testWidgets('1. WarMarchCountdownWidget renders kingdom/opponent tabs & tactical filters', (
       tester,
     ) async {
+      UnifiedWarService.instance.clearForTesting();
+      await UnifiedWarService.instance.launchMarch(
+        warId: 'war_test_1',
+        kingdomNumber: 1205,
+        senderUserId: 'opp_01',
+        senderName: 'قلعة الخصم 1',
+        targetName: 'عرش المملكة',
+        marchType: WarMarchType.rally,
+        duration: const Duration(minutes: 5),
+        tacticalClassification: RallyTacticalClassification.defensePalace,
+        isOpponentRally: true,
+      );
+
       await tester.pumpWidget(
         const MaterialApp(
-          home: RallyTimerScreen(warId: 'war_test_1', canEdit: true),
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              body: WarMarchCountdownWidget(
+                warId: 'war_test_1',
+                kingdomNumber: 1205,
+                currentUserId: 'coord_1',
+                currentUserName: 'المنسق',
+                isManager: true,
+              ),
+            ),
+          ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
 
-      expect(find.text('عدادات الحشود'), findsOneWidget);
-      expect(find.textContaining('حشود الخصم'), findsOneWidget);
-      expect(find.textContaining('حشود مملكتنا'), findsOneWidget);
-      expect(find.text('قلعة الخصم 1'), findsOneWidget);
+      expect(find.textContaining('المسيرات والحشود الحية'), findsOneWidget);
+      expect(find.text('مملكتنا'), findsOneWidget);
+      expect(find.text('الخصم'), findsOneWidget);
+      expect(find.textContaining('قلعة الخصم 1'), findsOneWidget);
     });
 
     testWidgets('2. SuperAbilityTimerWidget renders and allows activation', (

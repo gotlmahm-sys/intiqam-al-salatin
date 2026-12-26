@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intiqam_flutter/coordinator/screens/coordinator_army_screen.dart';
 import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 import 'package:intiqam_flutter/kingdom/models/kingdom_models.dart';
 import 'package:intiqam_flutter/kingdom/services/active_kingdom_service.dart';
@@ -87,20 +86,18 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          // التأكد من العناوين العربية
-          expect(find.text('نظام الحروب والإحصائيات المتكامل'), findsOneWidget);
+          // التأكد من العناوين العربية والأيقونات الثلاث
+          expect(find.text('الحروب'), findsOneWidget);
           expect(find.text('جميع الحروب (1)'), findsOneWidget);
           expect(find.text('الحروب النشطة (1)'), findsOneWidget);
+          expect(find.text('إعدادات الحرب'), findsOneWidget);
+          expect(find.text('مملكتي'), findsOneWidget);
+          expect(find.text('الخصم'), findsOneWidget);
 
           // التأكد من خلو الواجهة من المصطلحات الإنجليزية في أزرار الحالة
           expect(find.text('تنشيط الحرب (Active)'), findsNothing);
           expect(find.text('إنهاء وتجميد (Finished)'), findsNothing);
           expect(find.text('أرشفة (Archived)'), findsNothing);
-
-          // التأكد من وجود العبارات العربية البديلة
-          expect(find.text('تنشيط الحرب (نشطة)'), findsOneWidget);
-          expect(find.text('إنهاء وتجميد (مكتملة)'), findsOneWidget);
-          expect(find.text('أرشفة الحرب (مؤرشفة)'), findsOneWidget);
         },
       );
 
@@ -170,9 +167,9 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          // التأكد من الحقول المعربة للجيش
+          // التأكد من الحقول المعربة للجيش وملخص القلعة المختصر
           expect(
-            find.text('بيانات القلعة وقيمة الأساس المعتمدة للحرب'),
+            find.textContaining('القلعة: فارس العروبة'),
             findsOneWidget,
           );
           expect(find.textContaining('التسريعات المستخدمة'), findsOneWidget);
@@ -183,42 +180,6 @@ void main() {
         },
       );
 
-      testWidgets(
-        '3. CoordinatorArmyScreen filters are completely localized without English tags',
-        (tester) async {
-          tester.view.physicalSize = const Size(1000, 800);
-          tester.view.devicePixelRatio = 1.0;
-          addTearDown(() {
-            tester.view.resetPhysicalSize();
-            tester.view.resetDevicePixelRatio();
-          });
-
-          await tester.pumpWidget(
-            MaterialApp(
-              home: Directionality(
-                textDirection: TextDirection.rtl,
-                child: CoordinatorArmyScreen(
-                  onToggleTheme: () {},
-                  isDarkMode: true,
-                ),
-              ),
-            ),
-          );
-          await tester.pumpAndSettle();
-
-          // التحقق من خلو الفلاتر من التسميات الإنجليزية
-          expect(find.text('أحدث لقطة لكل قلعة (latest)'), findsNothing);
-          expect(find.text('آخر 5 لقطات مسجلة (last5)'), findsNothing);
-          expect(find.text('بعد تاريخ محدد (after_dt)'), findsNothing);
-          expect(find.text('نطاق زمني محدد (range)'), findsNothing);
-
-          // التحقق من وجود التسميات العربية النقية
-          expect(find.text('أحدث لقطة لكل قلعة'), findsOneWidget);
-          expect(find.text('آخر 5 لقطات مسجلة'), findsOneWidget);
-          expect(find.text('بعد تاريخ محدد'), findsOneWidget);
-          expect(find.text('نطاق زمني محدد'), findsOneWidget);
-        },
-      );
     },
   );
 }

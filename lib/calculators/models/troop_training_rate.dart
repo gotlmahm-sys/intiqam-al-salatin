@@ -24,18 +24,25 @@ class ArmyTierDefinition {
   final String key;
   final String label;
   final bool isTopTier; // هل هي ضمن الرتب الأربع الأبرز
+  final bool isTrainable; // هل يمكن تدريبها مباشرة (المدرع يُحوَّل من خارق 12 بالنيزك)
 
   const ArmyTierDefinition({
     required this.key,
     required this.label,
     this.isTopTier = false,
+    this.isTrainable = true,
   });
 }
 
 /// الرتب الأربع الأساسية أولاً بالترتيب الطبيعي، ثم الرتب من 1 إلى 10
 const List<ArmyTierDefinition> kArmyTiers = [
   ArmyTierDefinition(key: 'gilded', label: 'مذهب', isTopTier: true),
-  ArmyTierDefinition(key: 'armored', label: 'مدرع', isTopTier: true),
+  ArmyTierDefinition(
+    key: 'armored',
+    label: 'مدرع',
+    isTopTier: true,
+    isTrainable: false,
+  ),
   ArmyTierDefinition(key: 'super12', label: 'خارق 12', isTopTier: true),
   ArmyTierDefinition(key: 'super11', label: 'خارق 11', isTopTier: true),
   ArmyTierDefinition(key: 'tier10', label: 'المستوى 10'),
@@ -49,6 +56,10 @@ const List<ArmyTierDefinition> kArmyTiers = [
   ArmyTierDefinition(key: 'tier2', label: 'المستوى 2'),
   ArmyTierDefinition(key: 'tier1', label: 'المستوى 1'),
 ];
+
+/// الرتب المتاحة للتدريب المباشر (تستثني المدرع لأنه تحويل بالنيزك)
+final List<ArmyTierDefinition> kTrainableArmyTiers =
+    kArmyTiers.where((t) => t.isTrainable).toList(growable: false);
 
 /// استرجاع الاسم العربي لرتبة الجيش
 String getArmyTierLabel(String key) {

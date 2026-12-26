@@ -58,9 +58,9 @@ void main() {
         );
 
         final prefs = await SharedPreferences.getInstance();
-        // تحقق من التخزين تحت المفتاح المقسم بالمستخدم
+        // تحقق من التخزين تحت المفتاح المقسم بالمستخدم والمملكة
         expect(
-          prefs.containsKey('intiqam_usr_usr_alpha_1_player_profile_v1'),
+          prefs.containsKey('intiqam_usr_usr_alpha_1_k1205_player_profile_v1'),
           isTrue,
         );
         // التأكد من عدم الكتابة في المفتاح العام المشترك
@@ -524,14 +524,14 @@ void main() {
       await saveFuture;
 
       final prefs = await SharedPreferences.getInstance();
-      // كُتبت في مساحة user_origin_1
+      // كُتبت في مساحة user_origin_1 المقيدة بالمملكة
       expect(
-        prefs.containsKey('intiqam_usr_user_origin_1_player_profile_v1'),
+        prefs.containsKey('intiqam_usr_user_origin_1_k1205_player_profile_v1'),
         isTrue,
       );
       // لم تتسرب إطلاقاً لمساحة user_next_2
       expect(
-        prefs.containsKey('intiqam_usr_user_next_2_player_profile_v1'),
+        prefs.containsKey('intiqam_usr_user_next_2_k1205_player_profile_v1'),
         isFalse,
       );
 
@@ -603,7 +603,7 @@ void main() {
       );
 
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.containsKey('intiqam_guest_player_profile_v1'), isTrue);
+      expect(prefs.containsKey('intiqam_guest_k1205_player_profile_v1'), isTrue);
 
       // تسجيل دخول مستخدم مسجل
       await authService.setSessionForTesting(
