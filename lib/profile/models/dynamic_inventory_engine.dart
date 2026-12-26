@@ -1,3 +1,20 @@
+/// نطاق استخدام التسريع (عام / مقيد بنوع حرب / تطوير)
+enum SpeedupScope {
+  general,
+  warRestricted,
+  evolution,
+}
+
+/// المجال المرتبط بعنصر الحقيبة
+enum InventoryDomainLink {
+  general,
+  heroes,
+  eagle,
+  pets,
+  weapons,
+  cards,
+}
+
 /// أنواع عناصر الحقيبة المعتمدة في المحرك الديناميكي (قابلة للتوسع دون كود مكرر)
 enum DynamicInventoryEntryType {
   directCount,
@@ -57,6 +74,9 @@ class DynamicInventoryItemDef {
   final bool isEnabled;
   final int displayOrder;
   final bool calculatorLinked;
+  final SpeedupScope speedupScope;
+  final List<String> allowedWarTypes;
+  final InventoryDomainLink domainLink;
 
   const DynamicInventoryItemDef({
     required this.itemKey,
@@ -68,7 +88,18 @@ class DynamicInventoryItemDef {
     this.isEnabled = true,
     this.displayOrder = 0,
     this.calculatorLinked = false,
+    this.speedupScope = SpeedupScope.general,
+    this.allowedWarTypes = const [],
+    this.domainLink = InventoryDomainLink.general,
   });
+
+  /// التحقق من أهلية التسريع المقيد لحرب معينة (لا يدخل في حرب غير متوافقة)
+  bool isEligibleForWar(String? warTypeKey) {
+    if (speedupScope == SpeedupScope.general) return true;
+    if (speedupScope == SpeedupScope.evolution) return false;
+    if (warTypeKey == null || allowedWarTypes.isEmpty) return false;
+    return allowedWarTypes.contains(warTypeKey);
+  }
 
   bool hasTier(String tierKey) => tiers.any((t) => t.tierKey == tierKey);
 

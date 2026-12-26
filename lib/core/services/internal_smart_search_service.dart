@@ -139,6 +139,15 @@ class InternalSmartSearchService {
       icon: Icons.account_balance_outlined,
     ),
     SmartSearchItem(
+      id: 'ref_weapons_cards',
+      title: 'الأسلحة وبطاقات المهارة',
+      category: 'معلومات التطوير',
+      keywords: ['أسلحة', 'سلاح', 'بطاقات', 'تجميع', 'تقوية', 'تنقية', 'تضحية'],
+      destinationType: SmartSearchDestinationType.utilityScreen,
+      targetKey: 'ref_catalog',
+      icon: Icons.style_outlined,
+    ),
+    SmartSearchItem(
       id: 'ref_hero_library',
       title: 'مكتبة الأبطال المرجعية',
       category: 'معلومات التطوير',

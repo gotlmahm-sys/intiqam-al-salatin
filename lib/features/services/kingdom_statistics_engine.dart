@@ -218,4 +218,136 @@ class KingdomStatisticsEngine {
       jsonEncode(list.map((e) => e.toMap()).toList()),
     );
   }
+
+  /// مقارنة حقل مشترك بين طرفين (لاعب/مجموعة/مملكة مقابل خصم/فترة) دون كشف القيم المحجوبة ودون تحويل المفقود لصفر
+  ComparisonCellResult compareValues({
+    required String fieldKey,
+    required double? sideAValue,
+    required double? sideBValue,
+    bool sideAHidden = false,
+    bool sideBHidden = false,
+    bool isEstimated = false,
+  }) {
+    if (sideAHidden || sideBHidden || sideAValue == null || sideBValue == null) {
+      return ComparisonCellResult(
+        fieldKey: fieldKey,
+        sideAValue: sideAHidden ? null : sideAValue,
+        sideBValue: sideBHidden ? null : sideBValue,
+        numericDiff: null,
+        percentDiff: null,
+        isHiddenOrMissing: true,
+        isEstimated: isEstimated,
+      );
+    }
+    final diff = sideAValue - sideBValue;
+    final pct = sideBValue.abs() > 1e-9 ? (diff / sideBValue) * 100.0 : null;
+    return ComparisonCellResult(
+      fieldKey: fieldKey,
+      sideAValue: sideAValue,
+      sideBValue: sideBValue,
+      numericDiff: diff,
+      percentDiff: pct,
+      isHiddenOrMissing: false,
+      isEstimated: isEstimated,
+    );
+  }
+
+  /// حساب التغير التراكمي وتغير الفترة بدقة دون خلط النسب:
+  /// مثال: 100 -> 90 -> 60:
+  /// - النقطة 1 (90): تراكمي 10 (10%)، فترة 10 (10%)
+  /// - النقطة 2 (60): تراكمي 40 (40%)، فترة 30 (30/90 = 33.33%)
+  List<CheckpointDeltaResult> computeCheckpointDeltas({
+    required double baselineValue,
+    required List<({String checkpointId, double? value, double hoursSincePrev, bool isEstimated})> checkpoints,
+  }) {
+    final results = <CheckpointDeltaResult>[];
+    var prevVal = baselineValue;
+
+    for (final cp in checkpoints) {
+      if (cp.value == null) {
+        results.add(
+          CheckpointDeltaResult(
+            checkpointId: cp.checkpointId,
+            value: null,
+            cumulativeDrop: null,
+            cumulativeDropPercent: null,
+            intervalDrop: null,
+            intervalDropPercent: null,
+            averagePerHour: null,
+            isEstimated: cp.isEstimated,
+          ),
+        );
+        continue;
+      }
+
+      final cur = cp.value!;
+      final cumDrop = baselineValue - cur;
+      final cumPct = baselineValue.abs() > 1e-9
+          ? (cumDrop / baselineValue) * 100.0
+          : null;
+      final intDrop = prevVal - cur;
+      final intPct = prevVal.abs() > 1e-9 ? (intDrop / prevVal) * 100.0 : null;
+      final avgPerHr = cp.hoursSincePrev > 0
+          ? (intDrop / cp.hoursSincePrev)
+          : null;
+
+      results.add(
+        CheckpointDeltaResult(
+          checkpointId: cp.checkpointId,
+          value: cur,
+          cumulativeDrop: cumDrop,
+          cumulativeDropPercent: cumPct,
+          intervalDrop: intDrop,
+          intervalDropPercent: intPct,
+          averagePerHour: avgPerHr,
+          isEstimated: cp.isEstimated,
+        ),
+      );
+      prevVal = cur;
+    }
+
+    return results;
+  }
+}
+
+class ComparisonCellResult {
+  final String fieldKey;
+  final double? sideAValue;
+  final double? sideBValue;
+  final double? numericDiff;
+  final double? percentDiff;
+  final bool isHiddenOrMissing;
+  final bool isEstimated;
+
+  const ComparisonCellResult({
+    required this.fieldKey,
+    this.sideAValue,
+    this.sideBValue,
+    this.numericDiff,
+    this.percentDiff,
+    required this.isHiddenOrMissing,
+    this.isEstimated = false,
+  });
+}
+
+class CheckpointDeltaResult {
+  final String checkpointId;
+  final double? value;
+  final double? cumulativeDrop;
+  final double? cumulativeDropPercent;
+  final double? intervalDrop;
+  final double? intervalDropPercent;
+  final double? averagePerHour;
+  final bool isEstimated;
+
+  const CheckpointDeltaResult({
+    required this.checkpointId,
+    this.value,
+    this.cumulativeDrop,
+    this.cumulativeDropPercent,
+    this.intervalDrop,
+    this.intervalDropPercent,
+    this.averagePerHour,
+    this.isEstimated = false,
+  });
 }

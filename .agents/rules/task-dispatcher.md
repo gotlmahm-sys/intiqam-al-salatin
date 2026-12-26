@@ -10,3 +10,10 @@ At the start of every task in this workspace, follow **On-Demand Skill Loading +
 6. **Mandatory Visual Identity (for any UI):** `#1746A2` Royal Blue, `#145DE0` Active Blue, `#F5F6F9` BG, `#FFFFFF` Cards, `#F1F3F7` Inputs, `#172033` Text/Numbers, `#52607A` Labels, `IBM Plex Sans Arabic` + `FontFeature.tabularFigures()`, Compact UI, NO gold/yellow/green as primary or for numbers.
 7. **Quality Gates & Protection:** Before reporting completion, verify `.project/QUALITY_GATES.md` (`dart analyze` = 0 issues, `flutter test` evidence, Doc-as-Code). Never mutate live Supabase, Firebase Hosting Production, or run `git push --force` / rewrite history without explicit owner permission.
 8. **Permanent GitHub Synchronization (Approved Owner Rule):** Every approved implementation task in `انتقام جديد` MUST follow `docs/product/GITHUB_WORKFLOW.md` at start and end: run `node scripts/secret_scan.mjs` + `dart analyze` + `flutter test`, review `git diff` and staged files, then `git commit` and `git push origin main` (no separate permission needed for safe commits/pushes; STOP immediately if any secret or test failure is detected).
+
+9. **File-Path Skill Routing Triggers (انتقام جديد):**
+   - `lib/profile/**`, `lib/calculators/**` -> `ui-ux-design-system`, `arabic-rtl-and-responsive`, `flutter-architecture-and-state` (الأرقام بالأسود، الوحدات العربية `#476DA8`، `Null != 0`).
+   - `lib/war/**`, `lib/coordinator/**`, `lib/features/services/kingdom_statistics_engine.dart` -> `war-operations-and-coordinator-ux`, `data-tables-and-custom-templates`, `auth-rbac-and-rls-security`.
+   - `lib/evolution/**`, `lib/owner/**` -> `product-requirements-and-change`, `data-tables-and-custom-templates`, `supabase-postgres-and-data`.
+   - `supabase/migrations/**`, `lib/rbac/**`, `lib/auth/**`, `*leaderboard*` -> `auth-rbac-and-rls-security`, `supabase-postgres-and-data`.
+   - `firebase.json`, `pubspec.yaml`, الجداول الكثيفة (`100–300` صف) -> `performance-and-operations`, `testing-and-quality-gates`.

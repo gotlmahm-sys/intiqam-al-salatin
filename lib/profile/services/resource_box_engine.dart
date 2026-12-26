@@ -417,4 +417,84 @@ class ResourceBoxEngine {
     }
     return best;
   }
+
+  /// تغطية عجز مواد التطوير من صناديق التطوير الاختيارية (Choice Boxes)
+  /// - كل صندوق يمنح بديلاً واحداً فقط من البدائل المعرفة من Owner (لا تُمنح البدائل معاً)
+  /// - لا تُفرض نسب الموارد على صناديق التطوير، ولا تُعدّل الحقيبة تلقائياً
+  static BoxCoverageResult coverEvolutionMaterialDeficits({
+    required Map<String, double> requiredMaterials,
+    required Map<String, double> availableMaterials,
+    required List<AvailableBoxPoolItem> evolutionChoiceBoxPool,
+  }) {
+    final deficits = <String, double>{};
+    requiredMaterials.forEach((mat, req) {
+      if (req <= 0) return;
+      final avail = availableMaterials[mat] ?? 0.0;
+      final def = math.max(0.0, req - avail);
+      if (def > 0) deficits[mat] = def;
+    });
+
+    final remainingCounts = <String, int>{
+      for (final item in evolutionChoiceBoxPool)
+        item.categoryId: item.availableCount,
+    };
+    final produced = <String, double>{};
+    final recommendations = <BoxOpenRecommendation>[];
+
+    for (final entry in deficits.entries) {
+      var need = entry.value;
+      final mat = entry.key;
+      final candidates = evolutionChoiceBoxPool
+          .where((b) => (remainingCounts[b.categoryId] ?? 0) > 0 && b.amountFor(mat) > 0)
+          .toList()
+        ..sort((a, b) => b.amountFor(mat).compareTo(a.amountFor(mat)));
+
+      for (final box in candidates) {
+        if (need <= 0) break;
+        final avail = remainingCounts[box.categoryId] ?? 0;
+        if (avail <= 0) continue;
+        final perBox = box.amountFor(mat);
+        final take = math.min(avail, (need / perBox).ceil());
+        if (take > 0) {
+          remainingCounts[box.categoryId] = avail - take;
+          final gained = take * perBox;
+          produced[mat] = (produced[mat] ?? 0.0) + gained;
+          need = math.max(0.0, need - gained);
+          recommendations.add(
+            BoxOpenRecommendation(
+              categoryId: box.categoryId,
+              labelArabic: box.labelArabic,
+              isSafe: box.isSafe,
+              targetResource: mat,
+              boxesOpened: take,
+              producedAmount: gained,
+            ),
+          );
+        }
+      }
+    }
+
+    final remainingDeficits = <String, double>{};
+    final surplus = <String, double>{};
+    deficits.forEach((mat, def) {
+      final prod = produced[mat] ?? 0.0;
+      if (prod >= def) {
+        remainingDeficits[mat] = 0.0;
+        if (prod > def) surplus[mat] = prod - def;
+      } else {
+        remainingDeficits[mat] = def - prod;
+      }
+    });
+
+    return BoxCoverageResult(
+      recommendations: recommendations,
+      initialDeficits: deficits,
+      producedByResource: produced,
+      remainingDeficits: remainingDeficits,
+      surplusByResource: surplus,
+      remainingBoxesByCategory: remainingCounts,
+      isFullyCovered: remainingDeficits.values.every((v) => v <= 1e-6),
+      algorithmNote: 'تغطية مواد التطوير من صناديق الاختيار (بديل واحد لكل صندوق دون خصم تلقائي).',
+    );
+  }
 }

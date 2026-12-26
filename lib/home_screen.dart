@@ -14,6 +14,7 @@ import 'core/services/supabase_auth_service.dart';
 import 'core/widgets/app_state_view.dart';
 import 'core/widgets/platform_top_header.dart';
 import 'evolution/screens/hero_knowledge_library_screen.dart';
+import 'evolution/screens/unified_reference_catalog_screen.dart';
 import 'features/screens/permission_center_screen.dart';
 import 'features/screens/unified_leaderboard_screen.dart';
 import 'kingdom/screens/kingdom_owner_dashboard_screen.dart';
@@ -246,6 +247,15 @@ class _HomeScreenState extends State<HomeScreen> {
             Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) => KingdomStatsTablesScreen(
+                  onToggleTheme: widget.onToggleTheme,
+                  isDarkMode: widget.isDarkMode,
+                ),
+              ),
+            );
+          case 'ref_catalog':
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => UnifiedReferenceCatalogScreen(
                   onToggleTheme: widget.onToggleTheme,
                   isDarkMode: widget.isDarkMode,
                 ),

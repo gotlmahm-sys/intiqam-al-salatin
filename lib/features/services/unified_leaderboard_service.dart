@@ -183,12 +183,18 @@ class UnifiedLeaderboardService {
     });
 
     final rows = <LeaderboardDisplayRow>[];
+    var currentDenseRank = 0;
+    double? lastValue;
     for (var i = 0; i < eligible.length; i++) {
       final c = eligible[i];
+      if (lastValue == null || (c.value! - lastValue).abs() > 1e-9) {
+        currentDenseRank++;
+        lastValue = c.value!;
+      }
       final hideValue = c.participationLevel == LeaderboardParticipationLevel.rankOnly;
       rows.add(
         LeaderboardDisplayRow(
-          rank: i + 1,
+          rank: currentDenseRank,
           playerId: c.playerId,
           playerName: c.playerName,
           // الأمان: لا تُرسل القيمة المخفية للواجهة إطلاقاً

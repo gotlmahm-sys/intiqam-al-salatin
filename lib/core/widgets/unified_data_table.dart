@@ -41,6 +41,7 @@ class UnifiedDataTable<T> extends StatefulWidget {
   final bool showTotalsRow;
   final String emptyMessage;
   final void Function(T item)? onRowTap;
+  final bool allowColumnReorder;
 
   const UnifiedDataTable({
     super.key,
@@ -53,6 +54,7 @@ class UnifiedDataTable<T> extends StatefulWidget {
     this.showTotalsRow = false,
     this.emptyMessage = 'لا توجد بيانات للعرض',
     this.onRowTap,
+    this.allowColumnReorder = false,
   });
 
   @override
@@ -63,6 +65,46 @@ class _UnifiedDataTableState<T> extends State<UnifiedDataTable<T>> {
   String _searchQuery = '';
   String? _sortColumnId;
   bool _sortAscending = true;
+  late List<String> _columnOrder;
+
+  @override
+  void initState() {
+    super.initState();
+    _columnOrder = widget.columns.map((c) => c.id).toList();
+  }
+
+  @override
+  void didUpdateWidget(covariant UnifiedDataTable<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.columns.length != widget.columns.length) {
+      _columnOrder = widget.columns.map((c) => c.id).toList();
+    }
+  }
+
+  List<UnifiedTableColumn<T>> get _orderedColumns {
+    final byId = {for (final c in widget.columns) c.id: c};
+    final result = <UnifiedTableColumn<T>>[];
+    for (final id in _columnOrder) {
+      final col = byId.remove(id);
+      if (col != null) result.add(col);
+    }
+    result.addAll(byId.values);
+    return result;
+  }
+
+  void _moveScrollColumn(int indexInScrollCols, int delta) {
+    final cols = _orderedColumns;
+    final hasPinned = widget.pinFirstColumn && cols.length > 1;
+    final globalIdx = hasPinned ? indexInScrollCols + 1 : indexInScrollCols;
+    final targetIdx = globalIdx + delta;
+    final minIdx = hasPinned ? 1 : 0;
+    if (targetIdx < minIdx || targetIdx >= cols.length) return;
+    setState(() {
+      _columnOrder = cols.map((c) => c.id).toList();
+      final item = _columnOrder.removeAt(globalIdx);
+      _columnOrder.insert(targetIdx, item);
+    });
+  }
 
   List<T> get _processedItems {
     var list = List<T>.from(widget.items);
@@ -114,10 +156,11 @@ class _UnifiedDataTableState<T> extends State<UnifiedDataTable<T>> {
         isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
 
     final rows = _processedItems;
-    final hasGroups = widget.columns.any((c) => c.groupLabel != null);
-    final hasPinned = widget.pinFirstColumn && widget.columns.length > 1;
-    final pinnedCol = hasPinned ? widget.columns.first : null;
-    final scrollCols = hasPinned ? widget.columns.sublist(1) : widget.columns;
+    final orderedCols = _orderedColumns;
+    final hasGroups = orderedCols.any((c) => c.groupLabel != null);
+    final hasPinned = widget.pinFirstColumn && orderedCols.length > 1;
+    final pinnedCol = hasPinned ? orderedCols.first : null;
+    final scrollCols = hasPinned ? orderedCols.sublist(1) : orderedCols;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -137,6 +180,38 @@ class _UnifiedDataTableState<T> extends State<UnifiedDataTable<T>> {
             ),
           ),
           const SizedBox(height: 8),
+        ],
+        if (widget.allowColumnReorder && scrollCols.length > 1) ...[
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: List.generate(scrollCols.length, (i) {
+                final col = scrollCols[i];
+                return Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 6, bottom: 6),
+                  child: Chip(
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    label: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (i > 0)
+                          InkWell(
+                            onTap: () => _moveScrollColumn(i, -1),
+                            child: const Icon(Icons.chevron_left, size: 16),
+                          ),
+                        Text(col.label, style: const TextStyle(fontSize: 11)),
+                        if (i < scrollCols.length - 1)
+                          InkWell(
+                            onTap: () => _moveScrollColumn(i, 1),
+                            child: const Icon(Icons.chevron_right, size: 16),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ),
         ],
         if (rows.isEmpty)
           Container(
