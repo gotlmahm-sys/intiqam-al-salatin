@@ -11,6 +11,7 @@ import '../../features/services/unified_feature_service.dart';
 import '../../rbac/models/rbac_models.dart';
 import '../../rbac/services/audit_repository.dart';
 import '../../theme.dart';
+import '../widgets/owner_evolution_management_tab.dart';
 
 /// نموذج بيانات ترخيص المملكة في لوحة المالك
 class KingdomLicenseRecord {
@@ -89,7 +90,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
     _authService = widget.authService ?? SupabaseAuthService.instance;
     _auditRepo = widget.auditRepository ?? LocalAuditRepository();
 
@@ -544,6 +545,11 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
                 icon: const Icon(Icons.security),
                 text: 'سجل التدقيق (${_auditLogs.length})',
               ),
+              const Tab(
+                key: Key('owner_evolution_tab'),
+                icon: Icon(Icons.table_view_outlined),
+                text: 'جداول التطوير والخبراء',
+              ),
             ],
           ),
         ),
@@ -659,6 +665,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
                   _buildKingdomsTab(cardBg, textMuted),
                   _buildPendingUsersTab(cardBg, textMuted),
                   _buildAuditTrailTab(cardBg, textMuted),
+                  const OwnerEvolutionManagementTab(),
                 ],
               ),
             ),
@@ -688,13 +695,18 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
+              const SizedBox(width: 4),
               Icon(icon, size: 16, color: color),
             ],
           ),
@@ -717,8 +729,11 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             const Text(
               'سجل الممالك المرخصة في النظام',
@@ -768,7 +783,10 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
                             k.name,
@@ -777,7 +795,6 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                          const SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 6,

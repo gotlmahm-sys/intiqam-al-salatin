@@ -38,7 +38,7 @@ class ApprovedResourceDef {
 }
 
 const List<ApprovedResourceDef> kApprovedResources = [
-  ApprovedResourceDef(key: 'wheat', label: 'قمحة'),
+  ApprovedResourceDef(key: 'wheat', label: 'القمح'),
   ApprovedResourceDef(key: 'wood', label: 'خشب'),
   ApprovedResourceDef(key: 'iron', label: 'حديد'),
   ApprovedResourceDef(key: 'silver', label: 'فضة'),

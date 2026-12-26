@@ -5,10 +5,8 @@ import '../../core/widgets/keyboard_accessory_bar.dart';
 import '../../kingdom/services/active_kingdom_service.dart';
 import '../../rbac/models/rbac_models.dart';
 import '../../theme.dart';
-import '../models/player_inventory_catalog.dart';
 import '../models/player_profile.dart';
 import '../services/player_profile_repository.dart';
-import 'player_inventory_catalog_card.dart';
 
 /// قسم القلعة المنظم في بطاقات واضحة:
 /// 1. الهوية والمملكة (اسم القلعة، UID، رقم المملكة، اسم التحالف، خط القلعة، Power عشري)
@@ -755,22 +753,6 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
                   ),
                 ),
               ],
-            ),
-            PlayerInventoryCatalogCard(
-              catalog: PlayerInventoryCatalog.fromMap(
-                p.customFields['inventory_catalog'] as Map<String, dynamic>?,
-              ),
-              onSaveCatalog: (catalog) {
-                final nextCustom = Map<String, dynamic>.from(p.customFields)
-                  ..['inventory_catalog'] = catalog.toMap();
-                widget.onSave(
-                  p.copyWith(
-                    customFields: nextCustom,
-                    isInitialized: true,
-                    updatedAt: DateTime.now(),
-                  ),
-                );
-              },
             ),
             _buildShieldRankingCard(),
             _buildKingdomMembersCard(),

@@ -13,6 +13,8 @@ import '../../coordinator/widgets/coordinator_data_requests_panel.dart';
 import '../../core/services/supabase_auth_service.dart';
 import '../../core/services/supabase_service.dart';
 import '../../core/widgets/platform_top_header.dart';
+import '../../features/models/unified_feature_models.dart';
+import '../../features/services/unified_feature_service.dart';
 import '../../kingdom/services/active_kingdom_service.dart';
 import '../../profile/services/player_profile_repository.dart';
 import '../../rbac/models/rbac_models.dart';
@@ -64,7 +66,7 @@ class _KingdomOwnerDashboardScreenState
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
     _authService = widget.authService ?? SupabaseAuthService.instance;
     _armyRepo = widget.armyRepository ?? LocalCoordinatorArmyRepository();
     _effectiveKingdom =
@@ -470,6 +472,11 @@ void _showAssignCoordinatorDialog() {
               icon: Icon(Icons.groups_outlined),
               text: 'جيش المملكة واللقطات',
             ),
+            const Tab(
+              key: Key('kingdom_owner_settings_tab'),
+              icon: Icon(Icons.tune_outlined),
+              text: 'المملكة والميزات',
+            ),
           ],
         ),
       ),
@@ -498,6 +505,13 @@ void _showAssignCoordinatorDialog() {
 
                 // 4. تبويب جيش المملكة واللقطات
                 _buildArmyOverviewTab(cardBg, borderColor, textMuted),
+
+                // 5. تبويب بيانات المملكة والميزات والحدود
+                _buildKingdomSettingsAndFeaturesTab(
+                  cardBg,
+                  borderColor,
+                  textMuted,
+                ),
               ],
             ),
     );
@@ -1090,6 +1104,101 @@ Widget _buildArmyOverviewTab(
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildKingdomSettingsAndFeaturesTab(
+    Color cardBg,
+    Color borderColor,
+    Color textMuted,
+  ) {
+    final features = UnifiedFeatureService.instance.specs;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: borderColor),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'بيانات وإعدادات المملكة #$_effectiveKingdom',
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'إدارة الحدود القصوى للمستويات، طلبات الانضمام، والميزات والحقول المتاحة في المملكة دون تجاوز خصوصية المخزون الخاص للاعبين.',
+                style: TextStyle(fontSize: 12, color: textMuted),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _showLevelBoundsDialog,
+                    icon: const Icon(Icons.tune_outlined, size: 16),
+                    label: const Text('تعديل حدود الماكس'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _showCreateMemberInviteDialog,
+                    icon: const Icon(Icons.vpn_key_outlined, size: 16),
+                    label: const Text('إصدار دعوة عضو'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: borderColor),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'الحقول والميزات المتاحة (${features.length})',
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              ...features.take(15).map(
+                (f) {
+                  final enabled = f.status == FeatureLifecycleStatus.active;
+                  return ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      enabled
+                          ? Icons.check_circle_outline
+                          : Icons.pause_circle_outline,
+                      size: 18,
+                      color: enabled ? AppColors.statusSuccess : textMuted,
+                    ),
+                    title: Text(
+                      f.displayName,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                    subtitle: Text(
+                      'المفتاح: ${f.featureKey} • ${enabled ? "مفعلة" : "معطلة"}',
+                      style: TextStyle(fontSize: 11, color: textMuted),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

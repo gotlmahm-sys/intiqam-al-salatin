@@ -129,8 +129,11 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
   void _populateFromStock() {
     void fill(String type, Map<String, int> data) {
       for (final tier in kSpeedupTimeTiers) {
-        final v = data[tier.key] ?? 0;
-        _tierCtrls[type]![tier.key]!.text = v > 0 ? v.toString() : '';
+        if (data.containsKey(tier.key)) {
+          _tierCtrls[type]![tier.key]!.text = data[tier.key].toString();
+        } else {
+          _tierCtrls[type]![tier.key]!.text = '';
+        }
       }
     }
 
@@ -153,11 +156,12 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
   Map<String, int> _readTierCounts(String type) {
     final map = <String, int>{};
     for (final tier in kSpeedupTimeTiers) {
-      final parsed = DecimalInputParser.parse(
-        _tierCtrls[type]![tier.key]!.text,
-      );
-      final v = parsed?.round() ?? 0;
-      if (v > 0) map[tier.key] = v;
+      final raw = _tierCtrls[type]![tier.key]!.text.trim();
+      if (raw.isEmpty) continue;
+      final parsed = DecimalInputParser.parse(raw);
+      if (parsed == null) continue;
+      final v = parsed.round();
+      if (v >= 0) map[tier.key] = v;
     }
     return map;
   }

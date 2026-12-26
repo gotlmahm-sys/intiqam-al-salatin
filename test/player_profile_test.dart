@@ -132,7 +132,7 @@ void main() {
         await tester.tap(find.byKey(const Key('profile_tab_resources')));
         await tester.pumpAndSettle();
 
-        expect(find.text('قمحة'), findsWidgets);
+        expect(find.text('القمح'), findsWidgets);
         expect(find.text('فضة'), findsWidgets);
 
         // التبديل إلى قسم التسريعات

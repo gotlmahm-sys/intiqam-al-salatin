@@ -7,12 +7,14 @@ import '../../core/config/supabase_config.dart';
 import '../../core/services/supabase_auth_service.dart';
 import '../../core/services/supabase_service.dart';
 import '../../core/widgets/platform_top_header.dart';
+import '../../features/services/dynamic_war_tables_service.dart';
 import '../../features/services/unified_feature_service.dart';
 import '../../kingdom/screens/kingdom_owner_dashboard_screen.dart';
 import '../../kingdom/services/active_kingdom_service.dart';
 import '../../kingdom/widgets/kingdom_selector_widget.dart';
 import '../../main_navigation_shell.dart';
 import '../../notifications/screens/notification_center_screen.dart';
+import '../../rbac/models/rbac_models.dart';
 import '../../theme.dart';
 import '../../war/models/war_models.dart';
 import '../../war/screens/war_management_screen.dart';
@@ -21,6 +23,7 @@ import '../services/data_request_repository.dart';
 import '../widgets/coordinator_data_requests_panel.dart';
 import '../widgets/coordinator_feature_overview_panel.dart';
 import '../widgets/kingdom_protection_ranking_panel.dart';
+import 'dynamic_table_designer_screen.dart';
 
 /// مساحة عمل المنسق الموحدة (Coordinator Workspace)
 /// تجمع في مكان واحد:
@@ -60,7 +63,7 @@ class _CoordinatorWorkspaceScreenState
   @override
   void initState() {
     super.initState();
-    _currentIndex = widget.initialIndex.clamp(0, 2);
+    _currentIndex = widget.initialIndex.clamp(0, 3);
     _loadAttentionSummary();
   }
 
@@ -252,6 +255,11 @@ class _CoordinatorWorkspaceScreenState
                         selectedIcon: Icon(Icons.shield),
                         label: Text('الحروب'),
                       ),
+                      NavigationRailDestination(
+                        icon: Icon(Icons.admin_panel_settings_outlined),
+                        selectedIcon: Icon(Icons.admin_panel_settings),
+                        label: Text('المساعدون'),
+                      ),
                     ],
                   ),
                   const VerticalDivider(thickness: 1, width: 1),
@@ -282,6 +290,11 @@ class _CoordinatorWorkspaceScreenState
                   icon: Icon(Icons.shield_outlined),
                   selectedIcon: Icon(Icons.shield),
                   label: 'الحروب',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.admin_panel_settings_outlined),
+                  selectedIcon: Icon(Icons.admin_panel_settings),
+                  label: 'المساعدون',
                 ),
               ],
             ),
@@ -368,7 +381,76 @@ class _CoordinatorWorkspaceScreenState
           isDarkMode: widget.isDarkMode,
           onGlobalHome: () => _selectTab(0),
         ),
+        _buildAssistantsPermissionsTab(context, kingdomNumber),
       ],
+    );
+  }
+
+  Widget _buildAssistantsPermissionsTab(BuildContext context, int kingdomNumber) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final cardBg = isDark ? AppColors.darkSurface : AppColors.lightSurface;
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
+    final textMuted = isDark ? const Color(0xFF909BB0) : const Color(0xFF64748B);
+
+    return Scaffold(
+      appBar: PlatformTopHeader(
+        title: 'المساعدون والصلاحيات',
+        onToggleTheme: widget.onToggleTheme,
+        isDarkMode: widget.isDarkMode,
+        onGlobalHome: () => _selectTab(0),
+        showKingdomSelector: true,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: borderColor),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'نطاق تفويض مساعد المنسق (مملكة #$kingdomNumber)',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'المساعد يعمل ضمن الصلاحيات المفوضة فقط، ولا يملك صلاحية إنشاء الحروب أو إدارتها (canManageWar = false) ويُمنع تنفيذها على مستوى الخدمة.',
+                  style: TextStyle(fontSize: 12, color: textMuted),
+                ),
+                const Divider(height: 20),
+                ...AssistantPermission.values.map(
+                  (perm) => ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      Icons.verified_user_outlined,
+                      size: 18,
+                      color: theme.colorScheme.primary,
+                    ),
+                    title: Text(
+                      perm.titleArabic,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      'المفتاح: ${perm.apiKey}',
+                      style: TextStyle(fontSize: 11, color: textMuted),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -436,163 +518,242 @@ class _CoordinatorWorkspaceScreenState
       ),
       body: RefreshIndicator(
         onRefresh: _loadAttentionSummary,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: ListView(
-              padding: const EdgeInsets.all(18),
-              children: [
-                const KingdomSelectorWidget(),
-                const SizedBox(height: 16),
-                Text(
-                  'قائمة الانتباه والأولويات الآن',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isDesktop = constraints.maxWidth >= 768;
+            final session = SupabaseAuthService.instance.currentSession;
+            final kingdomNumber =
+                ActiveKingdomService.instance.activeKingdomNumber ?? 1205;
+            final activeUserId = session.userId.isNotEmpty
+                ? session.userId
+                : 'coordinator';
+            final activeUserName = session.email.isNotEmpty
+                ? session.email.split('@').first
+                : 'المنسق';
+
+            void openKingdomTables() {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => DynamicTableDesignerScreen(
+                    warId: 'kingdom_tables_$kingdomNumber',
+                    kingdomNumber: kingdomNumber,
+                    currentUserId: activeUserId,
+                    currentUserName: activeUserName,
+                    isCoordinator: true,
+                    initialTableType: DynamicTableType.kingdom,
+                    kingdomPlayers: _kingdomPlayers,
+                    kingdomId: ActiveKingdomService.instance.activeKingdomId,
+                    onToggleTheme: widget.onToggleTheme,
+                    isDarkMode: widget.isDarkMode,
                   ),
                 ),
-                const SizedBox(height: 10),
-                if (_isLoadingSummary)
-                  const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(20),
-                      child: CircularProgressIndicator(),
-                    ),
-                  )
-                else ...[
-                  _buildPriorityItem(
-                    key: const Key('coord_attention_reviews'),
-                    icon: Icons.rate_review_outlined,
-                    color: _pendingReviewCount > 0
-                        ? AppColors.statusDanger
-                        : AppColors.statusSuccess,
-                    title: _pendingReviewCount > 0
-                        ? 'إدخالات حرب بانتظار المراجعة ($_pendingReviewCount)'
-                        : 'لا توجد إدخالات معلقة للمراجعة',
-                    subtitle: _needsCorrectionCount > 0
-                        ? 'يوجد $_needsCorrectionCount إدخال بانتظار تصحيح اللاعب'
-                        : 'حالة مراجعات الحروب محدثة',
-                    actionLabel: 'فتح الحروب',
-                    onTap: () => _selectTab(2),
-                    cardBg: cardBg,
-                    borderColor: borderColor,
-                    textMuted: textMuted,
+              );
+            }
+
+            final attentionCards = <Widget>[
+              if (_isLoadingSummary)
+                const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(20),
+                    child: CircularProgressIndicator(),
                   ),
-                  _buildPriorityItem(
-                    key: const Key('coord_attention_requests'),
-                    icon: Icons.assignment_outlined,
-                    color: _openRequestsCount > 0
-                        ? AppColors.primaryBronze
-                        : Colors.teal,
-                    title: 'طلبات البيانات النشطة ($_openRequestsCount)',
-                    subtitle: 'متابعة استجابات اللاعبين لتشكيلات الجيش والموارد والتسريعات',
-                    actionLabel: 'عرض الطلبات',
-                    onTap: () => _selectTab(1),
-                    cardBg: cardBg,
-                    borderColor: borderColor,
-                    textMuted: textMuted,
-                  ),
-                  _buildPriorityItem(
-                    key: const Key('coord_attention_joins'),
-                    icon: Icons.how_to_reg_outlined,
-                    color: _pendingJoinCount > 0
-                        ? AppColors.statusWarning
-                        : AppColors.secondaryNavy,
-                    title: 'طلبات الانضمام والاعتماد ($_pendingJoinCount)',
-                    subtitle: 'مراجعة الحسابات المعلقة أو توليد رمز ربط سريع (60 ثانية)',
-                    actionLabel: 'إدارة الاعتماد',
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => KingdomOwnerDashboardScreen(
-                            onToggleTheme: widget.onToggleTheme,
-                            isDarkMode: widget.isDarkMode,
-                            overrideKingdomNumber:
-                                ActiveKingdomService.instance.activeKingdomNumber,
-                          ),
+                )
+              else ...[
+                _buildPriorityItem(
+                  key: const Key('coord_attention_reviews'),
+                  icon: Icons.rate_review_outlined,
+                  color: _pendingReviewCount > 0
+                      ? AppColors.statusDanger
+                      : AppColors.statusSuccess,
+                  title: _pendingReviewCount > 0
+                      ? 'إدخالات حرب بانتظار المراجعة ($_pendingReviewCount)'
+                      : 'لا توجد إدخالات معلقة للمراجعة',
+                  subtitle: _needsCorrectionCount > 0
+                      ? 'يوجد $_needsCorrectionCount إدخال بانتظار تصحيح اللاعب'
+                      : 'حالة مراجعات الحروب محدثة',
+                  actionLabel: 'فتح الحروب',
+                  onTap: () => _selectTab(2),
+                  cardBg: cardBg,
+                  borderColor: borderColor,
+                  textMuted: textMuted,
+                ),
+                _buildPriorityItem(
+                  key: const Key('coord_attention_requests'),
+                  icon: Icons.assignment_outlined,
+                  color: _openRequestsCount > 0
+                      ? AppColors.primaryBronze
+                      : Colors.teal,
+                  title: 'طلبات البيانات النشطة ($_openRequestsCount)',
+                  subtitle:
+                      'متابعة استجابات اللاعبين لتشكيلات الجيش والموارد والتسريعات',
+                  actionLabel: 'عرض الطلبات',
+                  onTap: () => _selectTab(1),
+                  cardBg: cardBg,
+                  borderColor: borderColor,
+                  textMuted: textMuted,
+                ),
+                _buildPriorityItem(
+                  key: const Key('coord_attention_joins'),
+                  icon: Icons.how_to_reg_outlined,
+                  color: _pendingJoinCount > 0
+                      ? AppColors.statusWarning
+                      : AppColors.secondaryNavy,
+                  title: 'طلبات الانضمام والاعتماد ($_pendingJoinCount)',
+                  subtitle: 'مراجعة الحسابات المعلقة أو طلبات الانضمام للمملكة',
+                  actionLabel: 'إدارة الاعتماد',
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => KingdomOwnerDashboardScreen(
+                          onToggleTheme: widget.onToggleTheme,
+                          isDarkMode: widget.isDarkMode,
+                          overrideKingdomNumber: kingdomNumber,
                         ),
-                      );
-                    },
-                    cardBg: cardBg,
-                    borderColor: borderColor,
-                    textMuted: textMuted,
-                  ),
-                ],
-                const SizedBox(height: 18),
-                Text(
-                  'مناطق العمل المباشرة',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                LayoutBuilder(
-                  builder: (ctx, box) {
-                    final tileA = _buildActionTile(
-                      icon: Icons.shield_outlined,
-                      title: 'إدارة الحروب ($_activeWarsCount نشطة)',
-                      subtitle: 'إنشاء حرب، الفترات، والمراجعة',
-                      onTap: () => _selectTab(2),
-                      cardBg: cardBg,
-                      borderColor: borderColor,
-                      textMuted: textMuted,
-                    );
-                    final tileB = _buildActionTile(
-                      icon: Icons.table_chart_outlined,
-                      title: 'بيانات لاعبي المملكة',
-                      subtitle: 'متابعة القلاع واللقطات والفلاتر الزمنية',
-                      onTap: () => _selectTab(1),
-                      cardBg: cardBg,
-                      borderColor: borderColor,
-                      textMuted: textMuted,
-                    );
-                    if (box.maxWidth >= 460) {
-                      return Row(
-                        children: [
-                          Expanded(child: tileA),
-                          const SizedBox(width: 12),
-                          Expanded(child: tileB),
-                        ],
-                      );
-                    }
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        tileA,
-                        const SizedBox(height: 10),
-                        tileB,
-                      ],
+                      ),
                     );
                   },
-                ),
-                const SizedBox(height: 18),
-                KingdomProtectionRankingPanel(
-                  viewerUserId:
-                      SupabaseAuthService.instance.currentSession.userId.isNotEmpty
-                          ? SupabaseAuthService.instance.currentSession.userId
-                          : 'coordinator',
-                  viewerRole:
-                      ActiveKingdomService.instance.activeRole ??
-                          SupabaseAuthService.instance.currentSession.primaryRole,
-                  kingdomNumber:
-                      ActiveKingdomService.instance.activeKingdomNumber ?? 1205,
-                  kingdomId: ActiveKingdomService.instance.activeKingdomId,
-                ),
-                const SizedBox(height: 18),
-                CoordinatorFeatureOverviewPanel(
-                  coordinatorUserId:
-                      SupabaseAuthService.instance.currentSession.userId.isNotEmpty
-                          ? SupabaseAuthService.instance.currentSession.userId
-                          : 'coordinator',
-                  coordinatorRole:
-                      ActiveKingdomService.instance.activeRole ??
-                          SupabaseAuthService.instance.currentSession.primaryRole,
-                  kingdomNumber:
-                      ActiveKingdomService.instance.activeKingdomNumber ?? 1205,
-                  players: _kingdomPlayers,
+                  cardBg: cardBg,
+                  borderColor: borderColor,
+                  textMuted: textMuted,
                 ),
               ],
-            ),
-          ),
+            ];
+
+            final actionTiles = <Widget>[
+              _buildActionTile(
+                icon: Icons.shield_outlined,
+                title: 'الحروب الحالية والسابقة ($_activeWarsCount نشطة)',
+                subtitle: 'إنشاء حرب، الفترات، والمراجعة والتقارير',
+                onTap: () => _selectTab(2),
+                cardBg: cardBg,
+                borderColor: borderColor,
+                textMuted: textMuted,
+              ),
+              _buildActionTile(
+                icon: Icons.groups_outlined,
+                title: 'اللاعبون وبياناتهم المصرح بها',
+                subtitle: 'البحث، الفلاتر، التغيرات والسجلات والمقارنات',
+                onTap: () => _selectTab(1),
+                cardBg: cardBg,
+                borderColor: borderColor,
+                textMuted: textMuted,
+              ),
+              _buildActionTile(
+                icon: Icons.view_column_outlined,
+                title: 'جداول المملكة المخصصة',
+                subtitle: 'تصميم الأعمدة، الفلاتر، والإجماليات',
+                onTap: openKingdomTables,
+                cardBg: cardBg,
+                borderColor: borderColor,
+                textMuted: textMuted,
+              ),
+              _buildActionTile(
+                icon: Icons.admin_panel_settings_outlined,
+                title: 'المساعدون والصلاحيات',
+                subtitle: 'إدارة نطاق تفويض المساعدين دون تجاوز الأدوار',
+                onTap: () => _selectTab(3),
+                cardBg: cardBg,
+                borderColor: borderColor,
+                textMuted: textMuted,
+              ),
+            ];
+
+            return Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: isDesktop ? 1140 : 760,
+                ),
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    const KingdomSelectorWidget(),
+                    const SizedBox(height: 14),
+                    Text(
+                      isDesktop
+                          ? 'لوحة قيادة المملكة (عرض سطح المكتب)'
+                          : 'قائمة الانتباه والأولويات (عرض الهاتف)',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    if (isDesktop)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: attentionCards,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            flex: 6,
+                            child: Column(
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(child: actionTiles[0]),
+                                    const SizedBox(width: 10),
+                                    Expanded(child: actionTiles[1]),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(child: actionTiles[2]),
+                                    const SizedBox(width: 10),
+                                    Expanded(child: actionTiles[3]),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      )
+                    else ...[
+                      ...attentionCards,
+                      const SizedBox(height: 12),
+                      Text(
+                        'مناطق العمل المباشرة',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      ...actionTiles.map(
+                        (t) => Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: t,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    KingdomProtectionRankingPanel(
+                      viewerUserId: activeUserId,
+                      viewerRole: ActiveKingdomService.instance.activeRole ??
+                          session.primaryRole,
+                      kingdomNumber: kingdomNumber,
+                      kingdomId: ActiveKingdomService.instance.activeKingdomId,
+                    ),
+                    const SizedBox(height: 16),
+                    CoordinatorFeatureOverviewPanel(
+                      coordinatorUserId: activeUserId,
+                      coordinatorRole:
+                          ActiveKingdomService.instance.activeRole ??
+                              session.primaryRole,
+                      kingdomNumber: kingdomNumber,
+                      players: _kingdomPlayers,
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
         ),
       ),
     );

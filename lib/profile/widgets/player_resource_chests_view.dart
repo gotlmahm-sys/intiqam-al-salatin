@@ -151,7 +151,7 @@ class _PlayerResourceChestsViewState extends State<PlayerResourceChestsView> {
                   items: const [
                     DropdownMenuItem(
                       value: 'wheat',
-                      child: Text('ما يعادل قمحة'),
+                      child: Text('ما يعادل القمح'),
                     ),
                     DropdownMenuItem(
                       value: 'wood',
@@ -415,7 +415,7 @@ class _PlayerResourceChestsViewState extends State<PlayerResourceChestsView> {
                         title: Text(timeStr),
                         subtitle: Text(
                           'الإجمالي: ${formatNumberReadable(entry.grandTotal)} | '
-                          'مكافئ قمحة: ${formatNumberReadable(entry.totalWheatEquivalent)} | '
+                          'مكافئ القمح: ${formatNumberReadable(entry.totalWheatEquivalent)} | '
                           'مكافئ خشب: ${formatNumberReadable(entry.totalWoodEquivalent)}',
                         ),
                         trailing: const Icon(Icons.table_chart_outlined),
@@ -449,7 +449,7 @@ class _PlayerResourceChestsViewState extends State<PlayerResourceChestsView> {
             rows: entry.rows.map((r) {
               final eqLabel = r.baseFormula == 'wood'
                   ? 'خشب: ${formatNumberReadable(r.woodEquivalent)}'
-                  : 'قمحة: ${formatNumberReadable(r.wheatEquivalent)}';
+                  : 'القمح: ${formatNumberReadable(r.wheatEquivalent)}';
               return DataRow(
                 cells: [
                   DataCell(Text(r.chestName)),
@@ -492,7 +492,7 @@ class _PlayerResourceChestsViewState extends State<PlayerResourceChestsView> {
       counts[chest.id] = count;
       final total = count * chest.multiplier;
       grandTotal += total;
-      // المعادلات المعتمدة في المشروع: القمحة = 1x، الخشب = 1x
+      // المعادلات المعتمدة في المشروع: القمح = 1x، الخشب = 1x
       final wheatEq = chest.baseFormula == 'wheat'
           ? total * ResourceConversionRates.wheatToWheat
           : 0.0;
@@ -617,7 +617,7 @@ class _PlayerResourceChestsViewState extends State<PlayerResourceChestsView> {
                   runSpacing: 8,
                   children: [
                     Text(
-                      'إجمالي مكافئ القمحة: ${formatNumberReadable(totalWheatEq)}',
+                      'إجمالي مكافئ القمح: ${formatNumberReadable(totalWheatEq)}',
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     Text(
@@ -648,7 +648,7 @@ class _PlayerResourceChestsViewState extends State<PlayerResourceChestsView> {
                 final output = count * chest.multiplier;
                 final formulaText = chest.baseFormula == 'wood'
                     ? 'ما يعادل خشب'
-                    : 'ما يعادل قمحة';
+                    : 'ما يعادل القمح';
                 return Card(
                   margin: const EdgeInsets.only(bottom: 10),
                   child: Padding(
@@ -699,7 +699,6 @@ class _PlayerResourceChestsViewState extends State<PlayerResourceChestsView> {
                           controller: _countControllers[chest.id]!,
                           focusNode: _focusNodes[chest.id],
                           labelText: 'عدد الصناديق',
-                          hintText: '0',
                           onValidChanged: (_) => setState(() {}),
                         ),
                         const SizedBox(height: 6),

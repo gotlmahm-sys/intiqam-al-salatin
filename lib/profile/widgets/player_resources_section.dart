@@ -109,13 +109,86 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
     for (final r in kApprovedResources) {
       final bal = map[r.key] ?? const ResourceBalance();
       final factor = ResourceMultiplierPreset.factorForMode(_activeModes[r.key]);
-      _directCtrls[r.key]!.text = bal.direct > 0
+      _directCtrls[r.key]!.text = (bal.directSet || bal.direct > 0)
           ? _formatInputValue(bal.direct / factor)
           : '';
-      _bagCtrls[r.key]!.text = bal.bag > 0
+      _bagCtrls[r.key]!.text = (bal.bagSet || bal.bag > 0)
           ? _formatInputValue(bal.bag / factor)
           : '';
     }
+  }
+
+  void _applyNewActiveModes(Map<String, String> nextModes) {
+    for (final r in kApprovedResources) {
+      final oldFactor =
+          ResourceMultiplierPreset.factorForMode(_activeModes[r.key]).toDouble();
+      final newFactor =
+          ResourceMultiplierPreset.factorForMode(nextModes[r.key]).toDouble();
+      if (oldFactor != newFactor && newFactor > 0) {
+        final dRaw = _directCtrls[r.key]!.text.trim();
+        if (dRaw.isNotEmpty) {
+          final parsed = DecimalInputParser.parse(dRaw);
+          if (parsed != null) {
+            _directCtrls[r.key]!.text = _formatInputValue((parsed * oldFactor) / newFactor);
+          }
+        }
+        final bRaw = _bagCtrls[r.key]!.text.trim();
+        if (bRaw.isNotEmpty) {
+          final parsed = DecimalInputParser.parse(bRaw);
+          if (parsed != null) {
+            _bagCtrls[r.key]!.text = _formatInputValue((parsed * oldFactor) / newFactor);
+          }
+        }
+      }
+    }
+    setState(() => _activeModes = nextModes);
+  }
+
+  Future<void> _showSingleResourceMultiplierDialog(ApprovedResourceDef res) async {
+    var selected = _activeModes[res.key] ?? '1';
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text('وحدة عرض (${res.label})'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: kResourceMultiplierOptions
+                .map(
+                  (opt) => ListTile(
+                    dense: true,
+                    leading: Icon(
+                      selected == opt.key
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked,
+                      color: selected == opt.key
+                          ? Theme.of(context).colorScheme.primary
+                          : null,
+                      size: 20,
+                    ),
+                    title: Text(opt.label),
+                    onTap: () => setDialogState(() => selected = opt.key),
+                  ),
+                )
+                .toList(),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, selected),
+              child: const Text('تطبيق'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || picked == _activeModes[res.key]) return;
+    final nextModes = Map<String, String>.from(_activeModes)..[res.key] = picked;
+    await _prefs.saveActiveResourceModes(nextModes);
+    if (mounted) _applyNewActiveModes(nextModes);
   }
 
   String _formatInputValue(double v) {
@@ -269,7 +342,7 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
                       if (!ctx.mounted) return;
                       Navigator.pop(ctx);
                       if (mounted) {
-                        setState(() => _activeModes = resetModes);
+                        _applyNewActiveModes(resetModes);
                       }
                     },
                     icon: const Icon(Icons.restart_alt, size: 16),
@@ -313,7 +386,7 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
                           if (!ctx.mounted) return;
                           Navigator.pop(ctx);
                           if (mounted) {
-                            setState(() => _activeModes = applied);
+                            _applyNewActiveModes(applied);
                           }
                         },
                       );
@@ -536,8 +609,25 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
         return;
       }
       final bagVal = (parsedBag ?? 0.0) * factor;
+      final existingMap = <String, ResourceBalance>{
+        'wheat': widget.profile.resources.wheat,
+        'wood': widget.profile.resources.wood,
+        'iron': widget.profile.resources.iron,
+        'silver': widget.profile.resources.silver,
+        'crystal': widget.profile.resources.crystal,
+        'meteor': widget.profile.resources.meteor,
+        'antidote': widget.profile.resources.antidote,
+      };
+      final existing = existingMap[r.key] ?? const ResourceBalance();
       totalAvailable += directVal + bagVal;
-      balances[r.key] = ResourceBalance(direct: directVal, bag: bagVal);
+      balances[r.key] = ResourceBalance(
+        direct: directVal,
+        bag: bagVal,
+        boxes: existing.boxes,
+        directSet: rawDirect.trim().isNotEmpty,
+        bagSet: rawBag.trim().isNotEmpty,
+        boxesSet: existing.boxesSet,
+      );
       perResMap[r.key] = {'direct': directVal, 'bag': bagVal};
     }
 
@@ -706,6 +796,16 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
   }
 
   Widget _buildLiveResourcesSummaryTable() {
+    final inv = widget.profile.resources;
+    final profileMap = <String, ResourceBalance>{
+      'wheat': inv.wheat,
+      'wood': inv.wood,
+      'iron': inv.iron,
+      'silver': inv.silver,
+      'crystal': inv.crystal,
+      'meteor': inv.meteor,
+      'antidote': inv.antidote,
+    };
     final rows = <List<String>>[];
     for (final r in kApprovedResources) {
       final modeKey = _activeModes[r.key] ?? '1';
@@ -713,13 +813,18 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
       final dVal = DecimalInputParser.parse(_directCtrls[r.key]!.text) ?? 0.0;
       final bVal = DecimalInputParser.parse(_bagCtrls[r.key]!.text) ?? 0.0;
       final directPlusBag = (dVal + bVal) * factor;
+      final existing = profileMap[r.key] ?? const ResourceBalance();
+      final boxesOnly = existing.boxes;
+      final withBoxes = directPlusBag + boxesOnly;
 
-      final hasAny = _directCtrls[r.key]!.text.trim().isNotEmpty ||
+      final hasDirectOrBag = _directCtrls[r.key]!.text.trim().isNotEmpty ||
           _bagCtrls[r.key]!.text.trim().isNotEmpty;
-      final directBagStr =
-          hasAny ? DecimalInputParser.formatWithSeparators(directPlusBag) : '—';
-      final boxesStr = hasAny
+      final hasBoxes = existing.boxesSet || boxesOnly > 0;
+      final directBagStr = hasDirectOrBag
           ? DecimalInputParser.formatWithSeparators(directPlusBag)
+          : '—';
+      final boxesStr = (hasDirectOrBag || hasBoxes)
+          ? DecimalInputParser.formatWithSeparators(withBoxes)
           : '—';
       rows.add([r.label, directBagStr, boxesStr]);
     }
@@ -738,6 +843,8 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
     final altBg = isDark ? const Color(0xFF192231) : const Color(0xFFFAFBFD);
     final labelColor =
         isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+    final numColor =
+        isDark ? AppColors.darkTextPrimary : const Color(0xFF111827);
 
     return Container(
       decoration: BoxDecoration(
@@ -750,7 +857,7 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
         children: [
           Container(
             color: headerBg,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
             child: Row(
               children: [
                 Expanded(
@@ -764,11 +871,11 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
                 Expanded(
                   flex: 3,
                   child: Text(
-                    'مباشر',
+                    'الشريط العلوي',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
@@ -776,11 +883,24 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
                 Expanded(
                   flex: 3,
                   child: Text(
                     'الحقيبة',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: labelColor,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    'الإجمالي',
+                    textAlign: TextAlign.end,
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
@@ -797,7 +917,19 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
               builder: (_) {
                 final r = kApprovedResources[i];
                 final modeKey = _activeModes[r.key] ?? '1';
+                final factor = ResourceMultiplierPreset.factorForMode(modeKey);
                 final multLabel = ResourceMultiplierPreset.labelForMode(modeKey);
+                final dVal =
+                    DecimalInputParser.parse(_directCtrls[r.key]!.text) ?? 0.0;
+                final bVal =
+                    DecimalInputParser.parse(_bagCtrls[r.key]!.text) ?? 0.0;
+                final hasAny = _directCtrls[r.key]!.text.trim().isNotEmpty ||
+                    _bagCtrls[r.key]!.text.trim().isNotEmpty;
+                final rowTotal = (dVal + bVal) * factor;
+                final rowTotalStr = hasAny
+                    ? DecimalInputParser.formatWithSeparators(rowTotal)
+                    : '—';
+
                 return Container(
                   color: i.isOdd ? altBg : rowBg,
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -805,25 +937,33 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
                     children: [
                       Expanded(
                         flex: 2,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              r.label,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
+                        child: InkWell(
+                          key: Key('res_label_tap_${r.key}'),
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: () => _showSingleResourceMultiplierDialog(r),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  r.label,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  multLabel,
+                                  key: Key('res_mult_label_${r.key}'),
+                                  style: TextStyle(fontSize: 10, color: labelColor),
+                                ),
+                              ],
                             ),
-                            Text(
-                              multLabel,
-                              key: Key('res_mult_label_${r.key}'),
-                              style: TextStyle(fontSize: 10, color: labelColor),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 4),
                       Expanded(
                         flex: 3,
                         child: UnifiedDecimalField(
@@ -833,7 +973,7 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
                           onValidChanged: (_) => setState(() {}),
                         ),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 4),
                       Expanded(
                         flex: 3,
                         child: UnifiedDecimalField(
@@ -841,6 +981,26 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
                           controller: _bagCtrls[r.key]!,
                           focusNode: _bagFocus[r.key],
                           onValidChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        flex: 2,
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Text(
+                            rowTotalStr,
+                            key: Key('res_row_total_${r.key}'),
+                            textAlign: TextAlign.start,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: numColor,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
                         ),
                       ),
                     ],

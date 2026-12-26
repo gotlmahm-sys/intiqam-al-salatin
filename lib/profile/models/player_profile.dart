@@ -87,8 +87,18 @@ class ResourceBalance {
   final double direct; // الرصيد المباشر في الشريط العلوي
   final double bag; // في الحقيبة
   final double boxes; // رصيد الصناديق (نظام مستقل)
+  final bool directSet; // تمييز الصفر الصريح عن القيمة غير المدخلة
+  final bool bagSet;
+  final bool boxesSet;
 
-  const ResourceBalance({this.direct = 0.0, this.bag = 0.0, this.boxes = 0.0});
+  const ResourceBalance({
+    this.direct = 0.0,
+    this.bag = 0.0,
+    this.boxes = 0.0,
+    this.directSet = false,
+    this.bagSet = false,
+    this.boxesSet = false,
+  });
 
   /// إجمالي الموارد المتاحة فعلياً للاستخدام (الشريط العلوي + الحقيبة) دون خلط الصناديق
   double get availableTotal => direct + bag;
@@ -96,18 +106,44 @@ class ResourceBalance {
   /// الإجمالي القديم متوافقاً
   double get total => direct + bag + boxes;
 
+  ResourceBalance copyWith({
+    double? direct,
+    double? bag,
+    double? boxes,
+    bool? directSet,
+    bool? bagSet,
+    bool? boxesSet,
+  }) =>
+      ResourceBalance(
+        direct: direct ?? this.direct,
+        bag: bag ?? this.bag,
+        boxes: boxes ?? this.boxes,
+        directSet: directSet ?? this.directSet,
+        bagSet: bagSet ?? this.bagSet,
+        boxesSet: boxesSet ?? this.boxesSet,
+      );
+
   Map<String, dynamic> toMap() => {
     'direct': direct,
     'bag': bag,
     'boxes': boxes,
+    'direct_set': directSet,
+    'bag_set': bagSet,
+    'boxes_set': boxesSet,
   };
 
   factory ResourceBalance.fromMap(Map<String, dynamic>? map) {
     if (map == null) return const ResourceBalance();
+    final d = (map['direct'] as num?)?.toDouble() ?? 0.0;
+    final b = (map['bag'] as num?)?.toDouble() ?? 0.0;
+    final bx = (map['boxes'] as num?)?.toDouble() ?? 0.0;
     return ResourceBalance(
-      direct: (map['direct'] as num?)?.toDouble() ?? 0.0,
-      bag: (map['bag'] as num?)?.toDouble() ?? 0.0,
-      boxes: (map['boxes'] as num?)?.toDouble() ?? 0.0,
+      direct: d,
+      bag: b,
+      boxes: bx,
+      directSet: (map['direct_set'] as bool?) ?? (d > 0),
+      bagSet: (map['bag_set'] as bool?) ?? (b > 0),
+      boxesSet: (map['boxes_set'] as bool?) ?? (bx > 0),
     );
   }
 }

@@ -395,7 +395,6 @@ class _SafeUnsafeBoxesPanelState extends State<SafeUnsafeBoxesPanel> {
                       keyboardType: TextInputType.number,
                       textAlign: TextAlign.center,
                       decoration: const InputDecoration(
-                        hintText: '0',
                         isDense: true,
                         border: OutlineInputBorder(),
                         contentPadding: EdgeInsets.symmetric(
