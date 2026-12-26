@@ -139,7 +139,8 @@ void main() {
       expect(find.text('قائد المملكة'), findsOneWidget);
     });
 
-    testWidgets('HomeScreen removes magnifying glass search icon', (tester) async {
+    // محدّث وفق قرار المرحلة 1: الرئيسية تحتوي البحث الذكي الداخلي وبطاقة اللاعب المختصرة
+    testWidgets('HomeScreen shows smart internal search and compact player card', (tester) async {
       ActiveKingdomService.instance.clear();
       await tester.pumpWidget(
         MaterialApp(
@@ -153,7 +154,8 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.byIcon(Icons.search), findsNothing);
+      expect(find.byKey(const Key('home_smart_search_field')), findsOneWidget);
+      expect(find.byKey(const Key('home_active_castle_card')), findsOneWidget);
     });
   });
 }

@@ -178,29 +178,18 @@ void main() {
       },
     );
 
+    // محدّث وفق قرار المرحلة 1: إزالة بطاقة المصادقة الزائدة من HomeScreen المبسطة
     testWidgets(
-      '8. HomeScreen includes quick navigation to SupabaseAuthScreen',
+      '8. Simplified HomeScreen excludes auth shortcut card and keeps smart search',
       (tester) async {
         await tester.pumpWidget(
           MaterialApp(home: HomeScreen(onToggleTheme: () {}, isDarkMode: true)),
         );
         await tester.pumpAndSettle();
 
-        // التحقق من وجود زر المصادقة السحابية
-        final openAuthBtn = find.byKey(const Key('open_supabase_auth_btn'));
-        expect(openAuthBtn, findsOneWidget);
-        expect(find.textContaining('المصادقة والحساب السحابي'), findsOneWidget);
-        expect(find.textContaining('اربط حسابك'), findsOneWidget);
-
-        // فتح الشاشة
-        await tester.ensureVisible(openAuthBtn);
-        await tester.pumpAndSettle();
-        await tester.tap(openAuthBtn);
-        await tester.pumpAndSettle();
-
-        expect(find.text('المصادقة والحساب السحابي'), findsOneWidget);
-        expect(find.textContaining('ojvavmvpddswjbjxhjzh'), findsNothing);
-        expect(find.text('حالة الخدمة السحابية:'), findsOneWidget);
+        expect(find.byKey(const Key('open_supabase_auth_btn')), findsNothing);
+        expect(find.byKey(const Key('home_smart_search_field')), findsOneWidget);
+        expect(find.byKey(const Key('home_active_castle_card')), findsOneWidget);
       },
     );
 
@@ -422,8 +411,9 @@ void main() {
       expect(prefs.getString('local_rbac_current_role'), AppRole.player.name);
     });
 
+    // محدّث وفق قرار المرحلة 1: نقل عرض البريد وشارة الدور إلى تبويب الإعدادات بدل HomeScreen المبسطة
     testWidgets(
-      'REQ-33.6: HomeScreen reactively displays user email and Arabic role badge',
+      'REQ-33.6: Settings tab reactively displays user email and Arabic role badge',
       (tester) async {
         const activeSession = UserSessionState(
           userId: 'active_uuid',
@@ -441,15 +431,21 @@ void main() {
         );
 
         await tester.pumpWidget(
-          MaterialApp(home: HomeScreen(onToggleTheme: () {}, isDarkMode: true)),
+          MaterialApp(
+            home: MainNavigationShell(
+              onToggleTheme: () {},
+              isDarkMode: true,
+              initialIndex: 4,
+            ),
+          ),
         );
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pumpAndSettle();
 
-        // التحقق من ظهور البريد الإلكتروني وشارة الدور باللغة العربية
         expect(find.textContaining('coordinator@example.com'), findsOneWidget);
-        expect(find.text(AppRole.coordinator.titleArabic), findsOneWidget);
-        expect(find.textContaining('نشط ومفعل'), findsOneWidget);
+        expect(
+          find.text('الدور: ${AppRole.coordinator.titleArabic}'),
+          findsOneWidget,
+        );
       },
     );
 

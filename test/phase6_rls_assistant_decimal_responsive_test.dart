@@ -111,7 +111,7 @@ void main() {
       );
 
       // Select ×1K multiplier
-      await tester.tap(find.text('يدوي'));
+      await tester.tap(find.text('×1'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('×1K'));
       await tester.pumpAndSettle();

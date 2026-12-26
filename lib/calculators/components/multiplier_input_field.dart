@@ -32,7 +32,7 @@ class _MultiplierInputFieldState extends State<MultiplierInputField> {
   late final TextEditingController _displayController;
 
   static const _multipliers = <int, String>{
-    1: 'يدوي',
+    1: '×1',
     1000: '×1K',
     10000: '×10K',
     100000: '×100K',

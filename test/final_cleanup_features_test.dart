@@ -324,8 +324,10 @@ void main() {
     expect(find.byKey(const Key('settings_active_marches_tile')), findsNothing);
     expect(find.byKey(const Key('settings_default_army_mult_tile')), findsNothing);
 
+    // محدّث وفق قرار المرحلة 1: تبسيط الإعدادات إلى الوضع الداكن واللغة وتسجيل الخروج + الصلاحيات
     expect(find.byKey(const Key('settings_card_logout_btn')), findsOneWidget);
-    expect(find.byKey(const Key('settings_restore_on_login_switch')), findsOneWidget);
+    expect(find.byKey(const Key('settings_theme_switch')), findsOneWidget);
+    expect(find.byKey(const Key('settings_language_tile')), findsOneWidget);
     expect(find.byKey(const Key('settings_permission_center_tile')), findsOneWidget);
     expect(find.byKey(const Key('settings_rbac_tile')), findsOneWidget);
   });

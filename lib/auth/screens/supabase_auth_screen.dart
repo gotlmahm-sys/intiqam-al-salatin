@@ -1747,7 +1747,7 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
           controller: _signUpGameUidController,
           decoration: InputDecoration(
             labelText: 'Game UID (اختياري، مطلوب لقائد المملكة/المساعد)',
-            hintText: 'معرف اللاعب الفريد في اللعبة',
+            hintText: 'UID في اللعبة',
             prefixIcon: const Icon(Icons.badge_outlined, size: 20),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
           ),

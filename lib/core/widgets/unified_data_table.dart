@@ -1,0 +1,444 @@
+import 'package:flutter/material.dart';
+
+import '../../theme.dart';
+
+/// تعريف عمود في الجدول الموحد القابل للتمرير وتثبيت العمود الأول ودعم الأعمدة المتفرعة
+class UnifiedTableColumn<T> {
+  final String id;
+  final String label;
+  final String? groupLabel;
+  final double width;
+  final bool isNumeric;
+  final Comparable? Function(T item)? sortValue;
+  final Widget Function(BuildContext context, T item) cellBuilder;
+  final String? footerText;
+
+  const UnifiedTableColumn({
+    required this.id,
+    required this.label,
+    this.groupLabel,
+    this.width = 110,
+    this.isNumeric = false,
+    this.sortValue,
+    required this.cellBuilder,
+    this.footerText,
+  });
+}
+
+/// جدول بيانات موحد مضغوط يدعم:
+/// - تثبيت العمود الأول (مثل عمود الاسم) على الهاتف والشاشات الضيقة
+/// - التمرير الأفقي لبقية الأعمدة
+/// - الأعمدة المتفرعة (Group Headers)
+/// - الفرز والبحث المدمج وصف الإجماليات
+/// - أرقام سوداء Tabular Figures في الوضع الفاتح وتباين عالٍ في الداكن
+class UnifiedDataTable<T> extends StatefulWidget {
+  final List<T> items;
+  final List<UnifiedTableColumn<T>> columns;
+  final bool pinFirstColumn;
+  final bool searchable;
+  final String searchHint;
+  final bool Function(T item, String normalizedQuery)? searchMatcher;
+  final bool showTotalsRow;
+  final String emptyMessage;
+  final void Function(T item)? onRowTap;
+
+  const UnifiedDataTable({
+    super.key,
+    required this.items,
+    required this.columns,
+    this.pinFirstColumn = true,
+    this.searchable = false,
+    this.searchHint = 'ابحث في الجدول...',
+    this.searchMatcher,
+    this.showTotalsRow = false,
+    this.emptyMessage = 'لا توجد بيانات للعرض',
+    this.onRowTap,
+  });
+
+  @override
+  State<UnifiedDataTable<T>> createState() => _UnifiedDataTableState<T>();
+}
+
+class _UnifiedDataTableState<T> extends State<UnifiedDataTable<T>> {
+  String _searchQuery = '';
+  String? _sortColumnId;
+  bool _sortAscending = true;
+
+  List<T> get _processedItems {
+    var list = List<T>.from(widget.items);
+    if (widget.searchable &&
+        _searchQuery.trim().isNotEmpty &&
+        widget.searchMatcher != null) {
+      final q = _searchQuery.trim().toLowerCase();
+      list = list.where((item) => widget.searchMatcher!(item, q)).toList();
+    }
+    if (_sortColumnId != null) {
+      final col = widget.columns.where((c) => c.id == _sortColumnId).firstOrNull;
+      if (col != null && col.sortValue != null) {
+        list.sort((a, b) {
+          final va = col.sortValue!(a);
+          final vb = col.sortValue!(b);
+          if (va == null && vb == null) return 0;
+          if (va == null) return 1;
+          if (vb == null) return -1;
+          final cmp = Comparable.compare(va, vb);
+          return _sortAscending ? cmp : -cmp;
+        });
+      }
+    }
+    return list;
+  }
+
+  void _toggleSort(UnifiedTableColumn<T> col) {
+    if (col.sortValue == null) return;
+    setState(() {
+      if (_sortColumnId == col.id) {
+        _sortAscending = !_sortAscending;
+      } else {
+        _sortColumnId = col.id;
+        _sortAscending = true;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? AppColors.darkSurface : AppColors.lightSurface;
+    final headerBg =
+        isDark ? AppColors.darkSurfaceSubtle : AppColors.lightSurfaceSubtle;
+    final border = isDark ? AppColors.darkBorder : AppColors.lightBorder;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
+    final textMuted =
+        isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+
+    final rows = _processedItems;
+    final hasGroups = widget.columns.any((c) => c.groupLabel != null);
+    final hasPinned = widget.pinFirstColumn && widget.columns.length > 1;
+    final pinnedCol = hasPinned ? widget.columns.first : null;
+    final scrollCols = hasPinned ? widget.columns.sublist(1) : widget.columns;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (widget.searchable) ...[
+          TextField(
+            onChanged: (v) => setState(() => _searchQuery = v),
+            decoration: InputDecoration(
+              hintText: widget.searchHint,
+              prefixIcon: const Icon(Icons.search, size: 18),
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 10,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (rows.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: border),
+            ),
+            child: Text(
+              widget.emptyMessage,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: textMuted),
+            ),
+          )
+        else
+          Container(
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: border),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (pinnedCol != null)
+                  Container(
+                    width: pinnedCol.width,
+                    decoration: BoxDecoration(
+                      border: BorderDirectional(
+                        end: BorderSide(color: border, width: 1.5),
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (hasGroups)
+                          _buildGroupHeaderCell(
+                            pinnedCol.groupLabel ?? '',
+                            pinnedCol.width,
+                            headerBg,
+                            border,
+                            textMuted,
+                          ),
+                        _buildHeaderCell(
+                          pinnedCol,
+                          headerBg,
+                          border,
+                          textPrimary,
+                        ),
+                        ...rows.map(
+                          (item) => _buildDataCell(
+                            context,
+                            pinnedCol,
+                            item,
+                            border,
+                            onTap: widget.onRowTap != null
+                                ? () => widget.onRowTap!(item)
+                                : null,
+                          ),
+                        ),
+                        if (widget.showTotalsRow)
+                          _buildFooterCell(
+                            pinnedCol,
+                            headerBg,
+                            border,
+                            textPrimary,
+                          ),
+                      ],
+                    ),
+                  ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (hasGroups)
+                          Row(
+                            children: scrollCols
+                                .map(
+                                  (col) => _buildGroupHeaderCell(
+                                    col.groupLabel ?? '',
+                                    col.width,
+                                    headerBg,
+                                    border,
+                                    textMuted,
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                        Row(
+                          children: scrollCols
+                              .map(
+                                (col) => _buildHeaderCell(
+                                  col,
+                                  headerBg,
+                                  border,
+                                  textPrimary,
+                                ),
+                              )
+                              .toList(),
+                        ),
+                        ...rows.map(
+                          (item) => InkWell(
+                            onTap: widget.onRowTap != null
+                                ? () => widget.onRowTap!(item)
+                                : null,
+                            child: Row(
+                              children: scrollCols
+                                  .map(
+                                    (col) => _buildDataCell(
+                                      context,
+                                      col,
+                                      item,
+                                      border,
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                          ),
+                        ),
+                        if (widget.showTotalsRow)
+                          Row(
+                            children: scrollCols
+                                .map(
+                                  (col) => _buildFooterCell(
+                                    col,
+                                    headerBg,
+                                    border,
+                                    textPrimary,
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildGroupHeaderCell(
+    String label,
+    double width,
+    Color bg,
+    Color border,
+    Color textColor,
+  ) {
+    return Container(
+      width: width,
+      height: 28,
+      alignment: AlignmentDirectional.centerStart,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: bg,
+        border: Border(
+          bottom: BorderSide(color: border),
+          left: BorderSide(color: border.withValues(alpha: 0.5)),
+        ),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: textColor,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeaderCell(
+    UnifiedTableColumn<T> col,
+    Color bg,
+    Color border,
+    Color textColor,
+  ) {
+    final isSorted = _sortColumnId == col.id;
+    return InkWell(
+      onTap: col.sortValue != null ? () => _toggleSort(col) : null,
+      child: Container(
+        width: col.width,
+        height: 38,
+        alignment: AlignmentDirectional.centerStart,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          color: bg,
+          border: Border(
+            bottom: BorderSide(color: border),
+            left: BorderSide(color: border.withValues(alpha: 0.5)),
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                col.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: textColor,
+                ),
+              ),
+            ),
+            if (col.sortValue != null)
+              Icon(
+                isSorted
+                    ? (_sortAscending
+                        ? Icons.arrow_upward
+                        : Icons.arrow_downward)
+                    : Icons.unfold_more,
+                size: 14,
+                color: isSorted ? AppColors.lightPrimary : textColor.withValues(alpha: 0.5),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDataCell(
+    BuildContext context,
+    UnifiedTableColumn<T> col,
+    T item,
+    Color border, {
+    VoidCallback? onTap,
+  }) {
+    final cell = Container(
+      width: col.width,
+      height: 42,
+      alignment: AlignmentDirectional.centerStart,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: border.withValues(alpha: 0.6)),
+          left: BorderSide(color: border.withValues(alpha: 0.3)),
+        ),
+      ),
+      child: col.isNumeric
+          ? Directionality(
+              textDirection: TextDirection.ltr,
+              child: DefaultTextStyle.merge(
+                style: AppTheme.numericStyle(context, fontSize: 13),
+                child: col.cellBuilder(context, item),
+              ),
+            )
+          : col.cellBuilder(context, item),
+    );
+    if (onTap != null) {
+      return InkWell(onTap: onTap, child: cell);
+    }
+    return cell;
+  }
+
+  Widget _buildFooterCell(
+    UnifiedTableColumn<T> col,
+    Color bg,
+    Color border,
+    Color textColor,
+  ) {
+    return Container(
+      width: col.width,
+      height: 36,
+      alignment: AlignmentDirectional.centerStart,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: bg,
+        border: Border(
+          top: BorderSide(color: border),
+          left: BorderSide(color: border.withValues(alpha: 0.5)),
+        ),
+      ),
+      child: Directionality(
+        textDirection: col.isNumeric ? TextDirection.ltr : TextDirection.rtl,
+        child: Text(
+          col.footerText ?? '—',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: col.isNumeric
+              ? AppTheme.numericStyle(
+                  context,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                )
+              : TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: textColor,
+                ),
+        ),
+      ),
+    );
+  }
+}

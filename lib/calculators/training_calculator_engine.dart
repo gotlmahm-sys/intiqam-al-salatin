@@ -16,7 +16,7 @@ class ResourceMultiplierOption {
 }
 
 const List<ResourceMultiplierOption> kResourceMultipliers = [
-  ResourceMultiplierOption(key: '1', label: 'كامل (×1)', multiplier: 1),
+  ResourceMultiplierOption(key: '1', label: '×1', multiplier: 1),
   ResourceMultiplierOption(
     key: '1000',
     label: '×1,000 (ألف)',

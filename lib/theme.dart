@@ -422,4 +422,20 @@ class AppTheme {
       ),
     );
   }
+
+  /// تنسيق الأرقام الموحد: أسود (#111827) في الوضع الفاتح، متباين (#F3F4F6) في الداكن، مع Tabular Figures
+  static TextStyle numericStyle(
+    BuildContext context, {
+    double fontSize = 14,
+    FontWeight fontWeight = FontWeight.w600,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return TextStyle(
+      fontFamily: fontFamily,
+      fontSize: fontSize,
+      fontWeight: fontWeight,
+      color: isDark ? AppColors.darkNumericText : AppColors.lightNumericText,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+  }
 }

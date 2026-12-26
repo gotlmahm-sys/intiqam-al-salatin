@@ -230,7 +230,7 @@ class UnifiedFeatureService extends ChangeNotifier {
     ),
     UnifiedFeatureSpec(
       featureKey: 'player_attributes',
-      displayName: 'الخصائص',
+      displayName: 'الخاصيات',
       displayNameEn: 'Attributes',
       category: 'castle',
       dataType: FeatureDataType.integer,
@@ -553,7 +553,7 @@ class UnifiedFeatureService extends ChangeNotifier {
     PermissionTemplateDef(
       id: 'tpl_army_review',
       name: 'قالب مراجعة بيانات الجيش',
-      description: 'مشاهدة بيانات الجيش والخصائص للمراجعة والتقييم',
+      description: 'مشاهدة بيانات الجيش والخاصيات للمراجعة والتقييم',
       rules: [
         PermissionTemplateRule(featureKey: 'player_troops', canView: true),
         PermissionTemplateRule(featureKey: 'player_attributes', canView: true),

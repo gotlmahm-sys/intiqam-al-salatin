@@ -143,7 +143,8 @@ void main() {
       expect(find.textContaining('فارس → هدف أ'), findsOneWidget);
     });
 
-    testWidgets('HomeScreen renders calm summary card with separate 25% & 50% march speedups', (tester) async {
+    // محدّث وفق قرار المرحلة 1: حذف ملخص المخزون الزائد من HomeScreen والاكتفاء بالبحث الذكي وبطاقة اللاعب
+    testWidgets('HomeScreen shows only smart search and compact player card without inventory summary bloat', (tester) async {
       await SupabaseAuthService.instance.setSessionForTesting(
         const UserSessionState(
           userId: 'home_p_1',
@@ -153,29 +154,6 @@ void main() {
           accountStatus: AccountStatus.active,
           rawRoles: ['player'],
         ),
-      );
-
-      await UnifiedFeatureService.instance.upsertFeatureValue(
-        actorUserId: 'home_p_1',
-        actorName: 'لاعب',
-        actorRole: AppRole.player,
-        actorKingdomNumber: 1205,
-        ownerUserId: 'home_p_1',
-        ownerName: 'لاعب',
-        ownerKingdomNumber: 1205,
-        featureKey: 'march_speedup_25',
-        rawInputValue: 12,
-      );
-      await UnifiedFeatureService.instance.upsertFeatureValue(
-        actorUserId: 'home_p_1',
-        actorName: 'لاعب',
-        actorRole: AppRole.player,
-        actorKingdomNumber: 1205,
-        ownerUserId: 'home_p_1',
-        ownerName: 'لاعب',
-        ownerKingdomNumber: 1205,
-        featureKey: 'march_speedup_50',
-        rawInputValue: 4,
       );
 
       await tester.pumpWidget(
@@ -188,19 +166,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.dragUntilVisible(
-        find.byKey(const Key('player_home_summary_card')),
-        find.byType(ListView),
-        const Offset(0, -250),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('player_home_summary_card')), findsOneWidget);
-      expect(find.text('مسيرة 25%'), findsOneWidget);
-      expect(find.text('مسيرة 50%'), findsOneWidget);
-      expect(find.text('12'), findsOneWidget);
-      expect(find.text('4'), findsOneWidget);
-      expect(find.text('غير مكتمل'), findsWidgets);
+      expect(find.byKey(const Key('home_smart_search_field')), findsOneWidget);
+      expect(find.byKey(const Key('home_active_castle_card')), findsOneWidget);
+      expect(find.byKey(const Key('player_home_summary_card')), findsNothing);
     });
   });
 }

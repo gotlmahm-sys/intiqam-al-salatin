@@ -18,6 +18,7 @@ import 'kingdom/services/active_kingdom_service.dart';
 import 'kingdom/widgets/kingdom_selector_widget.dart';
 import 'notifications/screens/notification_center_screen.dart';
 import 'owner/screens/owner_dashboard_screen.dart';
+import 'profile/screens/backup_restore_screen.dart';
 import 'profile/screens/player_profile_screen.dart';
 import 'rbac/models/rbac_models.dart';
 import 'war/screens/assistant_war_matrix_screen.dart';
@@ -50,12 +51,10 @@ class MainNavigationShell extends StatefulWidget {
 class _MainNavigationShellState extends State<MainNavigationShell> {
   int _currentIndex = 2; // الافتراضي هو قسم الرئيسية في المنتصف (Index 2)
   final List<int> _tabHistory = [2];
-  bool _restoreOnLogin = true;
 
   @override
   void initState() {
     super.initState();
-    _loadRestorePreference();
     if (widget.initialIndex != null) {
       _currentIndex = widget.initialIndex!;
       _tabHistory.clear();
@@ -63,17 +62,6 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     } else {
       _restoreLastTab();
     }
-  }
-
-  Future<void> _loadRestorePreference() async {
-    try {
-      final navService = await NavigationRestoreService.create();
-      if (mounted) {
-        setState(() {
-          _restoreOnLogin = navService.getRestoreOnLogin();
-        });
-      }
-    } catch (_) {}
   }
 
   Future<void> _restoreLastTab() async {
@@ -1369,11 +1357,12 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
               child: Column(
                 children: [
                   SwitchListTile(
+                    key: const Key('settings_theme_switch'),
                     secondary: Icon(
                       widget.isDarkMode ? Icons.dark_mode : Icons.light_mode,
-                      color: AppColors.primaryGold,
+                      color: AppColors.lightPrimary,
                     ),
-                    title: const Text('الوضع الداكن (Dark Mode)'),
+                    title: const Text('الوضع الداكن'),
                     subtitle: Text(
                       widget.isDarkMode ? 'مفعل حالياً' : 'الوضع الفاتح مفعل',
                       style: TextStyle(fontSize: 12, color: textMuted),
@@ -1382,48 +1371,45 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                     onChanged: (_) => widget.onToggleTheme(),
                   ),
                   const Divider(height: 1),
-                  SwitchListTile(
-                    key: const Key('settings_restore_on_login_switch'),
-                    secondary: const Icon(
-                      Icons.restore_page_outlined,
-                      color: AppColors.primaryGold,
+                  ListTile(
+                    key: const Key('settings_language_tile'),
+                    leading: const Icon(
+                      Icons.language_outlined,
+                      color: AppColors.lightPrimary,
                     ),
-                    title: const Text('استعادة آخر قسم عند فتح المنصة'),
+                    title: const Text('اللغة'),
                     subtitle: Text(
-                      _restoreOnLogin
-                          ? 'يعود لآخر تبويب زرته تلقائياً'
-                          : 'يفتح دائماً على قسم الرئيسية والبحث',
+                      'العربية (الواجهة الافتراضية)',
                       style: TextStyle(fontSize: 12, color: textMuted),
                     ),
-                    value: _restoreOnLogin,
-                    onChanged: (val) async {
-                      setState(() => _restoreOnLogin = val);
-                      final service = await NavigationRestoreService.create();
-                      await service.setRestoreOnLogin(val);
+                    trailing: const Text(
+                      'العربية',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    onTap: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'الواجهة العربية هي اللغة المعتمدة حالياً؛ الإنجليزية قيد التحضير.',
+                          ),
+                        ),
+                      );
                     },
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
-            // 3. الأمان، النسخ الاحتياطي، وسجل الصلاحيات
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-              child: Text(
-                'الأمان والنسخ الاحتياطي',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.primaryBronze,
-                ),
-              ),
-            ),
+            // 3. الصلاحيات، مشاركة البيانات، والنسخ الاحتياطي
             Card(
               color: cardBg,
               elevation: 0,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(12),
                 side: BorderSide(color: borderColor),
               ),
               child: Column(
@@ -1432,13 +1418,10 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                     key: const Key('settings_permission_center_tile'),
                     leading: const Icon(
                       Icons.verified_user_outlined,
-                      color: AppColors.primaryBronze,
+                      color: AppColors.lightPrimary,
+                      size: 20,
                     ),
-                    title: const Text('مركز الصلاحيات الموحد'),
-                    subtitle: Text(
-                      'إدارة الصلاحيات الممنوحة والواردة والطلبات والقوالب الجاهزة',
-                      style: TextStyle(fontSize: 12, color: textMuted),
-                    ),
+                    title: const Text('مركز الصلاحيات ومشاركة البيانات'),
                     trailing: const Icon(Icons.arrow_forward_ios, size: 14),
                     onTap: () {
                       final activeKd =
@@ -1466,13 +1449,10 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                     key: const Key('settings_rbac_tile'),
                     leading: const Icon(
                       Icons.rule_folder_outlined,
-                      color: AppColors.primaryGold,
+                      color: AppColors.lightPrimary,
+                      size: 20,
                     ),
                     title: const Text('ملخص الصلاحيات وسجل الوصول'),
-                    subtitle: Text(
-                      'مراجعة جميع صلاحيات الميزات والمصادر وحالتها',
-                      style: TextStyle(fontSize: 12, color: textMuted),
-                    ),
                     trailing: const Icon(Icons.arrow_forward_ios, size: 14),
                     onTap: () {
                       Navigator.of(context).push(
@@ -1481,7 +1461,9 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                             currentUserId: session.userId.isNotEmpty
                                 ? session.userId
                                 : 'local_player',
-                            kingdomNumber: ActiveKingdomService.instance.activeKingdomNumber ?? 1205,
+                            kingdomNumber:
+                                ActiveKingdomService.instance.activeKingdomNumber ??
+                                1205,
                             onToggleTheme: widget.onToggleTheme,
                             isDarkMode: widget.isDarkMode,
                           ),
@@ -1489,10 +1471,28 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                       );
                     },
                   ),
+                  const Divider(height: 1),
+                  ListTile(
+                    key: const Key('settings_backup_tile'),
+                    leading: const Icon(
+                      Icons.backup_outlined,
+                      color: AppColors.lightPrimary,
+                      size: 20,
+                    ),
+                    title: const Text('النسخ الاحتياطي والاستعادة'),
+                    trailing: const Icon(Icons.arrow_forward_ios, size: 14),
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const BackupRestoreScreen(),
+                        ),
+                      );
+                    },
+                  ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
             // 4. البوابات الإدارية المتقدمة (Admin Portals - Role-gated)
             if (session.primaryRole == AppRole.owner ||

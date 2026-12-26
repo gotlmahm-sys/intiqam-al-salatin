@@ -635,7 +635,7 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
                 ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Power'),
+                  title: const Text('القوة'),
                   trailing: Directionality(
                     textDirection: TextDirection.ltr,
                     child: Text(
@@ -881,7 +881,7 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
                       decimal: true,
                     ),
                     decoration: const InputDecoration(
-                      labelText: 'Power (يدعم الأرقام العشرية)',
+                      labelText: 'القوة (يدعم الأرقام العشرية)',
                       border: OutlineInputBorder(),
                     ),
                   ),

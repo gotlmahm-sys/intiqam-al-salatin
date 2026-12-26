@@ -1323,33 +1323,6 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                             ],
                           ),
                         ),
-                        ElevatedButton.icon(
-                          key: const Key('calculator_view_image_btn'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primaryBronze,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                          ),
-                          onPressed: () {
-                            /* removed reference viewer */
-                          },
-                          icon: const Icon(
-                            Icons.zoom_in,
-                            size: 16,
-                            color: Colors.black,
-                          ),
-                          label: const Text(
-                            'الصورة الأصلية',
-                            style: TextStyle(
-                              color: Colors.black,
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                     const SizedBox(height: 8),

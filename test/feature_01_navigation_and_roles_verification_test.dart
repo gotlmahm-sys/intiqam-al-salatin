@@ -68,29 +68,18 @@ void main() {
         expect(find.text('تطوير القلعة'), findsWidgets);
         expect(find.text('الإعدادات'), findsWidgets);
 
-        // التحقق من بدء الواجهة على قسم الرئيسية والبحث (Index 0)
+        // التحقق من بدء الواجهة على قسم الرئيسية والبحث (Index 2) وفق تبسيط المرحلة 1
         expect(find.byType(HomeScreen), findsOneWidget);
         expect(
-          find.byKey(const Key('home_quick_search_input')),
+          find.byKey(const Key('home_smart_search_field')),
           findsOneWidget,
         );
         expect(find.byKey(const Key('home_notifications_btn')), findsOneWidget);
-
-        // التحقق من ظهور بطاقات القفز السريع الأربعة
-        expect(find.byKey(const Key('home_war_jump_card')), findsOneWidget);
-        expect(find.byKey(const Key('home_profile_jump_card')), findsOneWidget);
-        expect(
-          find.byKey(const Key('home_calculators_jump_card')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const Key('home_settings_jump_card')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const Key('home_active_castle_card')), findsOneWidget);
       },
     );
 
-    testWidgets('2. Quick jump cards on HomeScreen switch to correct tabs', (
+    testWidgets('2. Navigation destinations switch to correct tabs (Phase 1)', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(1080, 2400);
@@ -109,35 +98,35 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // الضغط على بطاقة الحرب في الرئيسية -> التبديل لقسم الحرب
-      await tester.tap(find.byKey(const Key('home_war_jump_card')));
+      // التبديل لقسم الحروب عبر شريط التنقل
+      await tester.tap(find.text('الحروب').last);
       await tester.pumpAndSettle();
       expect(find.byType(WarManagementScreen), findsOneWidget);
 
       // الرجوع إلى الرئيسية
-      await tester.tap(find.text('الرئيسية').first);
+      await tester.tap(find.text('الرئيسية').last);
       await tester.pumpAndSettle();
 
-      // الضغط على بطاقة بيانات اللاعب -> التبديل لبيانات اللاعب
-      await tester.tap(find.byKey(const Key('home_profile_jump_card')));
+      // التبديل لقسم بيانات اللاعب
+      await tester.tap(find.text('بيانات اللاعب').last);
       await tester.pumpAndSettle();
       expect(find.byType(PlayerProfileScreen), findsOneWidget);
 
       // الرجوع إلى الرئيسية
-      await tester.tap(find.text('الرئيسية').first);
+      await tester.tap(find.text('الرئيسية').last);
       await tester.pumpAndSettle();
 
-      // الضغط على بطاقة حاسبات التطوير -> التبديل لقسم الحاسبات
-      await tester.tap(find.byKey(const Key('home_calculators_jump_card')));
+      // التبديل لقسم تطوير القلعة
+      await tester.tap(find.text('تطوير القلعة').last);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('training_calculator_card')), findsOneWidget);
 
       // الرجوع إلى الرئيسية
-      await tester.tap(find.text('الرئيسية').first);
+      await tester.tap(find.text('الرئيسية').last);
       await tester.pumpAndSettle();
 
-      // الضغط على بطاقة الإعدادات -> التبديل لقسم الإعدادات
-      await tester.tap(find.byKey(const Key('home_settings_jump_card')));
+      // التبديل لقسم الإعدادات
+      await tester.tap(find.text('الإعدادات').last);
       await tester.pumpAndSettle();
       expect(find.text('الإعدادات والمنظومة'), findsOneWidget);
     });
@@ -264,17 +253,9 @@ void main() {
           findsOneWidget,
         );
 
-        // التحقق من مفتاح استعادة آخر قسم
-        expect(
-          find.byKey(const Key('settings_restore_on_login_switch')),
-          findsOneWidget,
-        );
-
-        // التحقق من إخفاء النسخ الاحتياطي عن واجهة اللاعب العادية وظهور مركز الصلاحيات الموحد و RBAC
-        expect(
-          find.byKey(const Key('settings_backup_restore_tile')),
-          findsNothing,
-        );
+        // التحقق من تفضيلات المظهر واللغة المبسطة (المرحلة 1)
+        expect(find.byKey(const Key('settings_theme_switch')), findsOneWidget);
+        expect(find.byKey(const Key('settings_language_tile')), findsOneWidget);
         expect(
           find.byKey(const Key('settings_permission_center_tile')),
           findsOneWidget,
