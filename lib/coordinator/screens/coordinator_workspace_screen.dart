@@ -24,6 +24,7 @@ import '../widgets/coordinator_data_requests_panel.dart';
 import '../widgets/coordinator_feature_overview_panel.dart';
 import '../widgets/kingdom_protection_ranking_panel.dart';
 import 'dynamic_table_designer_screen.dart';
+import 'kingdom_stats_tables_screen.dart';
 
 /// مساحة عمل المنسق الموحدة (Coordinator Workspace)
 /// تجمع في مكان واحد:
@@ -733,6 +734,22 @@ class _CoordinatorWorkspaceScreenState
                       ),
                     ],
                     const SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      key: const Key('coordinator_open_kingdom_stats_btn'),
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => KingdomStatsTablesScreen(
+                              onToggleTheme: widget.onToggleTheme,
+                              isDarkMode: widget.isDarkMode,
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.table_view_outlined, size: 18),
+                      label: const Text('جدول المملكة الموحد والإحصائيات والمجموعات'),
+                    ),
+                    const SizedBox(height: 12),
                     KingdomProtectionRankingPanel(
                       viewerUserId: activeUserId,
                       viewerRole: ActiveKingdomService.instance.activeRole ??

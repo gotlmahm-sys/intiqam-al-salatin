@@ -161,6 +161,38 @@ class InternalSmartSearchService {
 
     // الإعدادات والأدوات
     SmartSearchItem(
+      id: 'util_personal_progress',
+      title: 'التطور الشخصي وسجل التغييرات',
+      category: 'بيانات اللاعب',
+      keywords: ['تطور شخصي', 'سجل التغييرات', 'تاريخ', 'زيادات', 'انخفاضات'],
+      destinationType: SmartSearchDestinationType.utilityScreen,
+      targetKey: 'personal_progress',
+      icon: Icons.timeline,
+    ),
+    SmartSearchItem(
+      id: 'util_leaderboard',
+      title: 'الترتيب الموحد',
+      category: 'الترتيب والإحصائيات',
+      keywords: ['ترتيب', 'منافسة', 'توب', 'تصنيف', 'قوة', 'موارد'],
+      destinationType: SmartSearchDestinationType.utilityScreen,
+      targetKey: 'leaderboard',
+      icon: Icons.leaderboard_outlined,
+    ),
+    SmartSearchItem(
+      id: 'portal_kingdom_stats',
+      title: 'جدول المملكة والإحصائيات',
+      category: 'إدارة المملكة',
+      keywords: ['جدول المملكة', 'إحصائيات', 'مجموعات', 'قوالب'],
+      destinationType: SmartSearchDestinationType.utilityScreen,
+      targetKey: 'kingdom_stats',
+      icon: Icons.table_view_outlined,
+      allowedRoles: {
+        AppRole.coordinator,
+        AppRole.kingdomOwner,
+        AppRole.assistantCoordinator,
+      },
+    ),
+    SmartSearchItem(
       id: 'util_permissions',
       title: 'مركز الصلاحيات ومشاركة البيانات',
       category: 'الإعدادات والأمان',

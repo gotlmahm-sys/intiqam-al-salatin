@@ -8,6 +8,7 @@ import '../../kingdom/services/active_kingdom_service.dart';
 import '../models/player_profile.dart';
 import '../models/resource_boxes_and_speedups.dart';
 import '../models/speedup_consumption_record.dart';
+import 'player_data_audit_service.dart';
 import 'speedup_consumption_repository.dart';
 
 /// واجهة تجريد لمستودع ملف ومخزون اللاعب (Repository Pattern) مع دعم التقسيم بهوية المستخدم والمملكة النشطة
@@ -266,10 +267,15 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
   }) async {
     final effectiveKingdom = kingdomNumber ?? (profile.kingdomNumber > 0 ? profile.kingdomNumber : _resolveKingdom(null));
     final prefs = await SharedPreferences.getInstance();
+    final previous = await getProfile(
+      userId: userId,
+      kingdomNumber: effectiveKingdom,
+    );
+    final nowUtc = DateTime.now().toUtc();
     final toSave = profile.copyWith(
       isInitialized: true,
       kingdomNumber: effectiveKingdom,
-      updatedAt: DateTime.now(),
+      updatedAt: nowUtc,
     );
     await _scopeResolver.writeScopedKingdomString(
       prefs,
@@ -278,6 +284,47 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
       kingdomNumber: effectiveKingdom,
       overrideUserId: userId,
     );
+
+    // تسجيل التغييرات الفعلية في سجل التدقيق الموحد (لا تُسجّل القيم غير المتغيرة)
+    final actorId = userId ??
+        (SupabaseAuthService.instance.currentSession.userId.isNotEmpty
+            ? SupabaseAuthService.instance.currentSession.userId
+            : 'local_player');
+    final audit = PlayerDataAuditService(scopeResolver: _scopeResolver);
+
+    Future<void> diffNum(String fieldKey, num? prevVal, num? nextVal) async {
+      if (prevVal == nextVal) return;
+      await audit.recordChange(
+        PlayerDataChangeAuditEntry(
+          id: 'aud_${fieldKey}_${nowUtc.microsecondsSinceEpoch}',
+          enteredByUserId: actorId,
+          editedByUserId: actorId,
+          editedAtUtc: nowUtc,
+          fieldKey: fieldKey,
+          previousValue: prevVal?.toString(),
+          newValue: nextVal?.toString(),
+          changeSource: 'player_ui',
+          context: 'general',
+          dataVersion: 1,
+        ),
+        userId: userId,
+        kingdomNumber: effectiveKingdom,
+      );
+    }
+
+    if (previous.isInitialized) {
+      await diffNum('combat_power', previous.combatPower, toSave.combatPower);
+      await diffNum('castle_level', previous.castleLevel, toSave.castleLevel);
+      await diffNum('prestige_level', previous.prestigeLevel, toSave.prestigeLevel);
+      await diffNum('wheat', previous.resources.wheat.total, toSave.resources.wheat.total);
+      await diffNum('wood', previous.resources.wood.total, toSave.resources.wood.total);
+      await diffNum('iron', previous.resources.iron.total, toSave.resources.iron.total);
+      await diffNum('silver', previous.resources.silver.total, toSave.resources.silver.total);
+      await diffNum('crystal', previous.resources.crystal.total, toSave.resources.crystal.total);
+      await diffNum('meteor', previous.resources.meteor.total, toSave.resources.meteor.total);
+      await diffNum('total_troops', previous.troops.totalTroops, toSave.troops.totalTroops);
+      await diffNum('universal_speedup_hours', previous.speedups.totalHours, toSave.speedups.totalHours);
+    }
   }
 
   @override

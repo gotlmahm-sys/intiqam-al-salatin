@@ -16,6 +16,8 @@ class PlayerDataChangeAuditEntry {
   final String? previousValue;
   final String? newValue;
   final String changeSource; // player_ui | coordinator_review | cloud_sync
+  final String context; // general | war
+  final String? reason;
   final int dataVersion;
 
   const PlayerDataChangeAuditEntry({
@@ -27,6 +29,8 @@ class PlayerDataChangeAuditEntry {
     this.previousValue,
     this.newValue,
     required this.changeSource,
+    this.context = 'general',
+    this.reason,
     required this.dataVersion,
   });
 
@@ -39,6 +43,8 @@ class PlayerDataChangeAuditEntry {
     'previous_value': previousValue,
     'new_value': newValue,
     'change_source': changeSource,
+    'context': context,
+    'reason': reason,
     'data_version': dataVersion,
   };
 
@@ -54,6 +60,8 @@ class PlayerDataChangeAuditEntry {
       previousValue: map['previous_value']?.toString(),
       newValue: map['new_value']?.toString(),
       changeSource: map['change_source']?.toString() ?? 'player_ui',
+      context: map['context']?.toString() ?? 'general',
+      reason: map['reason']?.toString(),
       dataVersion: (map['data_version'] as num?)?.toInt() ?? 1,
     );
   }
@@ -73,6 +81,8 @@ class PlayerDataAuditService {
     String? userId,
     int? kingdomNumber,
   }) async {
+    // لا تسجل تغييراً إذا لم تتغير القيمة فعلياً
+    if (entry.previousValue == entry.newValue) return;
     final prefs = await SharedPreferences.getInstance();
     final existing = await _readRaw(
       prefs,
@@ -80,8 +90,8 @@ class PlayerDataAuditService {
       kingdomNumber: kingdomNumber,
     );
     existing.insert(0, entry);
-    if (existing.length > 200) {
-      existing.removeRange(200, existing.length);
+    if (existing.length > 1000) {
+      existing.removeRange(1000, existing.length);
     }
     final key = _scopeResolver.buildKingdomKey(
       _baseKey,

@@ -14,6 +14,8 @@ import '../../features/screens/active_marches_feature_screen.dart';
 import '../../features/screens/gold_count_feature_screen.dart';
 import '../../features/services/unified_feature_service.dart';
 import '../../features/widgets/workflow_action_menu.dart';
+import '../../features/screens/unified_leaderboard_screen.dart';
+import 'personal_progress_screen.dart';
 import '../models/player_inventory_catalog.dart';
 import '../widgets/player_army_section.dart';
 import '../widgets/player_castle_section.dart';
@@ -347,6 +349,36 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                 Row(
                   children: [
                     Expanded(child: _buildTopFourTabsBar(isDark)),
+                    IconButton(
+                      key: const Key('profile_leaderboard_btn'),
+                      tooltip: 'الترتيب الموحد',
+                      icon: const Icon(Icons.leaderboard_outlined, size: 20),
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => UnifiedLeaderboardScreen(
+                              onToggleTheme: widget.onToggleTheme,
+                              isDarkMode: widget.isDarkMode,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    IconButton(
+                      key: const Key('profile_personal_progress_btn'),
+                      tooltip: 'التطور الشخصي وسجل التغييرات',
+                      icon: const Icon(Icons.timeline, size: 20),
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => PersonalProgressScreen(
+                              onToggleTheme: widget.onToggleTheme,
+                              isDarkMode: widget.isDarkMode,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                     WorkflowActionMenu(
                       featureKeys: [
                         const [

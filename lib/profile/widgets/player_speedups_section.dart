@@ -536,6 +536,12 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
                           label: const Text('إعدادات الإدخال', style: TextStyle(fontSize: 12)),
                         ),
                       OutlinedButton.icon(
+                        key: const Key('speedups_99999_helper_btn'),
+                        onPressed: () => _showRepeat99999Dialog(visibleTiers),
+                        icon: const Icon(Icons.calculate_outlined, size: 16),
+                        label: const Text('صيغة 99,999×', style: TextStyle(fontSize: 12)),
+                      ),
+                      OutlinedButton.icon(
                         key: const Key('speedups_history_btn'),
                         onPressed: _showHistorySheet,
                         icon: const Icon(Icons.history, size: 16),
@@ -616,11 +622,11 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
                               runSpacing: 6,
                               children: [
                                 for (final m in const [
-                                  (label: 'يدوي', mult: 1),
-                                  (label: '×1K', mult: 1000),
-                                  (label: '×10K', mult: 10000),
-                                  (label: '×100K', mult: 100000),
-                                  (label: '×1M', mult: 1000000),
+                                  (label: '×1', mult: 1),
+                                  (label: 'ألف', mult: 1000),
+                                  (label: '10 آلاف', mult: 10000),
+                                  (label: '100 ألف', mult: 100000),
+                                  (label: 'مليون', mult: 1000000),
                                 ])
                                   ChoiceChip(
                                     key: Key('glory_mult_${m.mult}'),
@@ -672,6 +678,86 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
         ),
       ],
     );
+  }
+
+  Future<void> _showRepeat99999Dialog(List<SpeedupTimeTier> visibleTiers) async {
+    if (visibleTiers.isEmpty) return;
+    var selectedTier = visibleTiers.first;
+    final repeatCtrl = TextEditingController();
+    final extraCtrl = TextEditingController();
+
+    final applied = await showDialog<int>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) {
+          final rep = int.tryParse(repeatCtrl.text.trim()) ?? 0;
+          final ext = int.tryParse(extraCtrl.text.trim()) ?? 0;
+          final total = (99999 * rep) + ext;
+          return AlertDialog(
+            title: const Text('إدخال بصيغة 99,999 × التكرار + الإضافي', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                DropdownButtonFormField<SpeedupTimeTier>(
+                  key: const Key('speedups_99999_tier_dd'),
+                  initialValue: selectedTier,
+                  decoration: const InputDecoration(labelText: 'فئة التسريع', isDense: true),
+                  items: visibleTiers
+                      .map((t) => DropdownMenuItem(value: t, child: Text(t.label)))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setDlg(() => selectedTier = v);
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  key: const Key('speedups_99999_repeat_field'),
+                  controller: repeatCtrl,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setDlg(() {}),
+                  decoration: const InputDecoration(labelText: 'عدد التكرارات (× 99,999)', isDense: true),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  key: const Key('speedups_99999_extra_field'),
+                  controller: extraCtrl,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setDlg(() {}),
+                  decoration: const InputDecoration(labelText: 'العدد الإضافي (+)', isDense: true),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'الإجمالي: $total عنصر',
+                  key: const Key('speedups_99999_preview'),
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+              FilledButton(
+                key: const Key('speedups_99999_apply_btn'),
+                onPressed: () => Navigator.pop(ctx, total),
+                child: const Text('تطبيق'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      repeatCtrl.dispose();
+      extraCtrl.dispose();
+    });
+
+    if (applied != null && mounted) {
+      setState(() {
+        _tierCtrls[_selectedType]![selectedTier.key]!.text = '$applied';
+      });
+    }
   }
 
   /// مكون واحد يستقبل نوع التسريع المحدد ويعرض الفئات بشكل مرن متجاور دون قص

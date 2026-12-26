@@ -8,12 +8,14 @@ import 'calculators/screens/healing_calculator_screen.dart';
 import 'calculators/screens/march_speedup_screen.dart';
 import 'calculators/training_calculator_screen.dart';
 import 'coordinator/screens/coordinator_workspace_screen.dart';
+import 'coordinator/screens/kingdom_stats_tables_screen.dart';
 import 'core/services/internal_smart_search_service.dart';
 import 'core/services/supabase_auth_service.dart';
 import 'core/widgets/app_state_view.dart';
 import 'core/widgets/platform_top_header.dart';
 import 'evolution/screens/hero_knowledge_library_screen.dart';
 import 'features/screens/permission_center_screen.dart';
+import 'features/screens/unified_leaderboard_screen.dart';
 import 'kingdom/screens/kingdom_owner_dashboard_screen.dart';
 import 'kingdom/services/active_kingdom_service.dart';
 import 'notifications/screens/notification_center_screen.dart';
@@ -21,6 +23,7 @@ import 'notifications/services/notification_service.dart';
 import 'owner/screens/owner_dashboard_screen.dart';
 import 'profile/models/player_profile.dart';
 import 'profile/screens/backup_restore_screen.dart';
+import 'profile/screens/personal_progress_screen.dart';
 import 'profile/services/player_profile_repository.dart';
 import 'rbac/models/rbac_models.dart';
 import 'theme.dart';
@@ -216,6 +219,33 @@ class _HomeScreenState extends State<HomeScreen> {
             Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) => NotificationCenterScreen(
+                  onToggleTheme: widget.onToggleTheme,
+                  isDarkMode: widget.isDarkMode,
+                ),
+              ),
+            );
+          case 'personal_progress':
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => PersonalProgressScreen(
+                  onToggleTheme: widget.onToggleTheme,
+                  isDarkMode: widget.isDarkMode,
+                ),
+              ),
+            );
+          case 'leaderboard':
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => UnifiedLeaderboardScreen(
+                  onToggleTheme: widget.onToggleTheme,
+                  isDarkMode: widget.isDarkMode,
+                ),
+              ),
+            );
+          case 'kingdom_stats':
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => KingdomStatsTablesScreen(
                   onToggleTheme: widget.onToggleTheme,
                   isDarkMode: widget.isDarkMode,
                 ),
