@@ -8,7 +8,8 @@
 عند وجود تعارض، تُطبّق الأولوية التالية من الأعلى إلى الأدنى (ولا يُعتمد الكود الحالي كمرجع لتعريف المنتج المطلوب):
 1. **قرارات المالك الصريحة والمعتمدة** (أحدثها الثوابت الإلزامية في تأسيس المنظومة + `DECISIONS_LOG.md`).
 2. **`AI_RULES.md`** (القواعد الإلزامية الـ 11 وبروتوكول التحقق).
-3. **`PROJECT_SPEC.md`** (المواصفات المركزية، الأدوار، تدفقات العمل 1–11، نطاق MVP).
+3. **`docs/product/INTIQAM_PRODUCT_MASTER_SPEC.md`** (المرجع المركزي الدائم للمنتج وتجربة المستخدم والشاشات والقبول — الأقسام 1–16؛ تتقدم عليه القرارات الصريحة الأحدث في `DECISIONS_LOG.md`).
+4. **`PROJECT_SPEC.md`** (المواصفات المركزية، الأدوار، تدفقات العمل 1–11، نطاق MVP).
 4. **`ARCHITECTURE.md`** (الطبقات، مستويات التخزين الثلاثة، RBAC، RLS، UTC، القفل التفاؤلي).
 5. **`FEATURES_MAP.md` & `docs/architecture/FEATURE_WORKFLOW_REGISTRY.md` & `docs/architecture/MASTER_PROJECT_MAP.md`** (ربط الميزات بالكود والجداول والاختبارات، والخريطة الشاملة للمشروع).
 6. **التنفيذ الفعلي (`lib/`, `supabase/migrations/`)** — يصف الحالة القائمة `[Existing]` فقط، وإذا تعارض مع قرار معتمد يُسجَّل التعارض دون تعديل القرار تلقائياً.
@@ -76,6 +77,7 @@
 ---
 
 ## 6. وثائق المنتج الشاملة (Master Product Documentation — `docs/product/`)
+- **المرجع المركزي الدائم للمنتج وتجربة المستخدم (16 قسماً):** [`docs/product/INTIQAM_PRODUCT_MASTER_SPEC.md`](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/INTIQAM_PRODUCT_MASTER_SPEC.md)
 - **الفهرس الرئيسي لوثائق المنتج:** [`docs/product/MASTER_PRODUCT_DOCUMENTATION_INDEX.md`](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/MASTER_PRODUCT_DOCUMENTATION_INDEX.md)
 - **مواصفات المنتج المستهدف:** [`docs/product/MASTER_PRODUCT_SPECIFICATION.md`](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/MASTER_PRODUCT_SPECIFICATION.md)
 - **مرجع التنفيذ الحالي:** [`docs/product/CURRENT_IMPLEMENTATION_REFERENCE.md`](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/CURRENT_IMPLEMENTATION_REFERENCE.md)

@@ -15,6 +15,7 @@ description: >-
 - **المدخلات المطلوبة:** طلب المستخدم، نطاق الميزة، الأدوار المعنية.
 - **الوثائق المركزية للقراءة (حسب الحاجة فقط):**
   - `.project/SPEC_INDEX.md` (أولاً)
+  - الأقسام المرتبطة بالمهمة فقط من `docs/product/INTIQAM_PRODUCT_MASTER_SPEC.md` (المرجع المركزي الدائم للمنتج وتجربة المستخدم)
   - القسم المرتبط في `PROJECT_SPEC.md` و`FEATURES_MAP.md`
   - `.project/CHANGE_IMPACT_MAP.md` و`.project/OPEN_DECISIONS.md`
 - **خطوات العمل:**

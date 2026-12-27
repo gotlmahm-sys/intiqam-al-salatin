@@ -1,6 +1,7 @@
 # EXECUTION_STATE.md — حالة التنفيذ المركزية وتسليم الجلسات
 
 > **المشروع:** انتقام السلاطين – انتقام جديد (`intiqam_flutter`)  
+> **المرجع المركزي للمنتج وتجربة المستخدم:** [`docs/product/INTIQAM_PRODUCT_MASTER_SPEC.md`](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/INTIQAM_PRODUCT_MASTER_SPEC.md) (الأقسام 1–16؛ تتقدم عليه القرارات الصريحة الأحدث في `DECISIONS_LOG.md`).  
 > **القاعدة الحاكمة:** مشروع «انتقام جديد» فقط — لا تخلط مع Legendary، لا تمس Supabase Live، لا تفعّل تسجيل الدخول الحقيقي الآن.  
 > **بروتوكول الجلسة الجديدة:** عند كتابة `نفّذ الجلسة التالية`، اقرأ هذا الملف أولاً، ثم اقرأ متطلبات الجلسة المحددة فقط في [`docs/PLAYER_WORKSPACE_REQUIREMENTS.md`](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/PLAYER_WORKSPACE_REQUIREMENTS.md)، واستدعِ المهارات المرتبطة بها فقط من `.agents/skills/`، ثم نفّذ وحدّث هذا الملف وتوقف عند نهاية الجلسة.
 
