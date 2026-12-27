@@ -65,8 +65,7 @@ class CalculatorDiscountHelper {
     if (savedDiscountPct == null || savedDiscountPct >= 100.0) {
       return const DiscountEvaluationResult(
         requiresBaseCostInput: true,
-        warningMessage:
-            'لا يمكن استنتاج التكلفة الأصلية لأن التخفيض الأصلي مجهول أو 100%؛ يرجى إدخال التكلفة الأساسية.',
+        warningMessage: 'لا يمكن استنتاج التكلفة الأصلية لأن التخفيض الأصلي مجهول أو 100%؛ يرجى إدخال التكلفة الأساسية.',
       );
     }
 
@@ -265,9 +264,9 @@ class MultiRatePoolEngine {
 
       // الحصة المخصصة من التسريعات والموارد لا تتجاوز المتاح الفعلي في الوعاء المشترك
       final sliceSec = (availableSpeedupSeconds * pct).clamp(0.0, remSec);
-      var maxTroops = item.secondsPerTroop > 0
+      int? limit = item.secondsPerTroop > 0
           ? (sliceSec / item.secondsPerTroop).floor()
-          : 0;
+          : null;
 
       item.resourceCostPerTroop.forEach((k, perTroop) {
         if (perTroop <= 0) return;
@@ -277,9 +276,10 @@ class MultiRatePoolEngine {
           availPool,
         );
         final byRes = (sliceRes / perTroop).floor();
-        if (byRes < maxTroops) maxTroops = byRes;
+        if (limit == null || byRes < limit!) limit = byRes;
       });
 
+      final maxTroops = limit ?? 0;
       final sec = maxTroops * item.secondsPerTroop;
       final pow = maxTroops * item.powerPerTroop;
       final rowRes = <String, double>{};

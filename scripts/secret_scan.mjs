@@ -1,4 +1,4 @@
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 
@@ -30,33 +30,18 @@ function scanContent(filePath, content) {
   }
 }
 
-if (stagedOnly) {
-  const out = execSync('git diff --cached --name-only --diff-filter=ACMR', { encoding: 'utf8' });
-  for (const rel of out.split(/\r?\n/).filter(Boolean)) {
-    if (binaryExts.has(path.extname(rel).toLowerCase())) continue;
-    if (fs.existsSync(rel) && fs.statSync(rel).isFile()) {
-      scanContent(rel, fs.readFileSync(rel, 'utf8'));
-    }
+// NUL delimiters preserve Arabic names, spaces and literal quotes.
+const git = args => execFileSync('git', args, {encoding:'utf8',maxBuffer:64*1024*1024});
+const paths = git(stagedOnly
+  ? ['diff','--cached','--name-only','--diff-filter=ACMR','-z']
+  : ['ls-files','--cached','--others','--exclude-standard','-z']);
+for (const rel of new Set(paths.split('\0').filter(Boolean))) {
+  if (rel.split('/').some(part=>skipDirs.has(part)) || binaryExts.has(path.extname(rel).toLowerCase())) continue;
+  if (stagedOnly) {
+    scanContent(rel, git(['show', ':'+rel]));
+  } else if (fs.existsSync(rel) && fs.lstatSync(rel).isFile()) {
+    scanContent(rel, fs.readFileSync(rel, 'utf8'));
   }
-} else {
-  const walk = (dir) => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (skipDirs.has(entry.name)) continue;
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk(full);
-      } else {
-        if (binaryExts.has(path.extname(full).toLowerCase())) continue;
-        try {
-          execSync(`git check-ignore -q "${full}"`, { stdio: 'ignore' });
-          continue; // skip git-ignored local files
-        } catch {
-          scanContent(full, fs.readFileSync(full, 'utf8'));
-        }
-      }
-    }
-  };
-  walk('.');
 }
 
 if (findings.length > 0) {

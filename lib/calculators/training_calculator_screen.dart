@@ -42,13 +42,14 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
   late final PlayerProfileRepository _profileRepository;
 
   bool _isSavingRecord = false;
+  String? _pendingOperation;
   bool _isCommittingAtomic = false;
   CalculatorDisplaySettings _displaySettings =
       const CalculatorDisplaySettings();
 
   // نمط الحساب المزدوج: false = حساب الساعات المتاحة، true = حساب الهدف المطلوب
   bool _isReverseMode = false;
-  final _targetSoldiersController = TextEditingController(text: '10000');
+  final _targetSoldiersController = TextEditingController();
 
   // أنواع الجيش والرتب
   String _selectedTroopKind = 'infantry';
@@ -70,29 +71,27 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
   ];
 
   // المتحكمات النصية للمدخلات
-  final _hoursController = TextEditingController(text: '120');
+  final _hoursController = TextEditingController();
 
   // دورة التدريب (أيام، ساعات، دقائق، ثواني)
-  final _daysController = TextEditingController(text: '1');
-  final _cycleHoursController = TextEditingController(text: '2');
-  final _cycleMinutesController = TextEditingController(text: '30');
-  final _cycleSecondsController = TextEditingController(text: '0');
+  final _daysController = TextEditingController();
+  final _cycleHoursController = TextEditingController();
+  final _cycleMinutesController = TextEditingController();
+  final _cycleSecondsController = TextEditingController();
 
-  final _unitsController = TextEditingController(text: '2500');
+  final _unitsController = TextEditingController();
 
   // إعدادات قوة القتال: قوة عدد معين من الجيش = كم قوة قتال؟
   // الخيارات: 'match_units', '1', '100', '1000', 'custom'
   String _powerSoldierOption = 'match_units';
-  final _customPowerSoldiersController = TextEditingController(text: '1000');
-  final _powerValueController = TextEditingController(
-    text: '112500',
-  ); // 45 * 2500
+  final _customPowerSoldiersController = TextEditingController();
+  final _powerValueController = TextEditingController(); // 45 * 2500
 
   // المتحكمات النصية للموارد السبعة
-  final _wheatController = TextEditingController(text: '500');
-  final _woodController = TextEditingController(text: '450');
-  final _ironController = TextEditingController(text: '120');
-  final _silverController = TextEditingController(text: '30');
+  final _wheatController = TextEditingController();
+  final _woodController = TextEditingController();
+  final _ironController = TextEditingController();
+  final _silverController = TextEditingController();
   final _crystalController = TextEditingController(text: '');
   final _meteorController = TextEditingController(text: '');
   final _antidoteController = TextEditingController(text: '');
@@ -141,29 +140,29 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
     for (final e in stock.universal.entries) {
       totalTrainingHours += (e.value * _speedupTierToMinutes(e.key)) / 60.0;
     }
-    totalTrainingHours += stock.boxes2h * 2.0;
 
     setState(() {
       if (totalTrainingHours > 0) {
         _hoursController.text = totalTrainingHours.toStringAsFixed(1);
       }
-      if (profile.resources.wheat.total > 0) {
+      if (profile.resources.wheat.availableTotal > 0) {
         _wheatController.text =
-            (profile.resources.wheat.total / _wheatMultiplier).toStringAsFixed(
-              0,
-            );
+            (profile.resources.wheat.availableTotal / _wheatMultiplier)
+                .toStringAsFixed(0);
       }
-      if (profile.resources.wood.total > 0) {
-        _woodController.text = (profile.resources.wood.total / _woodMultiplier)
-            .toStringAsFixed(0);
+      if (profile.resources.wood.availableTotal > 0) {
+        _woodController.text =
+            (profile.resources.wood.availableTotal / _woodMultiplier)
+                .toStringAsFixed(0);
       }
-      if (profile.resources.iron.total > 0) {
-        _ironController.text = (profile.resources.iron.total / _ironMultiplier)
-            .toStringAsFixed(0);
+      if (profile.resources.iron.availableTotal > 0) {
+        _ironController.text =
+            (profile.resources.iron.availableTotal / _ironMultiplier)
+                .toStringAsFixed(0);
       }
-      if (profile.resources.silver.total > 0) {
+      if (profile.resources.silver.availableTotal > 0) {
         _silverController.text =
-            (profile.resources.silver.total / _silverMultiplier)
+            (profile.resources.silver.availableTotal / _silverMultiplier)
                 .toStringAsFixed(0);
       }
       _recalculate();
@@ -273,6 +272,7 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
   }
 
   void _recalculate() {
+    _pendingOperation = null;
     final days = int.tryParse(_daysController.text.trim()) ?? 0;
     final hours = int.tryParse(_cycleHoursController.text.trim()) ?? 0;
     final minutes = int.tryParse(_cycleMinutesController.text.trim()) ?? 0;
@@ -327,10 +327,7 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
       silver: _getEffectiveResourceValue(_silverController, _silverMultiplier),
       crystal: isSuper11
           ? 0.0
-          : _getEffectiveResourceValue(
-              _crystalController,
-              _crystalMultiplier,
-            ),
+          : _getEffectiveResourceValue(_crystalController, _crystalMultiplier),
       meteor: isSuper12
           ? 0.0
           : _getEffectiveResourceValue(_meteorController, _meteorMultiplier),
@@ -1069,7 +1066,9 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
       return;
     }
     final match = res.rates.firstWhere(
-      (r) => r.troopKind == _selectedTroopKind && r.troopSubtype == _selectedArmyTier,
+      (r) =>
+          r.troopKind == _selectedTroopKind &&
+          r.troopSubtype == _selectedArmyTier,
       orElse: () => res.rates.first,
     );
     setState(() {
@@ -1087,7 +1086,9 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
       }
     });
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('تم تحميل معدلات التدريب من السحابة بنجاح.')),
+      const SnackBar(
+        content: Text('تم تحميل معدلات التدريب من السحابة بنجاح.'),
+      ),
     );
   }
 
@@ -1095,8 +1096,9 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
     if (_result == null || _result!.equivalentSoldiers <= 0) return;
     final uid = SupabaseAuthService.instance.currentSession.userId;
     final actorId = uid.isEmpty ? 'local_player' : uid;
-    final idemKey =
-        'train_${actorId}_${_selectedTroopKind}_${_selectedArmyTier}_${_result!.equivalentSoldiers}_${DateTime.now().millisecondsSinceEpoch ~/ 3000}';
+    if (_isCommittingAtomic) return;
+    final idemKey = _pendingOperation ??= DateTime.now().microsecondsSinceEpoch
+        .toString();
     setState(() => _isCommittingAtomic = true);
     final res = await CalculatorCloudOperationsService.instance
         .executeAtomicTrainingOrHealing(
@@ -1142,51 +1144,40 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
             key: const Key('training_multi_rate_pool_btn'),
             tooltip: 'توزيع المخزون على عدة معدلات',
             icon: const Icon(Icons.pie_chart_outline, size: 21),
-            onPressed: () {
-              final rates = _savedRatesList.isNotEmpty
-                  ? _savedRatesList
-                        .take(5)
-                        .map((r) {
-                          final div = r.referenceSoldiers > 0
-                              ? r.referenceSoldiers.toDouble()
-                              : 1.0;
-                          return MultiRateAllocationInput(
-                            rateId: r.id,
-                            label: r.name,
-                            secondsPerTroop: r.secondsPerSoldier > 0
-                                ? r.secondsPerSoldier
-                                : 10,
-                            powerPerTroop: r.powerPerSoldier,
-                            resourceCostPerTroop: {
-                              'wheat': r.resourceCosts.wheat / div,
-                              'wood': r.resourceCosts.wood / div,
-                              'iron': r.resourceCosts.iron / div,
-                              'silver': r.resourceCosts.silver / div,
-                            },
-                          );
-                        })
-                        .toList()
-                  : const [
-                      MultiRateAllocationInput(
-                        rateId: 'gilded',
-                        label: 'مذهب (T12/مذهب)',
-                        secondsPerTroop: 36,
-                        powerPerTroop: 45,
-                        resourceCostPerTroop: {'wheat': 1000, 'wood': 1000},
+            onPressed: () async {
+              final rates = [
+                for (final r in _savedRatesList)
+                  if (r.armyTier != 'armored' &&
+                      r.referenceSoldiers > 0 &&
+                      r.secondsPerSoldier > 0)
+                    MultiRateAllocationInput(
+                      rateId: r.id,
+                      label: r.name,
+                      secondsPerTroop: r.secondsPerSoldier,
+                      powerPerTroop: r.powerPerSoldier,
+                      resourceCostPerTroop: r.resourceCosts.toMap().map(
+                        (k, v) => MapEntry(k, v / r.referenceSoldiers),
                       ),
-                      MultiRateAllocationInput(
-                        rateId: 'armored',
-                        label: 'مدرع',
-                        secondsPerTroop: 28,
-                        powerPerTroop: 32,
-                        resourceCostPerTroop: {'wheat': 800, 'wood': 800},
-                      ),
-                    ];
-              final hours =
-                  double.tryParse(_hoursController.text.trim()) ?? 120.0;
-              final wheat =
-                  (double.tryParse(_wheatController.text.trim()) ?? 500.0) *
-                  1e6;
+                    ),
+              ];
+              if (rates.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('احفظ معدل تدريب صالحًا أولاً')),
+                );
+                return;
+              }
+              final profile = await _profileRepository.getProfile();
+              final stock = await _profileRepository.getDetailedSpeedupStock();
+              if (!context.mounted) return;
+              if (!profile.isInitialized) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('أكمل المخزون في بياناتي أولاً'),
+                  ),
+                );
+                return;
+              }
+              final r = profile.resources;
               showModalBottomSheet<void>(
                 context: context,
                 isScrollControlled: true,
@@ -1194,12 +1185,20 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
                   title: 'توزيع مخزون التدريب المشترك',
                   defaultRates: rates,
                   initialResources: {
-                    'wheat': wheat,
-                    'wood': wheat,
-                    'iron': wheat * 0.25,
-                    'silver': wheat * 0.1,
+                    for (final e in {
+                      'wheat': r.wheat,
+                      'wood': r.wood,
+                      'iron': r.iron,
+                      'silver': r.silver,
+                      'crystal': r.crystal,
+                      'meteor': r.meteor,
+                      'antidote': r.antidote,
+                    }.entries)
+                      if (e.value.directSet || e.value.bagSet)
+                        e.key: e.value.availableTotal,
                   },
-                  initialSpeedupSeconds: hours * 3600,
+                  initialSpeedupSeconds:
+                      (stock.universalHours + stock.trainingHours) * 3600,
                 ),
               );
             },
@@ -1349,9 +1348,7 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
                   spacing: 8,
                   runSpacing: 6,
                   children: [
-                    _buildSectionTitle(
-                      '1. معدل التدريب والرتبة المستهدفة',
-                    ),
+                    _buildSectionTitle('1. معدل التدريب والرتبة المستهدفة'),
                     Wrap(
                       spacing: 6,
                       runSpacing: 4,
@@ -1831,7 +1828,10 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
                         TextButton.icon(
                           key: const Key('training_pull_cloud_rates_btn'),
                           onPressed: _loadCloudRatesForTraining,
-                          icon: const Icon(Icons.cloud_download_outlined, size: 15),
+                          icon: const Icon(
+                            Icons.cloud_download_outlined,
+                            size: 15,
+                          ),
                           label: const Text(
                             'معدلات السحابة',
                             style: TextStyle(fontSize: 12),
@@ -2355,7 +2355,9 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurfaceSubtle : AppColors.lightSurfaceSubtle,
+        color: isDark
+            ? AppColors.darkSurfaceSubtle
+            : AppColors.lightSurfaceSubtle,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
           color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
@@ -2401,9 +2403,7 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
           TextFormField(
             controller: controller,
             textDirection: TextDirection.ltr,
-            keyboardType: const TextInputType.numberWithOptions(
-              decimal: true,
-            ),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [SingleDecimalTextInputFormatter()],
             style: const TextStyle(
               fontSize: 14,

@@ -15,11 +15,7 @@ class SafeUnsafeBoxesPanel extends StatefulWidget {
   final DetailedResourceBoxes? initialBoxes;
   final Future<void> Function(DetailedResourceBoxes updated)? onSave;
 
-  const SafeUnsafeBoxesPanel({
-    super.key,
-    this.initialBoxes,
-    this.onSave,
-  });
+  const SafeUnsafeBoxesPanel({super.key, this.initialBoxes, this.onSave});
 
   @override
   State<SafeUnsafeBoxesPanel> createState() => _SafeUnsafeBoxesPanelState();
@@ -429,27 +425,23 @@ class _SafeUnsafeBoxesPanelState extends State<SafeUnsafeBoxesPanel> {
 
   Widget _buildCompareCard(DetailedResourceBoxes model) {
     final pool = ResourceBoxEngine.buildPoolFromDetailedBoxes(model);
-    final totalPoolBoxes = pool.fold<int>(
-      0,
-      (sum, item) => sum + item.availableCount,
-    );
-    final allocResult = totalPoolBoxes > 0
-        ? ResourceBoxEngine.allocateHomogeneousByPercentage(
-            totalBoxes: totalPoolBoxes,
-            category: const BoxCategorySpec(
-              id: 'summary_pool',
-              labelArabic: 'إجمالي الصناديق',
-              isSafe: true,
-              options: [
-                BoxConversionOption(resourceKey: 'wheat', amountPerBox: 1),
-                BoxConversionOption(resourceKey: 'wood', amountPerBox: 1),
-                BoxConversionOption(resourceKey: 'iron', amountPerBox: 1 / 6),
-                BoxConversionOption(resourceKey: 'silver', amountPerBox: 1 / 24),
-              ],
-            ),
-            percentages: model.allocationPercentages,
-          )
-        : null;
+    final allocations = [
+      for (final item in pool)
+        ResourceBoxEngine.allocateHomogeneousByPercentage(
+          totalBoxes: item.availableCount,
+          category: BoxCategorySpec(
+            id: item.categoryId,
+            labelArabic: item.labelArabic,
+            isSafe: item.isSafe,
+            options: item.options,
+          ),
+          percentages: {
+            for (final option in item.options)
+              option.resourceKey:
+                  model.allocationPercentages[option.resourceKey] ?? 0.0,
+          },
+        ),
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -467,19 +459,23 @@ class _SafeUnsafeBoxesPanelState extends State<SafeUnsafeBoxesPanel> {
             ),
           );
         }),
-        if (allocResult != null && allocResult.isValid)
-          Container(
-            margin: const EdgeInsets.only(top: 8),
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: AppColors.lightPrimarySoft,
-              borderRadius: BorderRadius.circular(8),
+        for (final (i, allocResult) in allocations.indexed)
+          if (allocResult.isValid && pool[i].availableCount > 0)
+            Container(
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.lightPrimarySoft,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                '${pool[i].labelArabic} • ${allocResult.allocatedBoxesByResource.entries.map((e) => "${_resLabels[e.key] ?? e.key}: ${e.value}").join(' • ')}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
-            child: Text(
-              'توزيع الصناديق الصحيح (Largest Remainder): ${allocResult.allocatedBoxesByResource.entries.map((e) => "${_resLabels[e.key] ?? e.key}: ${e.value} صندوق").join(" • ")}',
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-            ),
-          ),
       ],
     );
   }

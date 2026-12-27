@@ -39,7 +39,7 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
   late final PlayerProfileRepository _profileRepo;
 
   // Wounded count
-  final _woundedController = TextEditingController(text: '5000');
+  final _woundedController = TextEditingController();
 
   // War type & Glory war options
   static const Map<String, String> _warTypes = {
@@ -54,24 +54,25 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
   bool _gloryUseCoinsInsteadOfSpeedups = true;
 
   // Cost per soldier controllers
-  final _costWheatController = TextEditingController(text: '20');
-  final _costWoodController = TextEditingController(text: '20');
-  final _costIronController = TextEditingController(text: '5');
-  final _costSilverController = TextEditingController(text: '1');
-  final _costSecondsController = TextEditingController(text: '6');
-  final _costCoinsController = TextEditingController(text: '2');
+  final _costWheatController = TextEditingController();
+  final _costWoodController = TextEditingController();
+  final _costIronController = TextEditingController();
+  final _costSilverController = TextEditingController();
+  final _costSecondsController = TextEditingController();
+  final _costCoinsController = TextEditingController();
 
   // Stock available controllers
-  final _stockWheatController = TextEditingController(text: '500000');
-  final _stockWoodController = TextEditingController(text: '500000');
-  final _stockIronController = TextEditingController(text: '100000');
-  final _stockSilverController = TextEditingController(text: '20000');
-  final _stockSpeedupSecondsController = TextEditingController(text: '36000');
-  final _stockCoinsController = TextEditingController(text: '5000');
+  final _stockWheatController = TextEditingController();
+  final _stockWoodController = TextEditingController();
+  final _stockIronController = TextEditingController();
+  final _stockSilverController = TextEditingController();
+  final _stockSpeedupSecondsController = TextEditingController();
+  final _stockCoinsController = TextEditingController();
 
   HealingCalculationResult? _result;
   List<ResourceBoxSuggestion> _boxSuggestions = const [];
   bool _isSavingRecord = false;
+  String? _pendingOperation;
   bool _isCommittingAtomic = false;
 
   @override
@@ -103,20 +104,19 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
     for (final e in stock.universal.entries) {
       totalSpeedupSeconds += e.value * _speedupTierToSeconds(e.key);
     }
-    totalSpeedupSeconds += stock.boxes2h * 7200;
 
     setState(() {
-      _stockWheatController.text = profile.resources.wheat.total > 0
-          ? profile.resources.wheat.total.toStringAsFixed(0)
+      _stockWheatController.text = profile.resources.wheat.availableTotal > 0
+          ? profile.resources.wheat.availableTotal.toStringAsFixed(0)
           : '';
-      _stockWoodController.text = profile.resources.wood.total > 0
-          ? profile.resources.wood.total.toStringAsFixed(0)
+      _stockWoodController.text = profile.resources.wood.availableTotal > 0
+          ? profile.resources.wood.availableTotal.toStringAsFixed(0)
           : '';
-      _stockIronController.text = profile.resources.iron.total > 0
-          ? profile.resources.iron.total.toStringAsFixed(0)
+      _stockIronController.text = profile.resources.iron.availableTotal > 0
+          ? profile.resources.iron.availableTotal.toStringAsFixed(0)
           : '';
-      _stockSilverController.text = profile.resources.silver.total > 0
-          ? profile.resources.silver.total.toStringAsFixed(0)
+      _stockSilverController.text = profile.resources.silver.availableTotal > 0
+          ? profile.resources.silver.availableTotal.toStringAsFixed(0)
           : '';
       if (totalSpeedupSeconds > 0) {
         _stockSpeedupSecondsController.text = totalSpeedupSeconds.toString();
@@ -195,6 +195,7 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
   }
 
   void _recalculate() {
+    _pendingOperation = null;
     final wounded = _parseInt(_woundedController);
 
     final cost = HealingCostPerSoldier(
@@ -284,8 +285,9 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
     if (res == null || res.maxHealableSoldiers <= 0) return;
     final uid = SupabaseAuthService.instance.currentSession.userId;
     final actorId = uid.isEmpty ? 'local_player' : uid;
-    final idemKey =
-        'heal_${actorId}_${res.maxHealableSoldiers}_${DateTime.now().millisecondsSinceEpoch ~/ 3000}';
+    if (_isCommittingAtomic) return;
+    final idemKey = _pendingOperation ??= DateTime.now().microsecondsSinceEpoch
+        .toString();
     setState(() => _isCommittingAtomic = true);
     final reqMap = <String, int>{
       'wheat': (res.consumed['wheat'] ?? 0).ceil(),
@@ -518,6 +520,8 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
           ? t.healingCost.gloryCoins.toString()
           : '';
       _isGloryWar = t.isGloryWar;
+      _selectedWarType =
+          t.warType ?? (t.isGloryWar ? 'glory' : _selectedWarType);
       _recalculate();
     });
     ScaffoldMessenger.of(context).showSnackBar(
@@ -576,6 +580,7 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
                     gloryCoins: _parseDouble(_costCoinsController),
                   ),
                   isGloryWar: _isGloryWar,
+                  warType: _selectedWarType,
                 );
 
                 await _templatesRepo.saveTemplate(template);
@@ -616,34 +621,66 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
             key: const Key('healing_multi_rate_pool_btn'),
             tooltip: 'توزيع مخزون العلاج على عدة معدلات',
             icon: const Icon(Icons.pie_chart_outline, size: 22),
-            onPressed: () {
-              final rates = const [
-                MultiRateAllocationInput(
-                  rateId: 'heal_t12',
-                  label: 'علاج خارق 12',
-                  secondsPerTroop: 12,
-                  powerPerTroop: 45,
-                  resourceCostPerTroop: {'wheat': 500, 'wood': 500},
-                ),
-                MultiRateAllocationInput(
-                  rateId: 'heal_t11',
-                  label: 'علاج خارق 11',
-                  secondsPerTroop: 9,
-                  powerPerTroop: 32,
-                  resourceCostPerTroop: {'wheat': 350, 'wood': 350},
-                ),
-              ];
+            onPressed: () async {
+              final templates = await _templatesRepo.getTemplates(
+                filterType: CalculationTemplateType.healing,
+              );
+              if (!context.mounted) return;
+              final coins = _isGloryWar && _gloryUseCoinsInsteadOfSpeedups;
+              final rates = <MultiRateAllocationInput>[];
+              for (final t in templates) {
+                if (t.warType != _selectedWarType &&
+                    !(t.warType == null && t.isGloryWar && _isGloryWar)) {
+                  continue;
+                }
+                final c = t.healingCost;
+                final costs = {
+                  'wheat': c.wheat,
+                  'wood': c.wood,
+                  'iron': c.iron,
+                  'silver': c.silver,
+                  if (coins) 'coins': c.gloryCoins,
+                };
+                if ((coins && c.gloryCoins <= 0) ||
+                    (!coins &&
+                        c.seconds <= 0 &&
+                        !costs.values.any((v) => v > 0))) {
+                  continue;
+                }
+                rates.add(
+                  MultiRateAllocationInput(
+                    rateId: t.id,
+                    label: t.name,
+                    secondsPerTroop: coins ? 0 : c.seconds,
+                    powerPerTroop: 0,
+                    resourceCostPerTroop: costs,
+                  ),
+                );
+              }
+              if (rates.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('احفظ معدل علاج لهذا النوع من الحرب أولاً'),
+                  ),
+                );
+                return;
+              }
               showModalBottomSheet<void>(
                 context: context,
                 isScrollControlled: true,
                 builder: (_) => MultiRatePoolSheet(
                   title: 'توزيع مخزون العلاج المشترك',
                   defaultRates: rates,
-                  initialResources: const {
-                    'wheat': 500000000,
-                    'wood': 500000000,
+                  initialResources: {
+                    'wheat': _parseDouble(_stockWheatController),
+                    'wood': _parseDouble(_stockWoodController),
+                    'iron': _parseDouble(_stockIronController),
+                    'silver': _parseDouble(_stockSilverController),
+                    if (coins) 'coins': _parseDouble(_stockCoinsController),
                   },
-                  initialSpeedupSeconds: 120 * 3600,
+                  initialSpeedupSeconds: coins
+                      ? 0
+                      : _parseDouble(_stockSpeedupSecondsController),
                 ),
               );
             },
@@ -731,7 +768,10 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
                   children: _warTypes.entries.map((entry) {
                     return ChoiceChip(
                       key: Key('healing_war_type_${entry.key}'),
-                      label: Text(entry.value, style: const TextStyle(fontSize: 12)),
+                      label: Text(
+                        entry.value,
+                        style: const TextStyle(fontSize: 12),
+                      ),
                       selected: _selectedWarType == entry.key,
                       onSelected: (_) {
                         setState(() {
@@ -762,8 +802,8 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
                       _selectedWarType = val
                           ? 'glory'
                           : (_selectedWarType == 'glory'
-                              ? 'legendary'
-                              : _selectedWarType);
+                                ? 'legendary'
+                                : _selectedWarType);
                     });
                     _recalculate();
                   },
@@ -774,21 +814,29 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
                     children: [
                       ChoiceChip(
                         key: const Key('glory_mode_coins_chip'),
-                        label: const Text('عملات علاج المجد',
-                            style: TextStyle(fontSize: 12)),
+                        label: const Text(
+                          'عملات علاج المجد',
+                          style: TextStyle(fontSize: 12),
+                        ),
                         selected: _gloryUseCoinsInsteadOfSpeedups,
                         onSelected: (_) {
-                          setState(() => _gloryUseCoinsInsteadOfSpeedups = true);
+                          setState(
+                            () => _gloryUseCoinsInsteadOfSpeedups = true,
+                          );
                           _recalculate();
                         },
                       ),
                       ChoiceChip(
                         key: const Key('glory_mode_speedups_chip'),
-                        label: const Text('تسريعات العلاج',
-                            style: TextStyle(fontSize: 12)),
+                        label: const Text(
+                          'تسريعات العلاج',
+                          style: TextStyle(fontSize: 12),
+                        ),
                         selected: !_gloryUseCoinsInsteadOfSpeedups,
                         onSelected: (_) {
-                          setState(() => _gloryUseCoinsInsteadOfSpeedups = false);
+                          setState(
+                            () => _gloryUseCoinsInsteadOfSpeedups = false,
+                          );
                           _recalculate();
                         },
                       ),

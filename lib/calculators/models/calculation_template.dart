@@ -26,6 +26,7 @@ class SavedCalculationTemplate {
   // بيانات العلاج
   final HealingCostPerSoldier healingCost;
   final bool isGloryWar;
+  final String? warType;
 
   const SavedCalculationTemplate({
     required this.id,
@@ -40,6 +41,7 @@ class SavedCalculationTemplate {
     this.trainingCosts = const TrainingResourceCosts(),
     this.healingCost = const HealingCostPerSoldier(),
     this.isGloryWar = false,
+    this.warType,
   });
 
   Map<String, dynamic> toMap() => {
@@ -67,6 +69,7 @@ class SavedCalculationTemplate {
       'glory_coins': healingCost.gloryCoins,
     },
     'is_glory_war': isGloryWar,
+    'war_type': warType,
   };
 
   factory SavedCalculationTemplate.fromMap(Map<String, dynamic> map) {
@@ -104,6 +107,7 @@ class SavedCalculationTemplate {
         seconds: (healMap['seconds'] as num?)?.toDouble() ?? 0.0,
         gloryCoins: (healMap['glory_coins'] as num?)?.toDouble() ?? 0.0,
       ),
+      warType: map['war_type'] as String?,
       isGloryWar: map['is_glory_war'] as bool? ?? false,
     );
   }

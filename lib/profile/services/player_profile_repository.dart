@@ -473,15 +473,7 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
       legacyKey: _legacyBoxesKey,
     );
     if (raw == null || raw.isEmpty) {
-      // افتراضي أولي متوافق
-      return const DetailedResourceBoxes(
-        boxesByType: {
-          'wheat': {10000: 50, 50000: 20, 1000000: 5},
-          'wood': {10000: 40, 50000: 15, 1000000: 3},
-          'iron': {10000: 20, 50000: 10},
-          'silver': {10000: 10, 50000: 5},
-        },
-      );
+      return const DetailedResourceBoxes();
     }
     try {
       final map = jsonDecode(raw) as Map<String, dynamic>;

@@ -3579,8 +3579,9 @@ extension PlayerWarCommands on WarRepository {
       entry.warId,
       kingdomNumber: entry.kingdomNumber,
     );
-    if (war == null || !war.acceptsUpdatesAt(DateTime.now().toUtc()))
+    if (war == null || !war.acceptsUpdatesAt(DateTime.now().toUtc())) {
       throw StateError('الحرب غير مفتوحة للتحديث');
+    }
     await saveEntry(entry);
   }
 }

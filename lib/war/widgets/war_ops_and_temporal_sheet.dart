@@ -81,8 +81,9 @@ class _WarOpsAndTemporalSheetState extends State<WarOpsAndTemporalSheet> {
     final playerIds = widget.participants.map((p) => p.playerId).toList();
     final samples = <WarTemporalSample>[];
     for (final e in widget.entries) {
-      if (!e.isApproved && e.reviewStatus != EntryReviewStatus.approved)
+      if (!e.isApproved && e.reviewStatus != EntryReviewStatus.approved) {
         continue;
+      }
       final values = e.customFieldValues['shared_balances'];
       if (values is! Map) continue;
       final val = values[_selectedFieldKey];

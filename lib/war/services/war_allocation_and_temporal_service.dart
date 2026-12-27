@@ -305,8 +305,9 @@ class WarTemporalAnalyticsEngine {
             ..sort((a, b) => a.timestampUtc.compareTo(b.timestampUtc));
 
       if (confirmed ||
-          playerSamples.any((s) => !s.timestampUtc.isBefore(rangeStartUtc)))
+          playerSamples.any((s) => !s.timestampUtc.isBefore(rangeStartUtc))) {
         updatedCount++;
+      }
       if (playerSamples.isEmpty) continue;
 
       // أقرب قيمة عند بداية الفترة أو قبلها
@@ -420,8 +421,9 @@ class WarAllocationAndConfirmationService {
     for (final a in allocations) {
       if (!eligible.contains(a.fieldKey)) continue;
       final total = values[a.fieldKey];
-      if (total == null || total < a.keptOutsideAmount)
+      if (total == null || total < a.keptOutsideAmount) {
         throw StateError('راجع حصة المشاركة بعد تغير الرصيد');
+      }
       result[a.fieldKey] = total - a.keptOutsideAmount;
     }
     return result;
