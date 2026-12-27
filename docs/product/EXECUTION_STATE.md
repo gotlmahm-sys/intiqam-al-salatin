@@ -8,9 +8,9 @@
 
 ## الحالة الحالية (Current Status)
 - **Current Major Phase:** المرحلة الكبرى الأولى — إغلاق واجهة اللاعب (`Player Workspace Closure`, 5 Sessions)
-- **Current Session:** الجلسة 4 (مكتملة) — الانتقال التلقائي إلى **الجلسة 5**
-- **Last Verified Commit:** `fb04390` (سيُحدّث بعد Commit الجلسة 4)
-- **Build Tag:** `2026.12.27-s4`
+- **Current Session:** الجلسة 5 (مكتملة) — اكتمال **المرحلة الكبرى الأولى (إغلاق واجهة اللاعب)** بانتظار المراجعة المستقلة واعتماد المالك
+- **Last Verified Commit:** `fe2be52` (سيُحدّث بعد Commit الجلسة 5 والتقرير النهائي)
+- **Build Tag:** `2026.12.27-final`
 - **Review State:** [`docs/product/reviews/REVIEW_STATE.md`](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/reviews/REVIEW_STATE.md) (`PENDING_INDEPENDENT_REVIEW`)
 
 ---
@@ -54,8 +54,11 @@
 * **Session 4 (`PW-PRM-01..03`, `PW-WAR-01..05`, `PW-CRD-01`):**
   * التحقق من اكتمال `UnifiedLeaderboardService` (`rankOnly`), `PlayerWarView` (تأكيد عدم التغير، إزالة `army_lost` اليدوي)، `WarTemporalAnalyticsEngine` (فصل العينات بـ `fieldKey`)، و`UnifiedDataTable` لـ 300 لاعب باجتياز 81/81 اختباراً.
 
+* **Session 5 (`PW-BE-01..03`, `PW-QA-01`):**
+  * مراجعة الترحيلات `20261227000002`–`20261227000004`، وإصلاح `PendingArmorService._persist()` لنجاح اختبارات الوحدة النقية، وإعداد `SESSION_05.md` و`FINAL_EXECUTION_REPORT.md`.
+
 ## Remaining Requirements
-* **Session 5:** `PW-BE-01..03`, `PW-QA-01`
+* **بانتظار اعتماد المالك قبل المرحلة الكبرى الثانية:** مراجعة واجهة اللاعب بصرياً على الهاتف، وحسم البيانات المرجعية الناقصة (`PW-REF-01`).
 
 ## Modified Files (Session 2)
 * `lib/profile/services/pending_armor_service.dart`

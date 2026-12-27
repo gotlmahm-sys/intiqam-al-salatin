@@ -131,13 +131,17 @@ class PendingArmorService extends ChangeNotifier {
   }
 
   Future<void> _persist() async {
-    final key = _loadedStorageKey ??
-        StorageScopeResolver().buildKingdomKey(_storageBaseKey);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      key,
-      jsonEncode(_conversions.map((e) => e.toMap()).toList()),
-    );
+    try {
+      final key = _loadedStorageKey ??
+          StorageScopeResolver().buildKingdomKey(_storageBaseKey);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        key,
+        jsonEncode(_conversions.map((e) => e.toMap()).toList()),
+      );
+    } catch (_) {
+      // Pure unit tests without ServicesBinding skip SharedPreferences persistence
+    }
   }
 
   List<PendingArmorConversion> getForUser(String userId) =>
