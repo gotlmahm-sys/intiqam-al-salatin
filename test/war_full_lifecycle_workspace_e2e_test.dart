@@ -365,7 +365,7 @@ void main() {
     );
 
     testWidgets(
-      '3. PlayerWarView locks form when approved and displays rejection feedback for needsCorrection',
+      '3. PlayerWarView keeps continuous entry open after approval and displays rejection feedback for needsCorrection',
       (tester) async {
         final now = DateTime.now().toUtc();
         await SupabaseAuthService.instance.setSessionForTesting(
@@ -475,7 +475,7 @@ void main() {
           find.byKey(const Key('player_entry_approved_lock_banner')),
           findsOneWidget,
         );
-        expect(find.byKey(const Key('player_save_entry_btn')), findsNothing);
+        expect(find.byKey(const Key('player_save_entry_btn')), findsOneWidget);
       },
     );
 

@@ -24,6 +24,7 @@ import '../widgets/live_enemy_radar_sheet.dart';
 import '../widgets/opponent_tactical_alerts_card.dart';
 import '../widgets/player_war_view.dart';
 import '../widgets/post_war_feedback_panel.dart';
+import '../widgets/war_ops_and_temporal_sheet.dart';
 
 part 'parts/war_dialogs_part.dart';
 part 'parts/war_overview_tab_part.dart';
@@ -362,6 +363,27 @@ class _WarManagementScreenState extends State<WarManagementScreen>
           showLogout: true,
           logoutButtonKey: const Key('war_top_logout_btn'),
           extraActions: [
+            if (_selectedWar != null)
+              IconButton(
+                key: const Key('open_war_ops_temporal_btn'),
+                tooltip: 'غرفة العمليات والتخصيص الزمني',
+                icon: const Icon(
+                  Icons.analytics_outlined,
+                  color: AppColors.lightPrimary,
+                ),
+                onPressed: () {
+                  showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    builder: (_) => WarOpsAndTemporalSheet(
+                      war: _selectedWar!,
+                      participants: _participants,
+                      entries: _entries,
+                      canManageWar: _canManageOpponents,
+                    ),
+                  );
+                },
+              ),
             IconButton(
               key: const Key('open_war_schedule_btn'),
               tooltip: 'جدول مواعيد حروب المملكة',

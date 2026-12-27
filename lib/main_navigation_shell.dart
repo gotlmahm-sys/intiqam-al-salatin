@@ -8,6 +8,7 @@ import 'calculators/screens/march_speedup_screen.dart';
 import 'calculators/training_calculator_screen.dart';
 import 'coordinator/screens/coordinator_workspace_screen.dart';
 import 'evolution/screens/hero_knowledge_library_screen.dart';
+import 'evolution/screens/unified_reference_catalog_screen.dart';
 import 'core/services/navigation_restore_service.dart';
 import 'core/services/supabase_auth_service.dart';
 import 'core/widgets/app_logout_dialog.dart';
@@ -710,6 +711,18 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
                 const SizedBox(height: 16),
 
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    '1. جداول التطوير والحاسبات',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: isDark ? Colors.white : AppColors.lightPrimary,
+                    ),
+                  ),
+                ),
+
                 // بطاقة حاسبة التدريب المفعلة
                 InkWell(
                   key: const Key('training_calculator_card'),
@@ -1124,7 +1137,18 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 18),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    '2. معلومات التطوير',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: isDark ? Colors.white : AppColors.lightPrimary,
+                    ),
+                  ),
+                ),
                 InkWell(
                   key: const Key('hero_knowledge_library_card'),
                   onTap: () {
@@ -1176,6 +1200,74 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                               SizedBox(height: 2),
                               Text(
                                 'معلومات التطوير ← الأبطال (التصنيفات، الرتب، والمراحل الأربع)',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Directionality.of(context) == TextDirection.rtl
+                              ? Icons.arrow_back_ios_new
+                              : Icons.arrow_forward_ios,
+                          size: 16,
+                          color: AppColors.lightPrimary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                InkWell(
+                  key: const Key('unified_reference_catalog_card'),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => UnifiedReferenceCatalogScreen(
+                          onToggleTheme: widget.onToggleTheme,
+                          isDarkMode: widget.isDarkMode,
+                        ),
+                      ),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: cardBg,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppColors.lightPrimarySoft,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.style_outlined,
+                            color: AppColors.lightPrimary,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'البطاقات والأسلحة ومصادر القوة',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                'معلومات التطوير ← البطاقات، الأسلحة، ومصادر القوة القابلة للنشر من المالك',
                                 style: TextStyle(fontSize: 12),
                               ),
                             ],

@@ -14,11 +14,29 @@
     ],
     "headers": [
       {
-        "source": "**",
+        "source": "/@(index.html|flutter_bootstrap.js|main.dart.js|version.json|flutter_service_worker.js)",
         "headers": [
           {
             "key": "Cache-Control",
             "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "**/*.@(woff|woff2|ttf|otf)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=31536000, immutable"
+          }
+        ]
+      },
+      {
+        "source": "/@(assets|canvaskit)/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=604800, must-revalidate"
           }
         ]
       }

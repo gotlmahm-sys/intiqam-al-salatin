@@ -5,6 +5,7 @@ import '../../theme.dart';
 import '../models/player_profile_preferences.dart';
 import '../models/resource_boxes_and_speedups.dart';
 import '../services/player_profile_repository.dart';
+import '../services/resource_box_engine.dart';
 
 /// لوحة الصناديق الآمنة وغير الآمنة (4 مضاعفات: 150K, 500K, 1.5M, 5M)
 /// مع مكافئ الموارد (1, 1, 6, 24) ونسب التوزيع الإجمالية 100% بالضبط.
@@ -427,20 +428,59 @@ class _SafeUnsafeBoxesPanelState extends State<SafeUnsafeBoxesPanel> {
   }
 
   Widget _buildCompareCard(DetailedResourceBoxes model) {
+    final pool = ResourceBoxEngine.buildPoolFromDetailedBoxes(model);
+    final totalPoolBoxes = pool.fold<int>(
+      0,
+      (sum, item) => sum + item.availableCount,
+    );
+    final allocResult = totalPoolBoxes > 0
+        ? ResourceBoxEngine.allocateHomogeneousByPercentage(
+            totalBoxes: totalPoolBoxes,
+            category: const BoxCategorySpec(
+              id: 'summary_pool',
+              labelArabic: 'إجمالي الصناديق',
+              isSafe: true,
+              options: [
+                BoxConversionOption(resourceKey: 'wheat', amountPerBox: 1),
+                BoxConversionOption(resourceKey: 'wood', amountPerBox: 1),
+                BoxConversionOption(resourceKey: 'iron', amountPerBox: 1 / 6),
+                BoxConversionOption(resourceKey: 'silver', amountPerBox: 1 / 24),
+              ],
+            ),
+            percentages: model.allocationPercentages,
+          )
+        : null;
+
     return Column(
-      children: ['wheat', 'wood', 'iron', 'silver'].map((res) {
-        return ListTile(
-          dense: true,
-          title: Text(_resLabels[res]!),
-          subtitle: Text(
-            'آمن: ${formatNumberReadable(model.safeTotalFor(res))} • غير آمن: ${formatNumberReadable(model.unsafeTotalFor(res))}',
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ...['wheat', 'wood', 'iron', 'silver'].map((res) {
+          return ListTile(
+            dense: true,
+            title: Text(_resLabels[res]!),
+            subtitle: Text(
+              'آمن: ${formatNumberReadable(model.safeTotalFor(res))} • غير آمن: ${formatNumberReadable(model.unsafeTotalFor(res))}',
+            ),
+            trailing: Text(
+              formatNumberReadable(model.totalValueFor(res)),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+          );
+        }),
+        if (allocResult != null && allocResult.isValid)
+          Container(
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppColors.lightPrimarySoft,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              'توزيع الصناديق الصحيح (Largest Remainder): ${allocResult.allocatedBoxesByResource.entries.map((e) => "${_resLabels[e.key] ?? e.key}: ${e.value} صندوق").join(" • ")}',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
           ),
-          trailing: Text(
-            formatNumberReadable(model.totalValueFor(res)),
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-        );
-      }).toList(),
+      ],
     );
   }
 }

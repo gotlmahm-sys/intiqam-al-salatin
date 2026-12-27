@@ -11,6 +11,8 @@ import '../models/calculation_template.dart';
 import '../models/calculator_display_settings.dart';
 import '../services/calculation_record_repository.dart';
 import 'calculation_records_screen.dart';
+import '../calculator_discount_helper.dart';
+import '../widgets/multi_rate_pool_sheet.dart';
 import '../widgets/multi_troop_distribution_card.dart';
 
 /// شاشة حاسبة العلاج والمورد الحاكم (Bottleneck Analysis Screen)
@@ -610,6 +612,42 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
         leading: Navigator.canPop(context) ? const BackButton() : null,
         title: const Text('حاسبة العلاج والمورد الحاكم'),
         actions: [
+          IconButton(
+            key: const Key('healing_multi_rate_pool_btn'),
+            tooltip: 'توزيع مخزون العلاج على عدة معدلات',
+            icon: const Icon(Icons.pie_chart_outline, size: 22),
+            onPressed: () {
+              final rates = const [
+                MultiRateAllocationInput(
+                  rateId: 'heal_t12',
+                  label: 'علاج خارق 12',
+                  secondsPerTroop: 12,
+                  powerPerTroop: 45,
+                  resourceCostPerTroop: {'wheat': 500, 'wood': 500},
+                ),
+                MultiRateAllocationInput(
+                  rateId: 'heal_t11',
+                  label: 'علاج خارق 11',
+                  secondsPerTroop: 9,
+                  powerPerTroop: 32,
+                  resourceCostPerTroop: {'wheat': 350, 'wood': 350},
+                ),
+              ];
+              showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                builder: (_) => MultiRatePoolSheet(
+                  title: 'توزيع مخزون العلاج المشترك',
+                  defaultRates: rates,
+                  initialResources: const {
+                    'wheat': 500000000,
+                    'wood': 500000000,
+                  },
+                  initialSpeedupSeconds: 120 * 3600,
+                ),
+              );
+            },
+          ),
           IconButton(
             tooltip: 'قوالب معدلات العلاج المحفوظة',
             icon: const Icon(Icons.bookmark_border_outlined, size: 22),

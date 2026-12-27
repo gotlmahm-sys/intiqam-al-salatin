@@ -4,6 +4,7 @@ import '../../theme.dart';
 import '../../core/services/supabase_auth_service.dart';
 import '../../evolution/models/evolution_table_models.dart';
 import '../models/war_models.dart';
+import '../services/war_allocation_and_temporal_service.dart';
 import '../war_stats_engine.dart';
 import 'live_enemy_radar_sheet.dart';
 import 'war_march_countdown_widget.dart';
@@ -781,7 +782,8 @@ class _PlayerWarViewState extends State<PlayerWarView> {
         (latestEntry.isApproved ||
             latestEntry.reviewStatus == EntryReviewStatus.approved ||
             latestEntry.syncStatus == EntrySyncStatus.authoritativeApproved);
-    final isFormLocked = isClosed || isApproved;
+    // القرار النهائي (3C): إلغاء قفل فترات الإدخال المقيدة — اللاعب يحدث في أي وقت طالما الحرب مفتوحة
+    final isFormLocked = isClosed;
     final needsAttention =
         latestEntry != null &&
         (latestEntry.reviewStatus == EntryReviewStatus.rejected ||
@@ -1056,24 +1058,58 @@ class _PlayerWarViewState extends State<PlayerWarView> {
 
             // أزرار الحفظ والتصفير
             if (!isFormLocked)
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   OutlinedButton.icon(
                     key: const Key('player_clear_fields_btn'),
                     onPressed: () {
                       setState(() {
-                        _lostCtrl.text = '0';
-                        _healedCtrl.text = '0';
-                        _addedCtrl.text = '0';
-                        _speedupsCtrl.text = '0';
-                        _coinsCtrl.text = '0';
-                        _resourcesCtrl.text = '0';
+                        _lostCtrl.text = '';
+                        _healedCtrl.text = '';
+                        _addedCtrl.text = '';
+                        _speedupsCtrl.text = '';
+                        _coinsCtrl.text = '';
+                        _resourcesCtrl.text = '';
                       });
                     },
                     icon: const Icon(Icons.refresh, size: 14),
-                    label: const Text('تصفير الأرقام'),
+                    label: const Text('مسح الحقول'),
                   ),
-                  const Spacer(),
+                  OutlinedButton.icon(
+                    key: const Key('player_war_allocation_btn'),
+                    onPressed: widget.isPreviewMode
+                        ? null
+                        : () => _showAllocationDialog(war, participant),
+                    icon: const Icon(Icons.tune, size: 14),
+                    label: const Text('تخصيص المشاركة'),
+                  ),
+                  OutlinedButton.icon(
+                    key: const Key('player_confirm_no_change_btn'),
+                    onPressed: (_isSaving || widget.isPreviewMode)
+                        ? null
+                        : () async {
+                            final entry = await WarAllocationAndConfirmationService
+                                .instance
+                                .recordNoChangeConfirmation(
+                              warId: war.id,
+                              playerId: participant.playerId,
+                            );
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'تم تسجيل تأكيد عدم تغير البيانات (${entry.confirmedAtUtc.toIso8601String()})',
+                                ),
+                              ),
+                            );
+                          },
+                    icon: const Icon(Icons.check_circle_outline, size: 14),
+                    label: const Text('تأكيد عدم تغير البيانات'),
+                  ),
                   ElevatedButton.icon(
                     key: const Key('player_save_entry_btn'),
                     style: ElevatedButton.styleFrom(
@@ -1641,5 +1677,171 @@ class _PlayerWarViewState extends State<PlayerWarView> {
       }
     }
     return result;
+  }
+
+  Future<void> _showAllocationDialog(
+    WarEntity war,
+    WarParticipant participant,
+  ) async {
+    final existing = await WarAllocationAndConfirmationService.instance
+        .getPlayerAllocations(war.id, participant.playerId);
+    final wheatAlloc = existing
+        .where((a) => a.fieldKey == 'resources_wheat')
+        .firstOrNull;
+    if (!mounted) return;
+
+    final totalCtrl = TextEditingController(
+      text: wheatAlloc != null ? wheatAlloc.totalAvailable.toString() : '',
+    );
+    final keptCtrl = TextEditingController(
+      text: wheatAlloc != null && !wheatAlloc.participateFull
+          ? wheatAlloc.keptOutsideAmount.toString()
+          : '',
+    );
+    var participateFull = wheatAlloc?.participateFull ?? true;
+    String? errorMsg;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setDlgState) {
+            final total = double.tryParse(totalCtrl.text.trim()) ?? 0.0;
+            final kept = participateFull
+                ? 0.0
+                : (double.tryParse(keptCtrl.text.trim()) ?? 0.0);
+            final participating = (total - kept).clamp(0.0, double.infinity);
+            final isValid = kept >= 0 && kept <= total;
+
+            return Directionality(
+              textDirection: TextDirection.rtl,
+              child: AlertDialog(
+                title: const Text('تخصيص المشاركة في الحرب'),
+                content: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'الكمية المشاركة = الكمية الكلية - الكمية المحتفظ بها خارج الحرب. لا يطلع المنسق على إجمالي مخزونك الخاص.',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: totalCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        textDirection: TextDirection.ltr,
+                        decoration: const InputDecoration(
+                          labelText: 'الكمية الكلية المتاحة',
+                          border: OutlineInputBorder(),
+                        ),
+                        onChanged: (_) => setDlgState(() {}),
+                      ),
+                      const SizedBox(height: 10),
+                      SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(
+                            value: true,
+                            label: Text('المشاركة بالكامل'),
+                          ),
+                          ButtonSegment(
+                            value: false,
+                            label: Text('الاحتفاظ بجزء'),
+                          ),
+                        ],
+                        selected: {participateFull},
+                        onSelectionChanged: (s) {
+                          setDlgState(() {
+                            participateFull = s.first;
+                            errorMsg = null;
+                          });
+                        },
+                      ),
+                      if (!participateFull) ...[
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: keptCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          textDirection: TextDirection.ltr,
+                          decoration: const InputDecoration(
+                            labelText: 'الجزء المحتفظ به خارج الحرب',
+                            border: OutlineInputBorder(),
+                          ),
+                          onChanged: (_) => setDlgState(() {}),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      Text(
+                        'النتيجة المشاركة المصرح بها: ${participating.toStringAsFixed(0)}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: isValid
+                              ? AppColors.lightPrimary
+                              : AppColors.statusDanger,
+                        ),
+                      ),
+                      if (errorMsg != null) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          errorMsg!,
+                          style: const TextStyle(
+                            color: AppColors.statusDanger,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text('إلغاء'),
+                  ),
+                  ElevatedButton(
+                    onPressed: () async {
+                      if (!isValid) {
+                        setDlgState(() {
+                          errorMsg =
+                              'الجزء المحتفظ به لا يمكن أن يتجاوز إجمالي المتاح.';
+                        });
+                        return;
+                      }
+                      await WarAllocationAndConfirmationService.instance
+                          .savePlayerAllocation(
+                            WarFieldAllocation(
+                              warId: war.id,
+                              playerId: participant.playerId,
+                              fieldKey: 'resources_wheat',
+                              totalAvailable: total,
+                              participateFull: participateFull,
+                              keptOutsideAmount: kept,
+                              updatedAtUtc: DateTime.now().toUtc(),
+                            ),
+                          );
+                      if (!ctx.mounted) return;
+                      Navigator.of(ctx).pop();
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('تم حفظ تخصيص المشاركة بنجاح.'),
+                        ),
+                      );
+                    },
+                    child: const Text('حفظ التخصيص'),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+    totalCtrl.dispose();
+    keptCtrl.dispose();
   }
 }

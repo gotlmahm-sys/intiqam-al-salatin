@@ -11,7 +11,9 @@ import '../kingdom/services/active_kingdom_service.dart';
 import '../profile/services/player_profile_repository.dart';
 import '../theme.dart';
 import 'services/calculator_cloud_operations_service.dart';
+import 'calculator_discount_helper.dart';
 import 'training_calculator_engine.dart';
+import 'widgets/multi_rate_pool_sheet.dart';
 import 'widgets/multi_troop_distribution_card.dart';
 
 /// واجهة حاسبة التدريب المتكاملة (الدفعة UI-02):
@@ -1136,6 +1138,72 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
         leading: Navigator.canPop(context) ? const BackButton() : null,
         title: const Text('حاسبة ساعات التدريب'),
         actions: [
+          IconButton(
+            key: const Key('training_multi_rate_pool_btn'),
+            tooltip: 'توزيع المخزون على عدة معدلات',
+            icon: const Icon(Icons.pie_chart_outline, size: 21),
+            onPressed: () {
+              final rates = _savedRatesList.isNotEmpty
+                  ? _savedRatesList
+                        .take(5)
+                        .map((r) {
+                          final div = r.referenceSoldiers > 0
+                              ? r.referenceSoldiers.toDouble()
+                              : 1.0;
+                          return MultiRateAllocationInput(
+                            rateId: r.id,
+                            label: r.name,
+                            secondsPerTroop: r.secondsPerSoldier > 0
+                                ? r.secondsPerSoldier
+                                : 10,
+                            powerPerTroop: r.powerPerSoldier,
+                            resourceCostPerTroop: {
+                              'wheat': r.resourceCosts.wheat / div,
+                              'wood': r.resourceCosts.wood / div,
+                              'iron': r.resourceCosts.iron / div,
+                              'silver': r.resourceCosts.silver / div,
+                            },
+                          );
+                        })
+                        .toList()
+                  : const [
+                      MultiRateAllocationInput(
+                        rateId: 'gilded',
+                        label: 'مذهب (T12/مذهب)',
+                        secondsPerTroop: 36,
+                        powerPerTroop: 45,
+                        resourceCostPerTroop: {'wheat': 1000, 'wood': 1000},
+                      ),
+                      MultiRateAllocationInput(
+                        rateId: 'armored',
+                        label: 'مدرع',
+                        secondsPerTroop: 28,
+                        powerPerTroop: 32,
+                        resourceCostPerTroop: {'wheat': 800, 'wood': 800},
+                      ),
+                    ];
+              final hours =
+                  double.tryParse(_hoursController.text.trim()) ?? 120.0;
+              final wheat =
+                  (double.tryParse(_wheatController.text.trim()) ?? 500.0) *
+                  1e6;
+              showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                builder: (_) => MultiRatePoolSheet(
+                  title: 'توزيع مخزون التدريب المشترك',
+                  defaultRates: rates,
+                  initialResources: {
+                    'wheat': wheat,
+                    'wood': wheat,
+                    'iron': wheat * 0.25,
+                    'silver': wheat * 0.1,
+                  },
+                  initialSpeedupSeconds: hours * 3600,
+                ),
+              );
+            },
+          ),
           IconButton(
             key: const Key('training_clear_inputs_btn'),
             tooltip: 'مسح إدخالات الصفحة',

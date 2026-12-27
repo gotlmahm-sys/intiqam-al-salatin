@@ -1,0 +1,336 @@
+import 'package:flutter/material.dart';
+
+import '../../core/widgets/unified_arabic_number.dart';
+import '../../theme.dart';
+import '../models/war_models.dart';
+import '../services/war_allocation_and_temporal_service.dart';
+import '../services/war_operations_hub_service.dart';
+
+/// نافذة غرفة العمليات والتخصيص الزمني وإعداد حقول الحرب للمنسق (3C-3)
+class WarOpsAndTemporalSheet extends StatefulWidget {
+  final WarEntity war;
+  final List<WarParticipant> participants;
+  final List<WarEntry> entries;
+  final bool canManageWar;
+
+  const WarOpsAndTemporalSheet({
+    super.key,
+    required this.war,
+    required this.participants,
+    required this.entries,
+    required this.canManageWar,
+  });
+
+  @override
+  State<WarOpsAndTemporalSheet> createState() => _WarOpsAndTemporalSheetState();
+}
+
+class _WarOpsAndTemporalSheetState extends State<WarOpsAndTemporalSheet> {
+  List<WarFieldConfig> _fields = [];
+  List<WarTacticalOrder> _orders = [];
+  String _selectedRange = 'last1h';
+  String _selectedFieldKey = 'resources_wheat';
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final cfg = await WarAllocationAndConfirmationService.instance
+        .getWarFieldConfigs(widget.war.id);
+    final orders = await WarOperationsHubService.instance.getTacticalOrders(
+      widget.war.id,
+    );
+    if (!mounted) return;
+    setState(() {
+      _fields = cfg;
+      _orders = orders;
+      _loading = false;
+    });
+  }
+
+  DateTime _rangeStartUtc(DateTime nowUtc) {
+    switch (_selectedRange) {
+      case 'last15m':
+        return nowUtc.subtract(const Duration(minutes: 15));
+      case 'last30m':
+        return nowUtc.subtract(const Duration(minutes: 30));
+      case 'last1h':
+        return nowUtc.subtract(const Duration(hours: 1));
+      case 'last2h':
+        return nowUtc.subtract(const Duration(hours: 2));
+      default:
+        return widget.war.startTime.toUtc();
+    }
+  }
+
+  WarTemporalStatResult _computeTemporalStats() {
+    final nowUtc = DateTime.now().toUtc();
+    final startUtc = _rangeStartUtc(nowUtc);
+    final playerIds = widget.participants.map((p) => p.playerId).toList();
+    final samples = <WarTemporalSample>[];
+    for (final e in widget.entries) {
+      double val = 0;
+      if (_selectedFieldKey == 'resources_wheat') {
+        val = e.resourcesUsed;
+      } else if (_selectedFieldKey == 'speedups_healing') {
+        val = e.speedupsUsed;
+      } else if (_selectedFieldKey == 'healing_stones') {
+        val = e.coinsUsed;
+      } else {
+        val = e.armyLost.toDouble();
+      }
+      samples.add(
+        WarTemporalSample(
+          playerId: e.playerId,
+          fieldKey: _selectedFieldKey,
+          timestampUtc: e.recordedAt.toUtc(),
+          value: val,
+        ),
+      );
+    }
+
+    return WarTemporalAnalyticsEngine.analyze(
+      fieldKey: _selectedFieldKey,
+      scopedPlayerIds: playerIds,
+      samples: samples,
+      rangeStartUtc: startUtc,
+      rangeEndUtc: nowUtc,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final stat = _computeTemporalStats();
+    final orders = _orders;
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: DraggableScrollableSheet(
+        initialChildSize: 0.82,
+        maxChildSize: 0.95,
+        minChildSize: 0.5,
+        expand: false,
+        builder: (ctx, scrollCtrl) {
+          return Container(
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(16),
+              ),
+            ),
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : ListView(
+                    controller: scrollCtrl,
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.analytics_outlined,
+                            color: AppColors.lightPrimary,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              'غرفة العمليات والتخصيص الزمني للحرب',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close, size: 20),
+                            onPressed: () => Navigator.of(context).pop(),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        '1. الاستعلام الزمني وتوقعات الاستهلاك',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final r in const [
+                            ('last15m', 'آخر 15 د'),
+                            ('last30m', 'آخر 30 د'),
+                            ('last1h', 'آخر ساعة'),
+                            ('last2h', 'آخر ساعتين'),
+                            ('sinceStart', 'منذ البداية'),
+                          ])
+                            ChoiceChip(
+                              label: Text(r.$2),
+                              selected: _selectedRange == r.$1,
+                              onSelected: (_) =>
+                                  setState(() => _selectedRange = r.$1),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String>(
+                        initialValue: _selectedFieldKey,
+                        decoration: const InputDecoration(
+                          labelText: 'الحقل المطلوب تحليله',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'resources_wheat',
+                            child: Text('الموارد المستهلكة'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'speedups_healing',
+                            child: Text('التسريعات (دقائق)'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'healing_stones',
+                            child: Text('أحجار العلاج'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'army_total',
+                            child: Text('خسائر الجيش'),
+                          ),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setState(() => _selectedFieldKey = v);
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? AppColors.darkBackground
+                              : AppColors.lightBackground,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: isDark
+                                ? AppColors.darkBorder
+                                : AppColors.lightBorder,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'المحدّثون: ${stat.updatedPlayersCount} • غير المحدّثين: ${stat.notUpdatedPlayersCount} (لا يُعتبرون صفراً)',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text('متوسط الاستهلاك/ساعة:'),
+                                UnifiedQuantityDisplay(
+                                  value: stat.avgConsumptionPerHour,
+                                ),
+                              ],
+                            ),
+                            if (stat.estimatedRemainingHours != null)
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text('المدة التقديرية للكفاية:'),
+                                  Text(
+                                    '${stat.estimatedRemainingHours!.toStringAsFixed(1)} ساعة',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      const Text(
+                        '2. حقول الحرب الديناميكية (إعداد المنسق)',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      ..._fields.map((f) {
+                        return SwitchListTile(
+                          dense: true,
+                          title: Text(f.labelArabic),
+                          subtitle: Text(
+                            f.allocatable
+                                ? 'قابل لتخصيص جزء خارج الحرب'
+                                : 'يشارك بالكامل وفق القواعد المعتمدة',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          value: f.includeInWar,
+                          onChanged: !widget.canManageWar
+                              ? null
+                              : (val) async {
+                                  final next = _fields
+                                      .map(
+                                        (x) => x.fieldKey == f.fieldKey
+                                            ? x.copyWith(includeInWar: val)
+                                            : x,
+                                      )
+                                      .toList();
+                                  setState(() => _fields = next);
+                                  await WarAllocationAndConfirmationService
+                                      .instance
+                                      .saveWarFieldConfigs(widget.war.id, next);
+                                },
+                        );
+                      }),
+                      const SizedBox(height: 10),
+                      Text(
+                        '3. التعليمات الحربية النشطة (${orders.length})',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (orders.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 8),
+                          child: Text(
+                            'لا توجد تعليمات حربية مسجلة حالياً.',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        )
+                      else
+                        ...orders.map(
+                          (o) => ListTile(
+                            dense: true,
+                            leading: const Icon(
+                              Icons.campaign_outlined,
+                              size: 18,
+                            ),
+                            title: Text(o.title),
+                            subtitle: Text(o.description),
+                          ),
+                        ),
+                    ],
+                  ),
+          );
+        },
+      ),
+    );
+  }
+}

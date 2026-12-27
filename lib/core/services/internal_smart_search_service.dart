@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../evolution/services/evolution_table_repository.dart';
 import '../../rbac/models/rbac_models.dart';
@@ -403,5 +406,85 @@ class InternalSmartSearchService {
       if (needle[i] == haystack[j]) i++;
     }
     return i == needle.length;
+  }
+
+  // --- سجل البحث المعزول لكل حساب (Pre-Typing Search History) ---
+  static const _historyKeyPrefix = 'smart_search_history_v1_';
+
+  Future<List<Map<String, dynamic>>> _loadRawHistory(String accountId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('$_historyKeyPrefix$accountId');
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      return (jsonDecode(raw) as List<dynamic>)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> _saveRawHistory(
+    String accountId,
+    List<Map<String, dynamic>> entries,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      '$_historyKeyPrefix$accountId',
+      jsonEncode(entries.take(30).toList()),
+    );
+  }
+
+  /// تسجيل استعلام أو وجهة مفتوحة معزولاً حسب الحساب
+  Future<void> recordSearchInteraction({
+    required String accountId,
+    required String query,
+    String? openedItemId,
+  }) async {
+    final q = query.trim();
+    if (q.isEmpty && openedItemId == null) return;
+    final list = await _loadRawHistory(accountId);
+    final idx = list.indexWhere(
+      (e) => e['query'] == q && e['openedItemId'] == openedItemId,
+    );
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    if (idx >= 0) {
+      final prev = list.removeAt(idx);
+      list.insert(0, {
+        ...prev,
+        'count': ((prev['count'] as num?)?.toInt() ?? 1) + 1,
+        'lastUsedAt': nowIso,
+      });
+    } else {
+      list.insert(0, {
+        'query': q,
+        'openedItemId': openedItemId,
+        'count': 1,
+        'lastUsedAt': nowIso,
+      });
+    }
+    await _saveRawHistory(accountId, list);
+  }
+
+  /// استرجاع أحدث الاستعلامات والأكثر تكراراً للحساب الحالي
+  Future<List<Map<String, dynamic>>> getHistoryForAccount(
+    String accountId, {
+    int limit = 10,
+  }) async {
+    final list = await _loadRawHistory(accountId);
+    return list.take(limit).toList();
+  }
+
+  Future<void> deleteHistoryEntry(String accountId, int index) async {
+    final list = await _loadRawHistory(accountId);
+    if (index >= 0 && index < list.length) {
+      list.removeAt(index);
+      await _saveRawHistory(accountId, list);
+    }
+  }
+
+  Future<void> clearHistoryForAccount(String accountId) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('$_historyKeyPrefix$accountId');
   }
 }
