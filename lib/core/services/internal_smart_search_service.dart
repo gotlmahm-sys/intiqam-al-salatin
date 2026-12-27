@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../evolution/services/hero_catalog_repository.dart';
+import '../../evolution/models/unified_reference_catalog.dart';
+
 import '../../evolution/services/evolution_table_repository.dart';
 import '../../rbac/models/rbac_models.dart';
 
@@ -53,7 +56,17 @@ class InternalSmartSearchService {
       id: 'sec_castle',
       title: 'بيانات القلعة والهوية',
       category: 'بيانات اللاعب',
-      keywords: ['قلعة', 'اسم اللاعب', 'uid', 'مملكة', 'تحالف', 'هيبة', 'مجد', 'أمير', 'قوة'],
+      keywords: [
+        'قلعة',
+        'اسم اللاعب',
+        'uid',
+        'مملكة',
+        'تحالف',
+        'هيبة',
+        'مجد',
+        'أمير',
+        'قوة',
+      ],
       destinationType: SmartSearchDestinationType.profileSection,
       tabIndex: 3,
       targetKey: 'castle',
@@ -63,7 +76,18 @@ class InternalSmartSearchService {
       id: 'sec_resources',
       title: 'الموارد والصناديق',
       category: 'بيانات اللاعب',
-      keywords: ['موارد', 'قمح', 'خشب', 'حديد', 'فضة', 'نيزك', 'ترياق', 'بلور', 'صناديق', 'حقيبة'],
+      keywords: [
+        'موارد',
+        'قمح',
+        'خشب',
+        'حديد',
+        'فضة',
+        'نيزك',
+        'ترياق',
+        'بلور',
+        'صناديق',
+        'حقيبة',
+      ],
       destinationType: SmartSearchDestinationType.profileSection,
       tabIndex: 3,
       targetKey: 'resources',
@@ -73,7 +97,15 @@ class InternalSmartSearchService {
       id: 'sec_speedups',
       title: 'التسريعات',
       category: 'بيانات اللاعب',
-      keywords: ['تسريعات', 'تسريع', 'حرة', 'تدريب', 'علاج', 'ساعتين', 'صناديق ساعتين'],
+      keywords: [
+        'تسريعات',
+        'تسريع',
+        'حرة',
+        'تدريب',
+        'علاج',
+        'ساعتين',
+        'صناديق ساعتين',
+      ],
       destinationType: SmartSearchDestinationType.profileSection,
       tabIndex: 3,
       targetKey: 'speedups',
@@ -83,7 +115,17 @@ class InternalSmartSearchService {
       id: 'sec_army',
       title: 'الجيش والتدريع',
       category: 'بيانات اللاعب',
-      keywords: ['جيش', 'مشاة', 'رماة', 'فرسان', 'عربات', 'مدرع', 'خارق', 'مذهب', 'تدريع'],
+      keywords: [
+        'جيش',
+        'مشاة',
+        'رماة',
+        'فرسان',
+        'عربات',
+        'مدرع',
+        'خارق',
+        'مذهب',
+        'تدريع',
+      ],
       destinationType: SmartSearchDestinationType.profileSection,
       tabIndex: 3,
       targetKey: 'army',
@@ -93,7 +135,17 @@ class InternalSmartSearchService {
       id: 'sec_inventory',
       title: 'الحقيبة والعناصر الإضافية',
       category: 'بيانات اللاعب',
-      keywords: ['حقيبة', 'أبطال', 'مارد', 'حيوانات', 'أسلحة', 'أختام', 'بطاقات', 'عملات', 'جوهر'],
+      keywords: [
+        'حقيبة',
+        'أبطال',
+        'مارد',
+        'حيوانات',
+        'أسلحة',
+        'أختام',
+        'بطاقات',
+        'عملات',
+        'جوهر',
+      ],
       destinationType: SmartSearchDestinationType.profileSection,
       tabIndex: 3,
       targetKey: 'inventory',
@@ -105,7 +157,13 @@ class InternalSmartSearchService {
       id: 'calc_training',
       title: 'حاسبة التدريب',
       category: 'الحاسبات',
-      keywords: ['حاسبة التدريب', 'تدريب', 'معدل التدريب', 'جنود', 'قوة مكتسبة'],
+      keywords: [
+        'حاسبة التدريب',
+        'تدريب',
+        'معدل التدريب',
+        'جنود',
+        'قوة مكتسبة',
+      ],
       destinationType: SmartSearchDestinationType.calculator,
       tabIndex: 1,
       targetKey: 'training',
@@ -115,7 +173,13 @@ class InternalSmartSearchService {
       id: 'calc_healing',
       title: 'حاسبة العلاج',
       category: 'الحاسبات',
-      keywords: ['حاسبة العلاج', 'علاج', 'مصابين', 'معدل العلاج', 'عملات العلاج'],
+      keywords: [
+        'حاسبة العلاج',
+        'علاج',
+        'مصابين',
+        'معدل العلاج',
+        'عملات العلاج',
+      ],
       destinationType: SmartSearchDestinationType.calculator,
       tabIndex: 1,
       targetKey: 'healing',
@@ -135,7 +199,15 @@ class InternalSmartSearchService {
       id: 'calc_evolution',
       title: 'تطوير المباني والقلعة',
       category: 'التطوير',
-      keywords: ['تطوير', 'مباني', 'قلعة', 'مارد', 'تيتان', 'مشاهير', 'جداول التطوير'],
+      keywords: [
+        'تطوير',
+        'مباني',
+        'قلعة',
+        'مارد',
+        'تيتان',
+        'مشاهير',
+        'جداول التطوير',
+      ],
       destinationType: SmartSearchDestinationType.calculator,
       tabIndex: 1,
       targetKey: 'evolution',
@@ -154,7 +226,16 @@ class InternalSmartSearchService {
       id: 'ref_hero_library',
       title: 'مكتبة الأبطال المرجعية',
       category: 'معلومات التطوير',
-      keywords: ['أبطال', 'بطل', 'الغضنفر', 'مكتبة الأبطال', 'مشاة', 'رماة', 'فرسان', 'SSS'],
+      keywords: [
+        'أبطال',
+        'بطل',
+        'الغضنفر',
+        'مكتبة الأبطال',
+        'مشاة',
+        'رماة',
+        'فرسان',
+        'SSS',
+      ],
       destinationType: SmartSearchDestinationType.utilityScreen,
       targetKey: 'heroes',
       icon: Icons.military_tech_outlined,
@@ -303,33 +384,66 @@ class InternalSmartSearchService {
   /// تحميل جداول التطوير المنشورة كعناصر بحث ديناميكية
   Future<List<SmartSearchItem>> loadDynamicEvolutionItems() async {
     try {
+      final heroes = await HeroCatalogRepository.instance.getCatalog();
+      final references = await UnifiedReferenceCatalogRepository.instance
+          .getItems();
       final tables = await LocalEvolutionTableRepository().getPublishedTables();
-      return tables
-          .map(
-            (t) => SmartSearchItem(
-              id: 'evo_tbl_${t.id}',
-              title: t.tableName,
-              category: 'جداول التطوير',
-              keywords: [
-                t.tableName,
-                t.publisherName,
-                t.evolutionType,
-                ...t.keywords,
-                ...t.synonyms,
-                'تطوير',
-                'جدول',
-              ],
-              destinationType: SmartSearchDestinationType.evolutionTable,
-              tabIndex: 1,
-              targetKey: t.id,
-              icon: Icons.table_chart_outlined,
-            ),
-          )
-          .toList();
+      return [
+        for (final h in heroes)
+          SmartSearchItem(
+            id: 'hero_${h.heroId}',
+            title: h.nameArabic,
+            category: 'الأبطال',
+            keywords: [h.category.labelArabic],
+            destinationType: SmartSearchDestinationType.utilityScreen,
+            targetKey: 'hero_detail',
+          ),
+        for (final r in references)
+          SmartSearchItem(
+            id: 'ref_${r.itemId}',
+            title: r.nameArabic,
+            category: r.domainLabel,
+            keywords: r.metadata.values.map((v) => v.toString()).toList(),
+            destinationType: SmartSearchDestinationType.utilityScreen,
+            targetKey: 'ref_detail',
+          ),
+        ...tables.map(
+          (t) => SmartSearchItem(
+            id: 'evo_tbl_${t.id}',
+            title: t.tableName,
+            category: 'جداول التطوير',
+            keywords: [
+              t.tableName,
+              t.publisherName,
+              t.evolutionType,
+              ...t.keywords,
+              ...t.synonyms,
+              'تطوير',
+              'جدول',
+            ],
+            destinationType: SmartSearchDestinationType.evolutionTable,
+            tabIndex: 1,
+            targetKey: t.id,
+            icon: Icons.table_chart_outlined,
+          ),
+        ),
+      ];
     } catch (_) {
       return const [];
     }
   }
+
+  SmartSearchItem? resolvePublished(
+    String id,
+    AppRole role,
+    List<SmartSearchItem> current,
+  ) => [..._coreItems, ...current]
+      .where(
+        (i) =>
+            i.id == id &&
+            (i.allowedRoles.isEmpty || i.allowedRoles.contains(role)),
+      )
+      .firstOrNull;
 
   /// تنفيذ البحث التقريبي مع احترام الدور والصلاحيات
   List<SmartSearchItem> search(
@@ -375,8 +489,10 @@ class InternalSmartSearchService {
     }
 
     // تطابق الكلمات المتعددة أو التقريبي (مع مراعاة واو العطف وال التعريف)
-    final rawTokens =
-        normalizedQuery.split(' ').where((t) => t.isNotEmpty).toList();
+    final rawTokens = normalizedQuery
+        .split(' ')
+        .where((t) => t.isNotEmpty)
+        .toList();
     if (rawTokens.length > 1) {
       final combined =
           '$title $category ${item.keywords.map(normalizeArabic).join(' ')}';

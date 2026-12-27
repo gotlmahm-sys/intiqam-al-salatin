@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/services/storage_scope_resolver.dart';
 import 'hero_catalog_models.dart';
 
-enum ReferenceDomainType { weapon, superSkillCard, powerSource }
+enum ReferenceDomainType { weapon, superSkillCard, powerSource, custom }
 
 /// مسارات تطوير الأسلحة المعتمدة (8.6)
 enum WeaponUpgradePath {
@@ -23,6 +23,12 @@ enum WeaponUpgradePath {
 class UnifiedReferenceItem {
   final String itemId;
   final ReferenceDomainType domainType;
+  String get domainLabel => switch (domainType) {
+    ReferenceDomainType.weapon => 'الأسلحة',
+    ReferenceDomainType.superSkillCard => 'بطاقات المهارة الخارقة',
+    ReferenceDomainType.powerSource => 'مصادر القوة',
+    ReferenceDomainType.custom => categoryLabel ?? 'أخرى',
+  };
   final String nameArabic;
   final HeroRank? rank; // للبطاقات: SSS, SS, S, A, B فقط
   final String? categoryLabel;
@@ -90,14 +96,17 @@ class UnifiedReferenceItem {
               ),
             )
             .toList(),
-        metadata: Map<String, dynamic>.from(map['metadata'] as Map? ?? const {}),
+        metadata: Map<String, dynamic>.from(
+          map['metadata'] as Map? ?? const {},
+        ),
         status: HeroPublishStatus.values.firstWhere(
           (e) => e.name == map['status'],
           orElse: () => HeroPublishStatus.draft,
         ),
         versionNumber: (map['version_number'] as num?)?.toInt() ?? 1,
         updatedAtUtc:
-            DateTime.tryParse(map['updated_at_utc']?.toString() ?? '')?.toUtc() ??
+            DateTime.tryParse(map['updated_at_utc']?.toString() ?? '')
+                ?.toUtc() ??
             DateTime.now().toUtc(),
       );
 }
@@ -133,7 +142,8 @@ class PlayerReferenceOwnership {
         currentLevel: (map['current_level'] as num?)?.toInt(),
         currentStars: (map['current_stars'] as num?)?.toInt(),
         updatedAtUtc:
-            DateTime.tryParse(map['updated_at_utc']?.toString() ?? '')?.toUtc() ??
+            DateTime.tryParse(map['updated_at_utc']?.toString() ?? '')
+                ?.toUtc() ??
             DateTime.now().toUtc(),
       );
 }
@@ -185,7 +195,10 @@ class UnifiedReferenceCatalogRepository {
     final raw = prefs.getString(_catalogKey);
     if (raw == null || raw.isEmpty) return [];
     final all = (jsonDecode(raw) as List)
-        .map((e) => UnifiedReferenceItem.fromMap(Map<String, dynamic>.from(e as Map)))
+        .map(
+          (e) =>
+              UnifiedReferenceItem.fromMap(Map<String, dynamic>.from(e as Map)),
+        )
         .toList();
 
     return all.where((item) {
@@ -207,6 +220,12 @@ class UnifiedReferenceCatalogRepository {
     final all = await getItems(publishedOnly: false);
     final idx = all.indexWhere((i) => i.itemId == item.itemId);
     if (idx >= 0) {
+      final prefs = await SharedPreferences.getInstance();
+      final archiveKey = '_ref_versions_${item.itemId}';
+      await prefs.setStringList(archiveKey, [
+        ...prefs.getStringList(archiveKey) ?? [],
+        jsonEncode(all[idx].toMap()),
+      ]);
       all[idx] = item;
     } else {
       all.add(item);
@@ -220,7 +239,9 @@ class UnifiedReferenceCatalogRepository {
 
   Future<Map<String, PlayerReferenceOwnership>> getPlayerOwnerships() async {
     final prefs = await SharedPreferences.getInstance();
-    final key = StorageScopeResolver().buildKingdomKey('player_ref_ownership_v1');
+    final key = StorageScopeResolver().buildKingdomKey(
+      'player_ref_ownership_v1',
+    );
     final raw = prefs.getString(key);
     if (raw == null || raw.isEmpty) return {};
     final decoded = jsonDecode(raw) as Map<String, dynamic>;
@@ -236,7 +257,9 @@ class UnifiedReferenceCatalogRepository {
     final current = await getPlayerOwnerships();
     current[ownership.itemId] = ownership;
     final prefs = await SharedPreferences.getInstance();
-    final key = StorageScopeResolver().buildKingdomKey('player_ref_ownership_v1');
+    final key = StorageScopeResolver().buildKingdomKey(
+      'player_ref_ownership_v1',
+    );
     await prefs.setString(
       key,
       jsonEncode(current.map((k, v) => MapEntry(k, v.toMap()))),

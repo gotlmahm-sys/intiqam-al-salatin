@@ -14,9 +14,11 @@ import '../services/hero_catalog_repository.dart';
 class HeroKnowledgeLibraryScreen extends StatefulWidget {
   final VoidCallback? onToggleTheme;
   final bool isDarkMode;
+  final String? heroId;
 
   const HeroKnowledgeLibraryScreen({
     super.key,
+    this.heroId,
     this.onToggleTheme,
     this.isDarkMode = false,
   });
@@ -41,7 +43,17 @@ class _HeroKnowledgeLibraryScreenState
   @override
   void initState() {
     super.initState();
-    _loadData();
+    _loadData().then((_) {
+      if (!mounted || widget.heroId == null) return;
+      final hero = _heroes
+          .where(
+            (h) =>
+                h.heroId == widget.heroId &&
+                h.status == HeroPublishStatus.published,
+          )
+          .firstOrNull;
+      if (hero != null) _openHeroDetails(hero);
+    });
   }
 
   @override
@@ -98,8 +110,9 @@ class _HeroKnowledgeLibraryScreenState
       isScrollControlled: true,
       builder: (ctx) {
         final isDark = Theme.of(ctx).brightness == Brightness.dark;
-        final muted =
-            isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+        final muted = isDark
+            ? AppColors.darkTextSecondary
+            : AppColors.lightTextSecondary;
         return DraggableScrollableSheet(
           expand: false,
           initialChildSize: 0.78,
@@ -167,18 +180,24 @@ class _HeroKnowledgeLibraryScreenState
                     const Spacer(),
                     TextButton(
                       onPressed: () async {
-                        final nextOwned = ownership?.isOwned == true ? false : true;
-                        await HeroCatalogRepository.instance.savePlayerOwnership(
-                          PlayerHeroOwnership(
-                            heroId: hero.heroId,
-                            isOwned: nextOwned,
-                            updatedAtUtc: DateTime.now().toUtc(),
-                          ),
-                        );
+                        final nextOwned = ownership?.isOwned == true
+                            ? false
+                            : true;
+                        await HeroCatalogRepository.instance
+                            .savePlayerOwnership(
+                              PlayerHeroOwnership(
+                                heroId: hero.heroId,
+                                isOwned: nextOwned,
+                                updatedAtUtc: DateTime.now().toUtc(),
+                              ),
+                            );
                         if (ctx.mounted) Navigator.of(ctx).pop();
                         _loadData();
                       },
-                      child: const Text('تحديث الامتلاك', style: TextStyle(fontSize: 12)),
+                      child: const Text(
+                        'تحديث الامتلاك',
+                        style: TextStyle(fontSize: 12),
+                      ),
                     ),
                   ],
                 ),
@@ -196,7 +215,9 @@ class _HeroKnowledgeLibraryScreenState
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+                        color: isDark
+                            ? AppColors.darkBorder
+                            : AppColors.lightBorder,
                       ),
                     ),
                     child: Column(
@@ -247,7 +268,9 @@ class _HeroKnowledgeLibraryScreenState
                                         ),
                                         decoration: BoxDecoration(
                                           color: color.withValues(alpha: 0.1),
-                                          borderRadius: BorderRadius.circular(5),
+                                          borderRadius: BorderRadius.circular(
+                                            5,
+                                          ),
                                         ),
                                         child: Directionality(
                                           textDirection: TextDirection.ltr,
@@ -292,20 +315,34 @@ class _HeroKnowledgeLibraryScreenState
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) => AlertDialog(
-          title: const Text('إضافة بطل مرجعي', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          title: const Text(
+            'إضافة بطل مرجعي',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
                 controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'اسم البطل', isDense: true),
+                decoration: const InputDecoration(
+                  labelText: 'اسم البطل',
+                  isDense: true,
+                ),
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<HeroTroopCategory>(
                 initialValue: category,
-                decoration: const InputDecoration(labelText: 'التصنيف', isDense: true),
+                decoration: const InputDecoration(
+                  labelText: 'التصنيف',
+                  isDense: true,
+                ),
                 items: HeroTroopCategory.values
-                    .map((c) => DropdownMenuItem(value: c, child: Text(c.labelArabic)))
+                    .map(
+                      (c) => DropdownMenuItem(
+                        value: c,
+                        child: Text(c.labelArabic),
+                      ),
+                    )
                     .toList(),
                 onChanged: (v) {
                   if (v != null) setDlgState(() => category = v);
@@ -314,21 +351,41 @@ class _HeroKnowledgeLibraryScreenState
               const SizedBox(height: 8),
               DropdownButtonFormField<HeroRank?>(
                 initialValue: rank,
-                decoration: const InputDecoration(labelText: 'الرتبة (اختياري)', isDense: true),
+                decoration: const InputDecoration(
+                  labelText: 'الرتبة (اختياري)',
+                  isDense: true,
+                ),
                 items: [
-                  const DropdownMenuItem<HeroRank?>(value: null, child: Text('غير محددة')),
-                  ...HeroRank.values.map((r) => DropdownMenuItem(value: r, child: Text(r.label))),
+                  const DropdownMenuItem<HeroRank?>(
+                    value: null,
+                    child: Text('غير محددة'),
+                  ),
+                  ...HeroRank.values.map(
+                    (r) => DropdownMenuItem(value: r, child: Text(r.label)),
+                  ),
                 ],
                 onChanged: (v) => setDlgState(() => rank = v),
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<HeroPublishStatus>(
                 initialValue: status,
-                decoration: const InputDecoration(labelText: 'الحالة', isDense: true),
+                decoration: const InputDecoration(
+                  labelText: 'الحالة',
+                  isDense: true,
+                ),
                 items: const [
-                  DropdownMenuItem(value: HeroPublishStatus.draft, child: Text('مسودة')),
-                  DropdownMenuItem(value: HeroPublishStatus.preview, child: Text('معاينة')),
-                  DropdownMenuItem(value: HeroPublishStatus.published, child: Text('منشور')),
+                  DropdownMenuItem(
+                    value: HeroPublishStatus.draft,
+                    child: Text('مسودة'),
+                  ),
+                  DropdownMenuItem(
+                    value: HeroPublishStatus.preview,
+                    child: Text('معاينة'),
+                  ),
+                  DropdownMenuItem(
+                    value: HeroPublishStatus.published,
+                    child: Text('منشور'),
+                  ),
                 ],
                 onChanged: (v) {
                   if (v != null) setDlgState(() => status = v);
@@ -337,7 +394,10 @@ class _HeroKnowledgeLibraryScreenState
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('إلغاء')),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('إلغاء'),
+            ),
             ElevatedButton(
               onPressed: () => Navigator.of(ctx).pop(true),
               child: const Text('حفظ'),
@@ -359,10 +419,22 @@ class _HeroKnowledgeLibraryScreenState
           status: status,
           isPartialData: true,
           stages: const [
-            HeroStageDefinition(stageNumber: 1, stageTitleArabic: 'المرحلة الأولى'),
-            HeroStageDefinition(stageNumber: 2, stageTitleArabic: 'المرحلة الثانية'),
-            HeroStageDefinition(stageNumber: 3, stageTitleArabic: 'المرحلة الثالثة'),
-            HeroStageDefinition(stageNumber: 4, stageTitleArabic: 'المرحلة الرابعة'),
+            HeroStageDefinition(
+              stageNumber: 1,
+              stageTitleArabic: 'المرحلة الأولى',
+            ),
+            HeroStageDefinition(
+              stageNumber: 2,
+              stageTitleArabic: 'المرحلة الثانية',
+            ),
+            HeroStageDefinition(
+              stageNumber: 3,
+              stageTitleArabic: 'المرحلة الثالثة',
+            ),
+            HeroStageDefinition(
+              stageNumber: 4,
+              stageTitleArabic: 'المرحلة الرابعة',
+            ),
           ],
           updatedAtUtc: DateTime.now().toUtc(),
         ),
@@ -416,12 +488,18 @@ class _HeroKnowledgeLibraryScreenState
                       items: [
                         const DropdownMenuItem<HeroTroopCategory?>(
                           value: null,
-                          child: Text('جميع التصنيفات', style: TextStyle(fontSize: 12)),
+                          child: Text(
+                            'جميع التصنيفات',
+                            style: TextStyle(fontSize: 12),
+                          ),
                         ),
                         ...HeroTroopCategory.values.map(
                           (c) => DropdownMenuItem(
                             value: c,
-                            child: Text(c.labelArabic, style: const TextStyle(fontSize: 12)),
+                            child: Text(
+                              c.labelArabic,
+                              style: const TextStyle(fontSize: 12),
+                            ),
                           ),
                         ),
                       ],
@@ -444,12 +522,18 @@ class _HeroKnowledgeLibraryScreenState
                       items: [
                         const DropdownMenuItem<HeroRank?>(
                           value: null,
-                          child: Text('جميع الرتب', style: TextStyle(fontSize: 12)),
+                          child: Text(
+                            'جميع الرتب',
+                            style: TextStyle(fontSize: 12),
+                          ),
                         ),
                         ...HeroRank.values.map(
                           (r) => DropdownMenuItem(
                             value: r,
-                            child: Text(r.label, style: const TextStyle(fontSize: 12)),
+                            child: Text(
+                              r.label,
+                              style: const TextStyle(fontSize: 12),
+                            ),
                           ),
                         ),
                       ],
@@ -500,7 +584,10 @@ class _HeroKnowledgeLibraryScreenState
                                 '${hero.category.labelArabic}${hero.rank != null ? ' • ${hero.rank!.label}' : ''}${hero.isPartialData ? ' • بيانات جزئية' : ''}',
                                 style: const TextStyle(fontSize: 11.5),
                               ),
-                              trailing: const Icon(Icons.chevron_right, size: 18),
+                              trailing: const Icon(
+                                Icons.chevron_right,
+                                size: 18,
+                              ),
                               onTap: () => _openHeroDetails(hero),
                             ),
                           );

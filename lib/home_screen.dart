@@ -1,3 +1,7 @@
+import 'core/services/storage_scope_resolver.dart';
+import 'evolution/screens/hero_knowledge_library_screen.dart';
+import 'evolution/screens/unified_reference_catalog_screen.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -13,8 +17,6 @@ import 'core/services/internal_smart_search_service.dart';
 import 'core/services/supabase_auth_service.dart';
 import 'core/widgets/app_state_view.dart';
 import 'core/widgets/platform_top_header.dart';
-import 'evolution/screens/hero_knowledge_library_screen.dart';
-import 'evolution/screens/unified_reference_catalog_screen.dart';
 import 'features/screens/permission_center_screen.dart';
 import 'features/screens/unified_leaderboard_screen.dart';
 import 'kingdom/screens/kingdom_owner_dashboard_screen.dart';
@@ -90,8 +92,8 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       } catch (_) {}
 
-      final dynamicItems =
-          await InternalSmartSearchService.instance.loadDynamicEvolutionItems();
+      final dynamicItems = await InternalSmartSearchService.instance
+          .loadDynamicEvolutionItems();
 
       if (mounted) {
         setState(() {
@@ -108,6 +110,94 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  final _search = InternalSmartSearchService.instance;
+  String get _scope {
+    final session = SupabaseAuthService.instance.currentSession;
+    return StorageScopeResolver().buildKingdomKey(
+      'search_${session.primaryRole.name}',
+      kingdomNumber: ActiveKingdomService.instance.activeKingdomNumber,
+      overrideUserId: session.userId,
+    );
+  }
+
+  bool _historyOpen = false;
+  List<Map<String, dynamic>> _history = [];
+  String? _loadedScope;
+  Future<void> _loadHistory() async {
+    final scope = _scope;
+    final rows = await _search.getHistoryForAccount(scope, limit: 50);
+    final items = await _search.loadDynamicEvolutionItems();
+    if (!mounted || scope != _scope) return;
+    setState(() {
+      _history = rows;
+      _loadedScope = scope;
+      _historyOpen = true;
+      _dynamicItems = items;
+    });
+  }
+
+  Widget _historyPanel(AppRole role) {
+    final frequent = [..._history]
+      ..sort((a, b) => (b['count'] as int).compareTo(a['count']));
+    Widget row(Map<String, dynamic> e, {SmartSearchItem? item}) {
+      final query = e['query'] as String;
+      return ListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        title: Text(
+          item?.title ?? query,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: IconButton(
+          icon: const Icon(Icons.close, size: 16),
+          tooltip: 'حذف',
+          onPressed: () async {
+            if (_loadedScope != _scope) return;
+            await _search.deleteHistoryEntry(_scope, _history.indexOf(e));
+            await _loadHistory();
+          },
+        ),
+        onTap: () {
+          if (item != null) {
+            _openSearchResult(item);
+            return;
+          }
+          _searchCtrl.text = query;
+          _onSearchChanged(query, role);
+        },
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Expanded(child: Text('آخر عمليات البحث')),
+            TextButton(
+              onPressed: () async {
+                await _search.clearHistoryForAccount(_scope);
+                await _loadHistory();
+              },
+              child: const Text('مسح الكل'),
+            ),
+          ],
+        ),
+        for (final e in _history.take(4)) row(e),
+        if (frequent.any((e) => e['count'] > 1)) const Text('الأكثر استخدامًا'),
+        for (final e in frequent.where((e) => e['count'] > 1).take(3)) row(e),
+        if (_history.any((e) => e['openedItemId'] != null))
+          const Text('آخر العناصر المفتوحة'),
+        for (final e
+            in _history.where((e) => e['openedItemId'] != null).take(4))
+          if (_search.resolvePublished(e['openedItemId'], role, _dynamicItems)
+              case final item?)
+            row(e, item: item),
+      ],
+    );
+  }
+
   void _onSearchChanged(String value, AppRole role) {
     _searchDebounce?.cancel();
     if (value.trim().isEmpty) {
@@ -117,7 +207,11 @@ class _HomeScreenState extends State<HomeScreen> {
       });
       return;
     }
-    _searchDebounce = Timer(const Duration(milliseconds: 220), () {
+    _searchDebounce = Timer(const Duration(milliseconds: 220), () async {
+      final scope = _scope;
+      final items = await _search.loadDynamicEvolutionItems();
+      if (!mounted || _searchCtrl.text != value || scope != _scope) return;
+      _dynamicItems = items;
       if (!mounted) return;
       final results = InternalSmartSearchService.instance.search(
         value,
@@ -131,7 +225,26 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  void _openSearchResult(SmartSearchItem item) {
+  Future<void> _openSearchResult(SmartSearchItem item) async {
+    final scope = _scope;
+    final current = await _search.loadDynamicEvolutionItems();
+    if (!mounted ||
+        scope != _scope ||
+        _search.resolvePublished(
+              item.id,
+              SupabaseAuthService.instance.currentSession.primaryRole,
+              current,
+            ) ==
+            null) {
+      return;
+    }
+    await _search.recordSearchInteraction(
+      accountId: scope,
+      query: _searchCtrl.text.trim().isEmpty ? item.title : _searchCtrl.text,
+      openedItemId: item.id,
+    );
+    if (!mounted || scope != _scope) return;
+    setState(() => _historyOpen = false);
     FocusScope.of(context).unfocus();
     final session = SupabaseAuthService.instance.currentSession;
     final activeKd =
@@ -194,6 +307,24 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       case SmartSearchDestinationType.utilityScreen:
         switch (item.targetKey) {
+          case 'hero_detail':
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) =>
+                    HeroKnowledgeLibraryScreen(heroId: item.id.substring(5)),
+              ),
+            );
+            return;
+          case 'ref_detail':
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) =>
+                    UnifiedReferenceCatalogScreen(itemId: item.id.substring(4)),
+              ),
+            );
+            return;
           case 'permissions':
             Navigator.of(context).push(
               MaterialPageRoute(
@@ -212,9 +343,7 @@ class _HomeScreenState extends State<HomeScreen> {
             );
           case 'backup':
             Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => const BackupRestoreScreen(),
-              ),
+              MaterialPageRoute(builder: (_) => const BackupRestoreScreen()),
             );
           case 'notifications':
             Navigator.of(context).push(
@@ -319,8 +448,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final isDark = theme.brightness == Brightness.dark;
     final cardBg = isDark ? AppColors.darkSurface : AppColors.lightSurface;
     final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
-    final textMuted =
-        isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+    final textMuted = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.lightTextSecondary;
 
     return Scaffold(
       appBar: PlatformTopHeader(
@@ -329,6 +459,45 @@ class _HomeScreenState extends State<HomeScreen> {
         isDarkMode: widget.isDarkMode,
         onGlobalHome: () => widget.onNavigateTab?.call(2),
         extraActions: [
+          ValueListenableBuilder<UserSessionState>(
+            valueListenable: SupabaseAuthService.instance.sessionNotifier,
+            builder: (context, s, _) {
+              if (!s.isAuthenticated || s.accountStatus != AccountStatus.active) {
+                return const SizedBox.shrink();
+              }
+              final owner = s.primaryRole == AppRole.owner;
+              if (!owner && s.primaryRole != AppRole.assistantCoordinator) {
+                return const SizedBox.shrink();
+              }
+              return IconButton(
+                key: Key(
+                  owner
+                      ? 'open_owner_dashboard_btn'
+                      : 'open_assistant_matrix_btn',
+                ),
+                tooltip: owner ? 'لوحة المالك' : 'مصفوفة المساعد',
+                icon: Icon(
+                  owner
+                      ? Icons.admin_panel_settings_outlined
+                      : Icons.shield_outlined,
+                ),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => owner
+                        ? OwnerDashboardScreen(
+                            onToggleTheme: widget.onToggleTheme,
+                            isDarkMode: widget.isDarkMode,
+                          )
+                        : AssistantWarMatrixScreen(
+                            onToggleTheme: widget.onToggleTheme,
+                            isDarkMode: widget.isDarkMode,
+                          ),
+                  ),
+                ),
+              );
+            },
+          ),
           Stack(
             alignment: Alignment.center,
             children: [
@@ -402,65 +571,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   vertical: 16,
                 ),
                 children: [
-                  // بوابات الأدوار الحصرية (تظهر فقط لـ Owner أو AssistantCoordinator)
-                  ValueListenableBuilder<UserSessionState>(
-                    valueListenable: SupabaseAuthService.instance.sessionNotifier,
-                    builder: (context, session, _) {
-                      if (!session.isAuthenticated ||
-                          session.accountStatus != AccountStatus.active) {
-                        return const SizedBox.shrink();
-                      }
-                      if (session.primaryRole == AppRole.owner) {
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: _buildRolePortalBanner(
-                            key: const Key('open_owner_dashboard_btn'),
-                            title: 'لوحة قيادة مالك النظام',
-                            icon: Icons.admin_panel_settings_outlined,
-                            onTap: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => OwnerDashboardScreen(
-                                    onToggleTheme: widget.onToggleTheme,
-                                    isDarkMode: widget.isDarkMode,
-                                  ),
-                                ),
-                              );
-                            },
-                            cardBg: cardBg,
-                            borderColor: borderColor,
-                          ),
-                        );
-                      }
-                      if (session.primaryRole == AppRole.assistantCoordinator) {
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: _buildRolePortalBanner(
-                            key: const Key('open_assistant_matrix_btn'),
-                            title: 'مصفوفة الحرب التكتيكية للمساعدين',
-                            icon: Icons.shield_outlined,
-                            onTap: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => AssistantWarMatrixScreen(
-                                    onToggleTheme: widget.onToggleTheme,
-                                    isDarkMode: widget.isDarkMode,
-                                  ),
-                                ),
-                              );
-                            },
-                            cardBg: cardBg,
-                            borderColor: borderColor,
-                          ),
-                        );
-                      }
-                      return const SizedBox.shrink();
-                    },
-                  ),
-
                   // 1. البحث الذكي الداخلي
                   ValueListenableBuilder<UserSessionState>(
-                    valueListenable: SupabaseAuthService.instance.sessionNotifier,
+                    valueListenable:
+                        SupabaseAuthService.instance.sessionNotifier,
                     builder: (context, session, _) {
                       return _buildSmartSearchBox(
                         role: session.primaryRole,
@@ -501,45 +615,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildRolePortalBanner({
-    required Key key,
-    required String title,
-    required IconData icon,
-    required VoidCallback onTap,
-    required Color cardBg,
-    required Color borderColor,
-  }) {
-    return InkWell(
-      key: key,
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        decoration: BoxDecoration(
-          color: cardBg,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: borderColor),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, color: AppColors.lightPrimary, size: 20),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            const Icon(Icons.chevron_right, size: 18),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildSmartSearchBox({
     required AppRole role,
     required Color cardBg,
@@ -552,6 +627,15 @@ class _HomeScreenState extends State<HomeScreen> {
         TextField(
           key: const Key('home_smart_search_field'),
           controller: _searchCtrl,
+          onTap: _loadHistory,
+          onSubmitted: (q) async {
+            if (q.trim().isNotEmpty) {
+              await _search.recordSearchInteraction(
+                accountId: _scope,
+                query: q,
+              );
+            }
+          },
           textInputAction: TextInputAction.search,
           onChanged: (v) => _onSearchChanged(v, role),
           decoration: InputDecoration(
@@ -570,6 +654,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 : null,
           ),
         ),
+        if (_historyOpen &&
+            _loadedScope == _scope &&
+            _history.isNotEmpty &&
+            _searchCtrl.text.isEmpty)
+          _historyPanel(role),
         if (_hasSearched) ...[
           const SizedBox(height: 8),
           Material(
@@ -593,10 +682,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: _searchResults.length,
-                    separatorBuilder: (_, _) => Divider(
-                      height: 1,
-                      color: borderColor,
-                    ),
+                    separatorBuilder: (_, _) =>
+                        Divider(height: 1, color: borderColor),
                     itemBuilder: (context, idx) {
                       final item = _searchResults[idx];
                       return ListTile(
@@ -639,8 +726,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final displayName = p.playerName.trim().isNotEmpty
         ? p.playerName.trim()
         : (session.email.isNotEmpty
-            ? session.email.split('@').first
-            : 'اللاعب');
+              ? session.email.split('@').first
+              : 'اللاعب');
     final uidText = p.playerUid.trim().isNotEmpty ? p.playerUid.trim() : '—';
     final hasPrestige = p.prestigeLevel != null && p.prestigeLevel! > 0;
     final levelLabel = hasPrestige ? 'الهيبة' : 'القلعة';

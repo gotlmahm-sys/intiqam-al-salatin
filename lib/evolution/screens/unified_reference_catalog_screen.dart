@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/services/supabase_auth_service.dart';
 import '../../core/widgets/app_state_view.dart';
 import '../../rbac/models/rbac_models.dart';
-import '../../theme.dart';
+
 import '../models/hero_catalog_models.dart';
 import '../models/unified_reference_catalog.dart';
 
@@ -13,9 +13,11 @@ import '../models/unified_reference_catalog.dart';
 class UnifiedReferenceCatalogScreen extends StatefulWidget {
   final VoidCallback? onToggleTheme;
   final bool isDarkMode;
+  final String? itemId;
 
   const UnifiedReferenceCatalogScreen({
     super.key,
+    this.itemId,
     this.onToggleTheme,
     this.isDarkMode = false,
   });
@@ -29,240 +31,241 @@ class _UnifiedReferenceCatalogScreenState
     extends State<UnifiedReferenceCatalogScreen> {
   final _repo = UnifiedReferenceCatalogRepository.instance;
   bool _loading = true;
-  bool _hasWeapons = false;
-  bool _hasCards = false;
-  List<UnifiedReferenceItem> _items = [];
-  ReferenceDomainType _selectedDomain = ReferenceDomainType.weapon;
 
-  bool get _isOwner =>
-      SupabaseAuthService.instance.currentSession.primaryRole == AppRole.owner;
+  List<UnifiedReferenceItem> _items = [];
+  String? _selected;
+  bool get _isOwner {
+    final s = SupabaseAuthService.instance.currentSession;
+    return s.isAuthenticated &&
+        s.accountStatus == AccountStatus.active &&
+        s.primaryRole == AppRole.owner;
+  }
 
   @override
   void initState() {
     super.initState();
-    _loadData();
+    _load();
   }
 
-  Future<void> _loadData() async {
-    setState(() => _loading = true);
-    final hasW = await _repo.hasPublishedContent(ReferenceDomainType.weapon);
-    final hasC = await _repo.hasPublishedContent(
-      ReferenceDomainType.superSkillCard,
+  Future<void> _load() async {
+    final owner = _isOwner;
+    final items = await _repo.getItems(
+      publishedOnly: !owner || widget.itemId != null,
     );
-    final items = await _repo.getItems(publishedOnly: !_isOwner);
-
-    if (!_isOwner) {
-      if (!hasW && hasC) {
-        _selectedDomain = ReferenceDomainType.superSkillCard;
-      } else if (hasW) {
-        _selectedDomain = ReferenceDomainType.weapon;
-      }
-    }
-
-    if (mounted) {
-      setState(() {
-        _hasWeapons = hasW;
-        _hasCards = hasC;
-        _items = items;
-        _loading = false;
-      });
-    }
+    if (!mounted || owner != _isOwner) return;
+    setState(() {
+      _items = items
+          .where((e) => widget.itemId == null || e.itemId == widget.itemId)
+          .toList();
+      _loading = false;
+    });
   }
 
-  Future<void> _ownerAddItemDialog() async {
-    final nameCtrl = TextEditingController();
-    var domain = _selectedDomain;
-    HeroRank? rank = HeroRank.sss;
-    var status = HeroPublishStatus.published;
-
-    final ok = await showDialog<bool>(
+  static const labels = {
+    ReferenceDomainType.weapon: 'الأسلحة',
+    ReferenceDomainType.superSkillCard: 'بطاقات المهارة الخارقة',
+    ReferenceDomainType.powerSource: 'مصادر القوة',
+  };
+  Future<void> _edit([UnifiedReferenceItem? item]) async {
+    if (!_isOwner) return;
+    final form = GlobalKey<FormState>();
+    var name = item?.nameArabic ?? '';
+    var category = item?.domainLabel ?? _selected ?? '';
+    var rank = item?.rank;
+    final metadata = {...?item?.metadata};
+    final status = await showDialog<HeroPublishStatus>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          title: const Text('إضافة عنصر مرجعي', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<ReferenceDomainType>(
-                initialValue: domain,
-                decoration: const InputDecoration(labelText: 'المجال', isDense: true),
-                items: const [
-                  DropdownMenuItem(value: ReferenceDomainType.weapon, child: Text('الأسلحة')),
-                  DropdownMenuItem(value: ReferenceDomainType.superSkillCard, child: Text('بطاقات المهارة الخارقة')),
+        builder: (ctx, update) => AlertDialog(
+          title: Text(item == null ? 'إضافة معلومة' : 'تحرير المعلومة'),
+          content: SingleChildScrollView(
+            child: Form(
+              key: form,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    initialValue: category,
+                    decoration: const InputDecoration(
+                      labelText: 'الفئة',
+                      helperText: 'اكتب اسمًا جديدًا لإنشاء فئة',
+                    ),
+                    onChanged: (v) => update(() => category = v.trim()),
+                    validator: (v) => category.isEmpty ? 'حدد الفئة' : null,
+                  ),
+                  TextFormField(
+                    initialValue: name,
+                    decoration: const InputDecoration(labelText: 'الاسم'),
+                    onChanged: (v) => name = v.trim(),
+                    validator: (v) => name.isEmpty ? 'أدخل الاسم' : null,
+                  ),
+                  if (category == labels[ReferenceDomainType.superSkillCard])
+                    DropdownButtonFormField<HeroRank>(
+                      initialValue: rank,
+                      decoration: const InputDecoration(
+                        labelText: 'الرتبة الاختيارية',
+                      ),
+                      items: [
+                        for (final r in HeroRank.values)
+                          DropdownMenuItem(value: r, child: Text(r.label)),
+                      ],
+                      onChanged: (v) => rank = v,
+                    ),
+                  for (final k in [
+                    'الوصف',
+                    'المصدر',
+                    'الخبير',
+                    'الأسماء البديلة',
+                    'شروط التفعيل',
+                  ])
+                    TextFormField(
+                      initialValue: metadata[k]?.toString(),
+                      maxLines: null,
+                      decoration: InputDecoration(labelText: k),
+                      onChanged: (v) {
+                        if (v.trim().isEmpty) {
+                          metadata.remove(k);
+                        } else {
+                          metadata[k] = v.trim();
+                        }
+                      },
+                    ),
                 ],
-                onChanged: (v) {
-                  if (v != null) setDlg(() => domain = v);
-                },
               ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'الاسم', isDense: true),
-              ),
-              if (domain == ReferenceDomainType.superSkillCard) ...[
-                const SizedBox(height: 8),
-                DropdownButtonFormField<HeroRank?>(
-                  initialValue: rank,
-                  decoration: const InputDecoration(labelText: 'الرتبة', isDense: true),
-                  items: HeroRank.values
-                      .map((r) => DropdownMenuItem(value: r, child: Text(r.label)))
-                      .toList(),
-                  onChanged: (v) => setDlg(() => rank = v),
-                ),
-              ],
-              const SizedBox(height: 8),
-              DropdownButtonFormField<HeroPublishStatus>(
-                initialValue: status,
-                decoration: const InputDecoration(labelText: 'حالة النشر', isDense: true),
-                items: const [
-                  DropdownMenuItem(value: HeroPublishStatus.draft, child: Text('مسودة')),
-                  DropdownMenuItem(value: HeroPublishStatus.published, child: Text('منشور')),
-                ],
-                onChanged: (v) {
-                  if (v != null) setDlg(() => status = v);
-                },
-              ),
-            ],
+            ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إلغاء'),
+            ),
+            for (final e in {
+              HeroPublishStatus.draft: 'مسودة',
+              HeroPublishStatus.preview: 'معاينة',
+              HeroPublishStatus.published: 'نشر',
+              if (item != null) HeroPublishStatus.archived: 'أرشفة',
+            }.entries)
+              TextButton(
+                onPressed: () {
+                  if (form.currentState!.validate()) Navigator.pop(ctx, e.key);
+                },
+                child: Text(e.value),
+              ),
           ],
         ),
       ),
     );
-
-    final name = nameCtrl.text.trim();
-    WidgetsBinding.instance.addPostFrameCallback((_) => nameCtrl.dispose());
-    if (ok == true && name.isNotEmpty) {
-      await _repo.saveItem(
-        UnifiedReferenceItem(
-          itemId: '${domain.name}_${DateTime.now().millisecondsSinceEpoch}',
-          domainType: domain,
-          nameArabic: name,
-          rank: domain == ReferenceDomainType.superSkillCard ? rank : null,
-          weaponPaths: domain == ReferenceDomainType.weapon
-              ? WeaponUpgradePath.values
-              : const [],
-          status: status,
-          updatedAtUtc: DateTime.now().toUtc(),
-        ),
-      );
-      _loadData();
-    }
+    if (status == null || !mounted || !_isOwner) return;
+    final type =
+        labels.entries.where((e) => e.value == category).firstOrNull?.key ??
+        ReferenceDomainType.custom;
+    final now = DateTime.now().toUtc();
+    await _repo.saveItem(
+      UnifiedReferenceItem(
+        itemId: item?.itemId ?? now.microsecondsSinceEpoch.toString(),
+        domainType: type,
+        nameArabic: name,
+        categoryLabel: category,
+        metadata: metadata,
+        rank: type == ReferenceDomainType.superSkillCard ? rank : null,
+        versionNumber: (item?.versionNumber ?? 0) + 1,
+        status: status,
+        updatedAtUtc: now,
+        imageUrl: item?.imageUrl,
+        maxLevel: item?.maxLevel,
+        maxStars: item?.maxStars,
+        weaponPaths: item?.weaponPaths ?? const [],
+      ),
+    );
+    _selected = category;
+    await _load();
   }
 
   @override
   Widget build(BuildContext context) {
-    final showWeaponsTab = _isOwner || _hasWeapons;
-    final showCardsTab = _isOwner || _hasCards;
-    final filtered = _items
-        .where((i) => i.domainType == _selectedDomain)
-        .toList();
-
+    final items = _items.where(
+      (e) => _isOwner || e.status == HeroPublishStatus.published,
+    );
+    final categories = {
+      if (_isOwner && widget.itemId == null) ...labels.values,
+      ...items.map((e) => e.domainLabel),
+    };
+    final current = categories.contains(_selected)
+        ? _selected
+        : categories.firstOrNull;
+    final rows = items.where((e) => e.domainLabel == current).toList();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('الأسلحة وبطاقات المهارة'),
+        title: const Text('معلومات التطوير'),
         actions: [
           if (_isOwner)
             IconButton(
               key: const Key('owner_add_ref_item_btn'),
-              tooltip: 'إضافة سلاح أو بطاقة',
+              tooltip: 'إضافة معلومة أو فئة',
               icon: const Icon(Icons.add),
-              onPressed: _ownerAddItemDialog,
+              onPressed: () => _edit(),
             ),
         ],
       ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: _loading
-              ? const AppStateView(
-                  state: AppViewState.loading,
-                  title: 'جاري تحميل المحتوى المرجعي...',
-                )
-              : (!showWeaponsTab && !showCardsTab)
-              ? const AppStateView(
-                  state: AppViewState.empty,
-                  title: 'لا يوجد محتوى منشور حالياً',
-                  message:
-                      'تظهر تبويبات الأسلحة والبطاقات تلقائياً عند نشر أول محتوى معتمد من صاحب المنصة.',
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        if (showWeaponsTab)
-                          ChoiceChip(
-                            key: const Key('ref_tab_weapons'),
-                            label: const Text('الأسلحة'),
-                            selected:
-                                _selectedDomain == ReferenceDomainType.weapon,
-                            onSelected: (_) => setState(
-                              () => _selectedDomain = ReferenceDomainType.weapon,
-                            ),
+      body: _loading
+          ? const AppStateView(
+              state: AppViewState.loading,
+              title: 'تحميل المعلومات',
+            )
+          : SafeArea(
+              child: ListView(
+                padding: const EdgeInsets.all(14),
+                children: [
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final label in categories)
+                        ChoiceChip(
+                          key: ValueKey(
+                            label == labels[ReferenceDomainType.weapon]
+                                ? 'ref_tab_weapons'
+                                : label ==
+                                      labels[ReferenceDomainType.superSkillCard]
+                                ? 'ref_tab_cards'
+                                : 'domain_$label',
                           ),
-                        if (showCardsTab)
-                          ChoiceChip(
-                            key: const Key('ref_tab_cards'),
-                            label: const Text('البطاقات'),
-                            selected:
-                                _selectedDomain ==
-                                ReferenceDomainType.superSkillCard,
-                            onSelected: (_) => setState(
-                              () => _selectedDomain =
-                                  ReferenceDomainType.superSkillCard,
-                            ),
-                          ),
-                      ],
+                          label: Text(label),
+                          selected: current == label,
+                          onSelected: (_) => setState(() => _selected = label),
+                        ),
+                    ],
+                  ),
+                  if (rows.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(20),
+                      child: Text('لا توجد معلومات منشورة هنا بعد'),
                     ),
-                    const SizedBox(height: 10),
-                    Expanded(
-                      child: filtered.isEmpty
-                          ? const AppStateView(
-                              state: AppViewState.empty,
-                              title: 'لا توجد عناصر في هذا القسم بعد',
-                            )
-                          : ListView.separated(
-                              itemCount: filtered.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(height: 8),
-                              itemBuilder: (ctx, idx) {
-                                final item = filtered[idx];
-                                return Card(
-                                  child: ListTile(
-                                    leading: Icon(
-                                      item.domainType ==
-                                              ReferenceDomainType.weapon
-                                          ? Icons.hardware_outlined
-                                          : Icons.style_outlined,
-                                      color: AppColors.lightPrimary,
-                                    ),
-                                    title: Text(
-                                      item.nameArabic,
-                                      style: const TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    subtitle: Text(
-                                      item.domainType ==
-                                              ReferenceDomainType.weapon
-                                          ? 'مسارات التطوير: ${item.weaponPaths.map((p) => p.labelArabic).join(' • ')}'
-                                          : 'رتبة: ${item.rank?.label ?? '—'}',
-                                      style: const TextStyle(fontSize: 11.5),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
+                  for (final row in rows)
+                    Card(
+                      child: ListTile(
+                        title: Text(row.nameArabic),
+                        subtitle: Text(
+                          [
+                            if (row.rank != null) row.rank!.label,
+                            ...row.weaponPaths.map((p) => p.labelArabic),
+                            for (final e in row.metadata.entries)
+                              '${e.key} • ${e.value}',
+                            if (_isOwner)
+                              'إصدار ${row.versionNumber} • ${const {HeroPublishStatus.published: "منشور", HeroPublishStatus.archived: "مؤرشف", HeroPublishStatus.preview: "معاينة", HeroPublishStatus.draft: "مسودة"}[row.status]}',
+                          ].join('\n'),
+                        ),
+                        trailing: _isOwner
+                            ? IconButton(
+                                tooltip: 'تحرير',
+                                onPressed: () => _edit(row),
+                                icon: const Icon(Icons.edit_outlined),
+                              )
+                            : null,
+                      ),
                     ),
-                  ],
-                ),
-        ),
-      ),
+                ],
+              ),
+            ),
     );
   }
 }
