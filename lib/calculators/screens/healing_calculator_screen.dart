@@ -139,22 +139,31 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
 
   int _speedupTierToSeconds(String tier) {
     switch (tier) {
+      case 'm1':
       case '1m':
         return 60;
+      case 'm5':
       case '5m':
         return 300;
+      case 'm15':
       case '15m':
         return 900;
+      case 'm30':
       case '30m':
         return 1800;
+      case 'h1':
       case '1h':
         return 3600;
+      case 'h2':
       case '2h':
         return 7200;
+      case 'h8':
       case '8h':
         return 28800;
+      case 'h12':
       case '12h':
         return 43200;
+      case 'h24':
       case '24h':
         return 86400;
       default:
@@ -755,7 +764,7 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
                   onChanged: (_) => _recalculate(),
                   decoration: const InputDecoration(
                     labelText: 'عدد المصابين المطلوب علاجهم',
-                    hintText: 'مثال: 5000',
+
                     border: OutlineInputBorder(),
                     prefixIcon: Icon(Icons.personal_injury_outlined),
                     isDense: true,

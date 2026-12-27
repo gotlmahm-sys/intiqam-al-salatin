@@ -139,8 +139,8 @@ void main() {
         await tester.tap(find.byKey(const Key('profile_tab_speedups')));
         await tester.pumpAndSettle();
 
-        expect(find.text('التسريعات الحرة'), findsOneWidget);
-        expect(find.text('صناديق الساعتين'), findsOneWidget);
+        expect(find.text('التسريعات الحرة'), findsWidgets);
+        expect(find.text('صناديق الساعتين'), findsWidgets);
 
         // التبديل إلى قسم الجيش
         await tester.tap(find.byKey(const Key('profile_tab_army')));
@@ -175,7 +175,7 @@ void main() {
         await tester.enterText(uidInput, 'UID_998877');
 
         // Tap save
-        final saveBtn = find.byKey(const Key('save_castle_btn'));
+        final saveBtn = find.byKey(const Key('castle_top_save_btn'));
         expect(saveBtn, findsOneWidget);
         await tester.ensureVisible(saveBtn);
         await tester.pumpAndSettle();

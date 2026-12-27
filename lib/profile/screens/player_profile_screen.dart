@@ -345,68 +345,19 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
             constraints: const BoxConstraints(maxWidth: 760),
             child: Column(
               children: [
-                // شريط الأقسام الأربعة الثابت فقط في أعلى الشاشة + زر Workflow الموحد
-                Row(
-                  children: [
-                    Expanded(child: _buildTopFourTabsBar(isDark)),
-                    IconButton(
-                      key: const Key('profile_leaderboard_btn'),
-                      tooltip: 'الترتيب الموحد',
-                      icon: const Icon(Icons.leaderboard_outlined, size: 20),
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => UnifiedLeaderboardScreen(
-                              onToggleTheme: widget.onToggleTheme,
-                              isDarkMode: widget.isDarkMode,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    IconButton(
-                      key: const Key('profile_personal_progress_btn'),
-                      tooltip: 'التطور الشخصي وسجل التغييرات',
-                      icon: const Icon(Icons.timeline, size: 20),
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => PersonalProgressScreen(
-                              onToggleTheme: widget.onToggleTheme,
-                              isDarkMode: widget.isDarkMode,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    WorkflowActionMenu(
-                      featureKeys: [
-                        const [
-                          'player_castle',
-                          'player_resources',
-                          'player_speedups',
-                          'player_troops',
-                        ][_activeSection.clamp(0, 3)],
-                      ],
-                      viewerUserId: SupabaseAuthService.instance.currentSession.userId.isNotEmpty
-                          ? SupabaseAuthService.instance.currentSession.userId
-                          : 'local_player',
-                      viewerUserName: _profile?.castleName ?? 'اللاعب',
-                      viewerRole: ActiveKingdomService.instance.activeRole ??
-                          SupabaseAuthService.instance.currentSession.primaryRole,
-                      kingdomNumber: ActiveKingdomService.instance.activeKingdomNumber ?? 1205,
-                      targetOwnerUserId: SupabaseAuthService.instance.currentSession.userId.isNotEmpty
-                          ? SupabaseAuthService.instance.currentSession.userId
-                          : 'local_player',
-                      targetOwnerName: _profile?.castleName ?? 'اللاعب',
-                    ),
-                  ],
-                ),
+                // شريط الأقسام الخمسة المتساوي العرض في أعلى الشاشة دون ازدحام أيقونات
+                _buildTopFourTabsBar(isDark),
                 const Divider(height: 1),
                 Expanded(
                   child: _isLoading || _profile == null
                       ? const Center(child: CircularProgressIndicator())
-                      : _buildActiveSection(),
+                      : Column(
+                          children: [
+                            Expanded(child: _buildActiveSection()),
+                            if (_activeSection != 4)
+                              _buildFeatureFooterActions(isDark),
+                          ],
+                        ),
                 ),
               ],
             ),
@@ -471,19 +422,21 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                   decoration: BoxDecoration(
                     color: isSelected
                         ? (isDark
-                              ? const Color(0xFFBFDBFE)
-                              : const Color(0xFFDCEEFF))
+                              ? const Color(0xFF1A2D4A)
+                              : AppColors.lightPrimarySoft)
                         : (isDark
                               ? AppColors.darkSurface
                               : AppColors.lightSurface),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
                       color: isSelected
-                          ? const Color(0xFF2B7DE9)
+                          ? (isDark
+                                ? const Color(0xFF5A9DF2)
+                                : AppColors.lightPrimary)
                           : (isDark
                                 ? AppColors.darkBorder
                                 : AppColors.lightBorder),
-                      width: isSelected ? 1.8 : 1.0,
+                      width: isSelected ? 1.6 : 1.0,
                     ),
                   ),
                   child: Column(
@@ -492,12 +445,14 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                     children: [
                       Icon(
                         item.icon,
-                        size: 20,
+                        size: 18,
                         color: isSelected
-                            ? const Color(0xFF0F172A)
-                            : (isDark
+                            ? (isDark
                                   ? Colors.white
-                                  : const Color(0xFF1E293B)),
+                                  : AppColors.lightPrimary)
+                            : (isDark
+                                  ? AppColors.darkTextPrimary
+                                  : AppColors.lightTextPrimary),
                       ),
                       const SizedBox(height: 3),
                       Text(
@@ -505,15 +460,17 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 11.5,
                           fontWeight: isSelected
                               ? FontWeight.w800
                               : FontWeight.w600,
                           color: isSelected
-                              ? const Color(0xFF0F172A)
-                              : (isDark
+                              ? (isDark
                                     ? Colors.white
-                                    : const Color(0xFF1E293B)),
+                                    : AppColors.lightPrimary)
+                              : (isDark
+                                    ? AppColors.darkTextPrimary
+                                    : AppColors.lightTextPrimary),
                         ),
                       ),
                     ],
@@ -523,6 +480,92 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
             ),
           );
         }).toList(),
+      ),
+    );
+  }
+
+  Widget _buildFeatureFooterActions(bool isDark) {
+    final featureKey = const [
+      'player_castle',
+      'player_resources',
+      'player_speedups',
+      'player_troops',
+    ][_activeSection.clamp(0, 3)];
+    final uid = SupabaseAuthService.instance.currentSession.userId.isNotEmpty
+        ? SupabaseAuthService.instance.currentSession.userId
+        : 'local_player';
+    final name = _profile?.castleName ?? 'اللاعب';
+    final role =
+        ActiveKingdomService.instance.activeRole ??
+        SupabaseAuthService.instance.currentSession.primaryRole;
+    final kd = ActiveKingdomService.instance.activeKingdomNumber ?? 1205;
+
+    return Container(
+      key: const Key('profile_feature_footer_actions'),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+        border: Border(
+          top: BorderSide(
+            color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+          ),
+        ),
+      ),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        alignment: WrapAlignment.spaceEvenly,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          OutlinedButton.icon(
+            key: const Key('profile_leaderboard_btn'),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => UnifiedLeaderboardScreen(
+                    onToggleTheme: widget.onToggleTheme,
+                    isDarkMode: widget.isDarkMode,
+                  ),
+                ),
+              );
+            },
+            icon: const Icon(Icons.leaderboard_outlined, size: 16),
+            label: const Text('الترتيب بالمملكة', style: TextStyle(fontSize: 12)),
+          ),
+          OutlinedButton.icon(
+            key: const Key('profile_personal_progress_btn'),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => PersonalProgressScreen(
+                    onToggleTheme: widget.onToggleTheme,
+                    isDarkMode: widget.isDarkMode,
+                  ),
+                ),
+              );
+            },
+            icon: const Icon(Icons.timeline, size: 16),
+            label: const Text('الإحصائيات والسجل', style: TextStyle(fontSize: 12)),
+          ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              WorkflowActionMenu(
+                featureKeys: [featureKey],
+                viewerUserId: uid,
+                viewerUserName: name,
+                viewerRole: role,
+                kingdomNumber: kd,
+                targetOwnerUserId: uid,
+                targetOwnerName: name,
+              ),
+              const Text(
+                'المشاركة والمقارنة',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

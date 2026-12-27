@@ -731,15 +731,7 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // 1. الملخص اللحظي أعلى المدخلات (فصل المباشر+الحقيبة عن الشامل للصناديق)
-                        const CompactSectionHeader(
-                          title: 'ملخص الموارد اللحظي',
-                          subtitle: 'يتحدث فورياً أثناء الإدخال دون حفظ تلقائي',
-                        ),
-                        _buildLiveResourcesSummaryTable(),
-                        const SizedBox(height: 10),
-
-                        // 2. شريط الإجراءات المضغوط
+                        // 1. أعلى الشاشة: الإعدادات ووحدات الإدخال والوظائف المرتبطة بالميزة
                         Wrap(
                           spacing: 8,
                           runSpacing: 8,
@@ -766,7 +758,7 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
                         ),
                         const SizedBox(height: 10),
 
-                        // 3. جدول الإدخال المضغوط (من اليمين: المورد | مباشر | الحقيبة)
+                        // 2. منتصف الشاشة: جدول الإدخال المضغوط (المباشر | الحقيبة)
                         _buildCompactResourcesInputTable(context),
                         const SizedBox(height: 14),
 
@@ -786,6 +778,14 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
                               : const Icon(Icons.save_outlined, size: 18),
                           label: const Text('حفظ الموارد'),
                         ),
+                        const SizedBox(height: 16),
+
+                        // 3. أسفل الشاشة: جدول الإجماليات والملخص اللحظي
+                        const CompactSectionHeader(
+                          title: 'ملخص وإجماليات الموارد',
+                          subtitle: 'يتحدث فورياً أثناء الإدخال دون احتساب الصناديق مرتين',
+                        ),
+                        _buildLiveResourcesSummaryTable(),
                       ],
                     ),
                   ),

@@ -119,7 +119,7 @@ class PlatformTopHeader extends StatelessWidget implements PreferredSizeWidget {
                 const SizedBox(width: 4),
               ],
               if (showKingdomSelector) ...[
-                const KingdomSelectorWidget(),
+                KingdomSelectorWidget(isCompact: isCompact),
                 const SizedBox(width: 4),
               ],
               if (isCompact && extraActions != null) ...extraActions!,
@@ -190,7 +190,9 @@ class PlatformTopHeader extends StatelessWidget implements PreferredSizeWidget {
             ];
 
             final maxActionsWidth = screenWidth < 520
-                ? screenWidth * 0.55
+                ? (screenWidth - 88 - leadingButtons.length * 48)
+                    .clamp(screenWidth * 0.55, screenWidth * 0.72)
+                    .toDouble()
                 : (screenWidth < 960 ? screenWidth * 0.60 : screenWidth * 0.68);
             return ConstrainedBox(
               constraints: BoxConstraints(maxWidth: maxActionsWidth),

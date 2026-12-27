@@ -281,7 +281,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                       NavigationRailDestination(
                         icon: Icon(Icons.fort_outlined),
                         selectedIcon: Icon(Icons.fort),
-                        label: Text('تطوير القلعة'),
+                        label: Text('التطوير'),
                       ),
                       NavigationRailDestination(
                         icon: Icon(Icons.home_outlined),
@@ -291,7 +291,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                       NavigationRailDestination(
                         icon: Icon(Icons.person_outline),
                         selectedIcon: Icon(Icons.person),
-                        label: Text('بيانات اللاعب'),
+                        label: Text('بياناتي'),
                       ),
                       NavigationRailDestination(
                         icon: Icon(Icons.settings_outlined),
@@ -322,7 +322,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                 NavigationDestination(
                   icon: Icon(Icons.fort_outlined),
                   selectedIcon: Icon(Icons.fort),
-                  label: 'تطوير القلعة',
+                  label: 'التطوير',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.home_outlined),
@@ -332,7 +332,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                 NavigationDestination(
                   icon: Icon(Icons.person_outline),
                   selectedIcon: Icon(Icons.person),
-                  label: 'بيانات اللاعب',
+                  label: 'بياناتي',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.settings_outlined),

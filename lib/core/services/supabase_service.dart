@@ -1,3 +1,5 @@
+import '../config/demo_mode_config.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -18,7 +20,7 @@ class SupabaseService {
   /// تهيئة اتصال Supabase عند بدء التطبيق بأمان
   /// لا يرمي استثناء إذا كانت الإعدادات ناقصة أو في وضع عدم الاتصال
   static Future<void> initialize() async {
-    if (_isInitialized) return;
+    if (DemoModeConfig.isEnabled || _isInitialized) return;
 
     if (!SupabaseConfig.isConfigured) {
       _initializationError = 'المفتاح العام SUPABASE_ANON_KEY غير مزود';

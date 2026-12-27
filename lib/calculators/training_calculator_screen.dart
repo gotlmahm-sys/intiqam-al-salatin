@@ -1632,6 +1632,7 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
                   _buildSectionTitle('2. ساعات تسريع التدريب المتاحة'),
                   const SizedBox(height: 8),
                   _buildNumberField(
+                    key: const Key('training_hours_input'),
                     controller: _hoursController,
                     label: 'إجمالي ساعات تسريع التدريب (ساعة)',
                     hint: 'مثال: 120',
@@ -1704,6 +1705,7 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
                 _buildSectionTitle('4. سعة دورة التدريب والقوة القتالية'),
                 const SizedBox(height: 8),
                 _buildNumberField(
+                  key: const Key('training_units_input'),
                   controller: _unitsController,
                   label: 'سعة دورة التدريب (عدد الجنود بالدورة)',
                   hint: 'مثال: 2500',
@@ -2327,10 +2329,11 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
       controller: controller,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       onChanged: onChanged,
-      style: const TextStyle(fontSize: 14),
+      style: AppTheme.numericStyle(context, fontSize: 14),
+      textDirection: TextDirection.ltr,
+      textAlign: TextAlign.left,
       decoration: InputDecoration(
         labelText: label,
-        hintText: hint,
         prefixIcon: icon != null ? Icon(icon, size: 18) : null,
         isDense: true,
         filled: true,

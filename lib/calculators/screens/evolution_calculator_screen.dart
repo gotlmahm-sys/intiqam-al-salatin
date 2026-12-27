@@ -113,6 +113,9 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
   final TextEditingController _tier2FromCtrl = TextEditingController(text: '11');
   final TextEditingController _tier2ToCtrl = TextEditingController(text: '100');
   final TextEditingController _tier2PctCtrl = TextEditingController(text: '20');
+  List<Map<String, dynamic>> _experts = const [];
+  String? _selectedExpertName;
+  bool _awaitingSecondTap = false;
 
   @override
   void initState() {
@@ -173,11 +176,24 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
 
       final prefs = await SharedPreferences.getInstance();
       final savedDisc = prefs.getDouble('personal_discount_percentage');
+      final expertsRaw = prefs.getString('owner_expert_profiles_v1');
+      final loadedExperts = <Map<String, dynamic>>[];
+      if (expertsRaw != null && expertsRaw.trim().isNotEmpty) {
+        try {
+          final decoded = jsonDecode(expertsRaw) as List<dynamic>;
+          for (final item in decoded) {
+            if (item is Map<String, dynamic>) {
+              loadedExperts.add(item);
+            }
+          }
+        } catch (_) {}
+      }
 
       setState(() {
         _categories = cats;
         _publishedTables = tables;
         _storedPersonalDiscount = savedDisc;
+        _experts = loadedExperts;
         _isLoading = false;
 
         if (tables.isNotEmpty) {
@@ -822,6 +838,60 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
               }),
               ],
             ),
+            const Divider(height: 18),
+            Row(
+              children: [
+                const Icon(Icons.star_outline, size: 16, color: AppColors.lightPrimary),
+                const SizedBox(width: 6),
+                const Text(
+                  'المشاهير',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
+                const Spacer(),
+                if (_selectedExpertName != null)
+                  TextButton(
+                    onPressed: () => setState(() => _selectedExpertName = null),
+                    child: const Text('عرض الكل', style: TextStyle(fontSize: 11)),
+                  ),
+              ],
+            ),
+            if (_experts.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 4),
+                child: Text(
+                  'لا يوجد مشاهير معتمدون منشورون حالياً (تتم إضافتهم من لوحة المالك دون اختلاق بيانات).',
+                  style: TextStyle(fontSize: 11, color: AppColors.lightTextSecondary),
+                ),
+              )
+            else
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: _experts.map((exp) {
+                  final name = exp['name']?.toString() ?? 'خبير';
+                  final isSel = _selectedExpertName == name;
+                  return ChoiceChip(
+                    key: Key('evo_expert_chip_$name'),
+                    label: Text(name, style: const TextStyle(fontSize: 11.5)),
+                    selected: isSel,
+                    onSelected: (_) {
+                      setState(() {
+                        _selectedExpertName = isSel ? null : name;
+                        if (!isSel) {
+                          final matching = _publishedTables
+                              .where((t) =>
+                                  t.tableName.contains(name) ||
+                                  (t.description?.contains(name) ?? false))
+                              .toList();
+                          if (matching.isNotEmpty) {
+                            _selectTable(matching.first);
+                          }
+                        }
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
           ],
         ),
       ),
@@ -1033,6 +1103,32 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
             ),
             if (previewRows.isNotEmpty) ...[
               const SizedBox(height: 10),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'الجدول التفاعلي: اضغط صف البداية ثم صف النهاية',
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  TextButton.icon(
+                    key: const Key('evo_clear_table_selection_btn'),
+                    onPressed: () {
+                      setState(() {
+                        _selectedFromLevel = null;
+                        _selectedToLevel = null;
+                        _fromLevelController.clear();
+                        _toLevelController.clear();
+                        _awaitingSecondTap = false;
+                        _result = null;
+                      });
+                    },
+                    icon: const Icon(Icons.clear, size: 15),
+                    label: const Text('مسح التحديد', style: TextStyle(fontSize: 11)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: DataTable(
@@ -1050,7 +1146,42 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                     final costText = row.finalCosts.entries
                         .map((e) => '${e.key}: ${e.value.toStringAsFixed(0)}')
                         .join(' • ');
+                    final fromL = _selectedFromLevel;
+                    final toL = _selectedToLevel;
+                    final inRange = fromL != null &&
+                        toL != null &&
+                        row.fromLevel >= fromL &&
+                        row.toLevel <= toL;
                     return DataRow(
+                      selected: inRange,
+                      color: inRange
+                          ? const WidgetStatePropertyAll(AppColors.lightPrimarySoft)
+                          : null,
+                      onSelectChanged: (_) {
+                        setState(() {
+                          if (!_awaitingSecondTap || _selectedFromLevel == null) {
+                            _selectedFromLevel = row.fromLevel;
+                            _selectedToLevel = row.toLevel;
+                            _fromLevelController.text = '${row.fromLevel}';
+                            _toLevelController.text = '${row.toLevel}';
+                            _awaitingSecondTap = true;
+                          } else {
+                            final start = _selectedFromLevel!;
+                            final end = row.toLevel;
+                            if (end >= start) {
+                              _selectedToLevel = end;
+                              _toLevelController.text = '$end';
+                            } else {
+                              _selectedFromLevel = row.fromLevel;
+                              _selectedToLevel = start;
+                              _fromLevelController.text = '${row.fromLevel}';
+                              _toLevelController.text = '$start';
+                            }
+                            _awaitingSecondTap = false;
+                          }
+                        });
+                        _calculate();
+                      },
                       cells: [
                         DataCell(Text('${row.fromLevel} ⟵ ${row.toLevel}')),
                         DataCell(

@@ -48,6 +48,7 @@ class _PlayerArmySectionState extends State<PlayerArmySection> {
 
   // kind -> subtype -> controller/focus/multiplier
   final Map<String, Map<String, TextEditingController>> _ctrls = {};
+  final Map<String, Map<String, TextEditingController>> _bagCtrls = {};
   final Map<String, Map<String, FocusNode>> _focusNodes = {};
   final Map<String, Map<String, int>> _fieldMultipliers = {};
   Map<String, Map<String, ({String rawInput, int multiplier})>> _savedRawEntries =
@@ -89,10 +90,14 @@ class _PlayerArmySectionState extends State<PlayerArmySection> {
     );
     for (final kind in kApprovedArmyKinds) {
       _ctrls[kind] = {};
+      _bagCtrls[kind] = {};
       _focusNodes[kind] = {};
       _fieldMultipliers[kind] = {};
       for (final sub in kApprovedArmySubtypes) {
         _ctrls[kind]![sub] = TextEditingController();
+        if (sub == 'مدرع' || sub == 'مذهب') {
+          _bagCtrls[kind]![sub] = TextEditingController();
+        }
         _focusNodes[kind]![sub] = FocusNode();
         _fieldMultipliers[kind]![sub] = 1;
       }
@@ -111,6 +116,11 @@ class _PlayerArmySectionState extends State<PlayerArmySection> {
   @override
   void dispose() {
     for (final map in _ctrls.values) {
+      for (final c in map.values) {
+        c.dispose();
+      }
+    }
+    for (final map in _bagCtrls.values) {
       for (final c in map.values) {
         c.dispose();
       }
@@ -813,15 +823,7 @@ class _PlayerArmySectionState extends State<PlayerArmySection> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // 1. جدول ملخص الجيش اللحظي أعلى المدخلات
-            const CompactSectionHeader(
-              title: 'ملخص الجيش اللحظي',
-              subtitle: 'يتحدث فورياً أثناء الإدخال (الأعداد الصحيحة فقط)',
-            ),
-            _buildLiveArmySummaryTable(),
-            const SizedBox(height: 10),
-
-            // 2. شريط الإجراءات + تبديل وضع العرض (تفصيلي / جدول شامل)
+            // 1. الإعدادات وشريط الإجراءات في الأعلى
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -925,10 +927,12 @@ class _PlayerArmySectionState extends State<PlayerArmySection> {
                             ),
                             child: Text(
                               '${formatNumberReadable(kindTotal)} جندي',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
-                                color: AppColors.primaryBronze,
+                                color: isDark
+                                    ? AppColors.darkNumericText
+                                    : AppColors.lightNumericText,
                               ),
                             ),
                           ),
@@ -984,60 +988,126 @@ class _PlayerArmySectionState extends State<PlayerArmySection> {
                                             ),
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 11,
                                               fontWeight: FontWeight.bold,
-                                              color: Color(0xFF2B7DE9),
+                                              color: isDark
+                                                  ? AppColors.darkNumericText
+                                                  : AppColors.lightNumericText,
                                             ),
                                           ),
                                       ],
                                     ),
                                     const SizedBox(height: 4),
-                                    UnifiedDecimalField(
-                                      key: Key('army_field_${kind}_$sub'),
-                                      controller: _ctrls[kind]![sub]!,
-                                      focusNode: _focusNodes[kind]![sub],
-                                      allowDecimal: false,
-                                      suffixIcon: PopupMenuButton<int>(
-                                        key: Key('army_mult_btn_${kind}_$sub'),
-                                        tooltip: 'اختيار المضاعف',
-                                        onSelected: (selectedMult) {
-                                          setState(() {
-                                            _fieldMultipliers[kind]![sub] =
-                                                selectedMult;
-                                          });
-                                        },
-                                        itemBuilder: (_) => const [
-                                          PopupMenuItem(
-                                            value: 1,
-                                            child: Text('×1 (يدوي)'),
+                                    if (sub == 'مدرع' || sub == 'مذهب') ...[
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: UnifiedDecimalField(
+                                              key: Key('army_field_${kind}_$sub'),
+                                              controller: _ctrls[kind]![sub]!,
+                                              focusNode: _focusNodes[kind]![sub],
+                                              allowDecimal: false,
+                                              labelText: '$sub مباشر',
+                                              suffixIcon: PopupMenuButton<int>(
+                                                key: Key('army_mult_btn_${kind}_$sub'),
+                                                tooltip: 'اختيار المضاعف',
+                                                onSelected: (selectedMult) {
+                                                  setState(() {
+                                                    _fieldMultipliers[kind]![sub] =
+                                                        selectedMult;
+                                                  });
+                                                },
+                                                itemBuilder: (_) => const [
+                                                  PopupMenuItem(
+                                                    value: 1,
+                                                    child: Text('×1 (يدوي)'),
+                                                  ),
+                                                  PopupMenuItem(
+                                                    value: 1000,
+                                                    child: Text('×1,000'),
+                                                  ),
+                                                  PopupMenuItem(
+                                                    value: 1000000,
+                                                    child: Text('×1,000,000'),
+                                                  ),
+                                                ],
+                                                child: Padding(
+                                                  padding: const EdgeInsets.symmetric(
+                                                    horizontal: 6,
+                                                    vertical: 8,
+                                                  ),
+                                                  child: Text(
+                                                    _shortMultLabel(mult),
+                                                    style: const TextStyle(
+                                                      fontSize: 10.5,
+                                                      fontWeight: FontWeight.bold,
+                                                      color: AppColors.lightNumericText,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                              onValidChanged: (_) => setState(() {}),
+                                            ),
                                           ),
-                                          PopupMenuItem(
-                                            value: 1000,
-                                            child: Text('×1,000'),
-                                          ),
-                                          PopupMenuItem(
-                                            value: 1000000,
-                                            child: Text('×1,000,000'),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: UnifiedDecimalField(
+                                              key: Key('army_bag_field_${kind}_$sub'),
+                                              controller: _bagCtrls[kind]![sub]!,
+                                              allowDecimal: false,
+                                              labelText: '$sub مخزن',
+                                              onValidChanged: (_) => setState(() {}),
+                                            ),
                                           ),
                                         ],
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 10,
-                                          ),
-                                          child: Text(
-                                            _shortMultLabel(mult),
-                                            style: const TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold,
-                                              color: AppColors.primaryBronze,
+                                      ),
+                                    ] else
+                                      UnifiedDecimalField(
+                                        key: Key('army_field_${kind}_$sub'),
+                                        controller: _ctrls[kind]![sub]!,
+                                        focusNode: _focusNodes[kind]![sub],
+                                        allowDecimal: false,
+                                        suffixIcon: PopupMenuButton<int>(
+                                          key: Key('army_mult_btn_${kind}_$sub'),
+                                          tooltip: 'اختيار المضاعف',
+                                          onSelected: (selectedMult) {
+                                            setState(() {
+                                              _fieldMultipliers[kind]![sub] =
+                                                  selectedMult;
+                                            });
+                                          },
+                                          itemBuilder: (_) => const [
+                                            PopupMenuItem(
+                                              value: 1,
+                                              child: Text('×1 (يدوي)'),
+                                            ),
+                                            PopupMenuItem(
+                                              value: 1000,
+                                              child: Text('×1,000'),
+                                            ),
+                                            PopupMenuItem(
+                                              value: 1000000,
+                                              child: Text('×1,000,000'),
+                                            ),
+                                          ],
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 10,
+                                            ),
+                                            child: Text(
+                                              _shortMultLabel(mult),
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                                color: AppColors.lightNumericText,
+                                              ),
                                             ),
                                           ),
                                         ),
+                                        onValidChanged: (_) => setState(() {}),
                                       ),
-                                      onValidChanged: (_) => setState(() {}),
-                                    ),
                                   ],
                                 ),
                               );
@@ -1064,7 +1134,7 @@ class _PlayerArmySectionState extends State<PlayerArmySection> {
                         const Icon(
                           Icons.auto_awesome_outlined,
                           size: 20,
-                          color: Colors.deepPurple,
+                          color: AppColors.lightPrimary,
                         ),
                         const SizedBox(width: 8),
                         const Expanded(
@@ -1150,6 +1220,13 @@ class _PlayerArmySectionState extends State<PlayerArmySection> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      key: const Key('army_convert_armored_btn'),
+                      onPressed: _showArmoredConversionDialog,
+                      icon: const Icon(Icons.swap_horiz, size: 18),
+                      label: const Text('تحويل خارق 12 إلى مدرع (8 مليون نيازك / مليون)'),
+                    ),
                   ],
                 ),
               ),
@@ -1168,10 +1245,132 @@ class _PlayerArmySectionState extends State<PlayerArmySection> {
                   : const Icon(Icons.save_outlined, size: 18),
               label: const Text('حفظ بيانات الجيش'),
             ),
+            const SizedBox(height: 16),
+
+            // الملخص الإجمالي في الأسفل
+            const CompactSectionHeader(
+              title: 'ملخص وإجمالي الجيش الفعلي',
+              subtitle: 'يشمل الجيش الفعلي داخل القلعة فقط دون احتساب المخزن في الحقيبة',
+            ),
+            _buildLiveArmySummaryTable(),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _showArmoredConversionDialog() async {
+    var selectedKind = kApprovedArmyKinds.first;
+    final unitsCtrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) {
+          final units = int.tryParse(unitsCtrl.text.trim()) ?? 0;
+          final requiredMeteor = units * 8;
+          final currentX12 =
+              ((DecimalInputParser.parse(_ctrls[selectedKind]!['خارق 12']!.text) ??
+                          0) *
+                      _activeMultiplierFor(selectedKind, 'خارق 12'))
+                  .round();
+          final hasEnoughX12 = units > 0 && currentX12 >= units;
+
+          return AlertDialog(
+            title: const Text('تحويل خارق 12 إلى مدرع'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DropdownButtonFormField<String>(
+                    key: const Key('armor_conv_kind_dd'),
+                    initialValue: selectedKind,
+                    decoration: const InputDecoration(
+                      labelText: 'نوع الجيش',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    items: kApprovedArmyKinds
+                        .map((k) => DropdownMenuItem(value: k, child: Text(k)))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setDlg(() => selectedKind = v);
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'المتوفر من خارق 12 ($selectedKind): ${DecimalInputParser.formatWithSeparators(currentX12)}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    key: const Key('armor_conv_units_field'),
+                    controller: unitsCtrl,
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) => setDlg(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'العدد المطلوب تحويله (مثال: 7000000)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'النيازك المطلوبة (8M / 1M): ${DecimalInputParser.formatWithSeparators(requiredMeteor)}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (units > 0 && !hasEnoughX12)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 6),
+                      child: Text(
+                        'العدد يتجاوز المتوفر من خارق 12 لهذا النوع.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.statusDanger,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                key: const Key('armor_conv_confirm_btn'),
+                onPressed: hasEnoughX12
+                    ? () {
+                        final currentArmored =
+                            ((DecimalInputParser.parse(
+                                        _ctrls[selectedKind]!['مدرع']!.text,
+                                      ) ??
+                                      0) *
+                                  _activeMultiplierFor(selectedKind, 'مدرع'))
+                                .round();
+                        setState(() {
+                          _fieldMultipliers[selectedKind]!['خارق 12'] = 1;
+                          _ctrls[selectedKind]!['خارق 12']!.text =
+                              '${currentX12 - units}';
+                          _fieldMultipliers[selectedKind]!['مدرع'] = 1;
+                          _ctrls[selectedKind]!['مدرع']!.text =
+                              '${currentArmored + units}';
+                        });
+                        Navigator.pop(ctx);
+                      }
+                    : null,
+                child: const Text('تأكيد التحويل'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => unitsCtrl.dispose());
   }
 
   Widget _buildLiveArmySummaryTable() {

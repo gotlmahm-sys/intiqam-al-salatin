@@ -267,6 +267,7 @@ class AppTheme {
         backgroundColor: AppColors.lightSurface,
         selectedColor: AppColors.lightPrimarySoft,
         labelStyle: const TextStyle(
+          fontFamily: fontFamily,
           color: AppColors.lightTextPrimary,
           fontSize: 11,
         ),

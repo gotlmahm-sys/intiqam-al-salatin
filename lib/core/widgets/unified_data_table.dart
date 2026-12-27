@@ -62,6 +62,33 @@ class UnifiedDataTable<T> extends StatefulWidget {
 }
 
 class _UnifiedDataTableState<T> extends State<UnifiedDataTable<T>> {
+  final _fixed = ScrollController();
+  final _body = ScrollController();
+  bool _linking = false;
+  void _mirror(ScrollController from, ScrollController to) {
+    if (_linking ||
+        !from.hasClients ||
+        !to.hasClients ||
+        !to.position.hasContentDimensions) {
+      return;
+    }
+    final y = from.offset.clamp(0.0, to.position.maxScrollExtent);
+    if (y == to.offset) return;
+    _linking = true;
+    try {
+      to.jumpTo(y);
+    } finally {
+      _linking = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _fixed.dispose();
+    _body.dispose();
+    super.dispose();
+  }
+
   String _searchQuery = '';
   String? _sortColumnId;
   bool _sortAscending = true;
@@ -70,6 +97,8 @@ class _UnifiedDataTableState<T> extends State<UnifiedDataTable<T>> {
   @override
   void initState() {
     super.initState();
+    _fixed.addListener(() => _mirror(_fixed, _body));
+    _body.addListener(() => _mirror(_body, _fixed));
     _columnOrder = widget.columns.map((c) => c.id).toList();
   }
 
@@ -115,7 +144,9 @@ class _UnifiedDataTableState<T> extends State<UnifiedDataTable<T>> {
       list = list.where((item) => widget.searchMatcher!(item, q)).toList();
     }
     if (_sortColumnId != null) {
-      final col = widget.columns.where((c) => c.id == _sortColumnId).firstOrNull;
+      final col = widget.columns
+          .where((c) => c.id == _sortColumnId)
+          .firstOrNull;
       if (col != null && col.sortValue != null) {
         list.sort((a, b) {
           final va = col.sortValue!(a);
@@ -147,15 +178,21 @@ class _UnifiedDataTableState<T> extends State<UnifiedDataTable<T>> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surface = isDark ? AppColors.darkSurface : AppColors.lightSurface;
-    final headerBg =
-        isDark ? AppColors.darkSurfaceSubtle : AppColors.lightSurfaceSubtle;
+    final headerBg = isDark
+        ? AppColors.darkSurfaceSubtle
+        : AppColors.lightSurfaceSubtle;
     final border = isDark ? AppColors.darkBorder : AppColors.lightBorder;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
-    final textMuted =
-        isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
-
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.lightTextPrimary;
+    final textMuted = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.lightTextSecondary;
     final rows = _processedItems;
+    final bodyHeight = (rows.length * 44.0).clamp(
+      0.0,
+      MediaQuery.sizeOf(context).height * 0.52,
+    );
     final orderedCols = _orderedColumns;
     final hasGroups = orderedCols.any((c) => c.groupLabel != null);
     final hasPinned = widget.pinFirstColumn && orderedCols.length > 1;
@@ -263,15 +300,23 @@ class _UnifiedDataTableState<T> extends State<UnifiedDataTable<T>> {
                           border,
                           textPrimary,
                         ),
-                        ...rows.map(
-                          (item) => _buildDataCell(
-                            context,
-                            pinnedCol,
-                            item,
-                            border,
-                            onTap: widget.onRowTap != null
-                                ? () => widget.onRowTap!(item)
-                                : null,
+                        SizedBox(
+                          key: ValueKey(rows.length),
+                          height: bodyHeight,
+                          child: ListView.builder(
+                            primary: false,
+                            controller: _fixed,
+                            itemExtent: 44,
+                            itemCount: rows.length,
+                            itemBuilder: (context, i) => _buildDataCell(
+                              context,
+                              pinnedCol,
+                              rows[i],
+                              border,
+                              onTap: widget.onRowTap == null
+                                  ? null
+                                  : () => widget.onRowTap!(rows[i]),
+                            ),
                           ),
                         ),
                         if (widget.showTotalsRow)
@@ -317,23 +362,38 @@ class _UnifiedDataTableState<T> extends State<UnifiedDataTable<T>> {
                               )
                               .toList(),
                         ),
-                        ...rows.map(
-                          (item) => InkWell(
-                            onTap: widget.onRowTap != null
-                                ? () => widget.onRowTap!(item)
-                                : null,
-                            child: Row(
-                              children: scrollCols
-                                  .map(
-                                    (col) => _buildDataCell(
-                                      context,
-                                      col,
-                                      item,
-                                      border,
-                                    ),
-                                  )
-                                  .toList(),
-                            ),
+                        SizedBox(
+                          width: scrollCols.fold<double>(
+                            0,
+                            (sum, col) => sum + col.width,
+                          ),
+                          key: ValueKey(rows.length),
+                          height: bodyHeight,
+                          child: ListView.builder(
+                            key: const Key('unified_table_rows'),
+                            primary: false,
+                            controller: _body,
+                            itemExtent: 44,
+                            itemCount: rows.length,
+                            itemBuilder: (context, i) {
+                              final item = rows[i];
+                              return InkWell(
+                                onTap: widget.onRowTap == null
+                                    ? null
+                                    : () => widget.onRowTap!(item),
+                                child: Row(
+                                  children: [
+                                    for (final col in scrollCols)
+                                      _buildDataCell(
+                                        context,
+                                        col,
+                                        item,
+                                        border,
+                                      ),
+                                  ],
+                                ),
+                              );
+                            },
                           ),
                         ),
                         if (widget.showTotalsRow)
@@ -431,11 +491,13 @@ class _UnifiedDataTableState<T> extends State<UnifiedDataTable<T>> {
               Icon(
                 isSorted
                     ? (_sortAscending
-                        ? Icons.arrow_upward
-                        : Icons.arrow_downward)
+                          ? Icons.arrow_upward
+                          : Icons.arrow_downward)
                     : Icons.unfold_more,
                 size: 14,
-                color: isSorted ? AppColors.lightPrimary : textColor.withValues(alpha: 0.5),
+                color: isSorted
+                    ? AppColors.lightPrimary
+                    : textColor.withValues(alpha: 0.5),
               ),
           ],
         ),
@@ -452,7 +514,7 @@ class _UnifiedDataTableState<T> extends State<UnifiedDataTable<T>> {
   }) {
     final cell = Container(
       width: col.width,
-      height: 42,
+      height: 44,
       alignment: AlignmentDirectional.centerStart,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(

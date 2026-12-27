@@ -93,7 +93,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('ملخص الموارد اللحظي'), findsOneWidget);
+      expect(find.text('ملخص وإجماليات الموارد'), findsOneWidget);
       expect(find.text('مباشر + حقيبة'), findsOneWidget);
       expect(find.text('الشامل للصناديق'), findsOneWidget);
       expect(find.byKey(const Key('resources_input_settings_btn')), findsOneWidget);
@@ -121,7 +121,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('ملخص التسريعات اللحظي'), findsOneWidget);
-      expect(find.byType(CompactSummaryTable), findsOneWidget);
+      expect(find.byKey(const Key('speedups_summary_boxes')), findsOneWidget);
     });
 
     testWidgets('PlayerArmySection toggles between detailed and tabular views using same data source', (tester) async {
@@ -141,7 +141,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('ملخص الجيش اللحظي'), findsOneWidget);
+      expect(find.text('ملخص وإجمالي الجيش الفعلي'), findsOneWidget);
       await tester.tap(find.byKey(const Key('army_mode_table_chip')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('army_tabular_view')), findsOneWidget);

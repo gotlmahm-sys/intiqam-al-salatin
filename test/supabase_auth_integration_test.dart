@@ -213,7 +213,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // التوجه إلى قسم تطوير القلعة والتأكد من إخفاء بطاقة المنسق عن اللاعب
-        await tester.tap(find.text('تطوير القلعة').first);
+        await tester.tap(find.text('التطوير').first);
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('coordinator_army_card')), findsNothing);
@@ -479,7 +479,7 @@ void main() {
           ),
         );
         // التوجه إلى قسم تطوير القلعة وبطاقة متابعة جيش المملكة
-        await tester.tap(find.text('تطوير القلعة').first);
+        await tester.tap(find.text('التطوير').first);
         await tester.pumpAndSettle();
 
         final coordCard = find.byKey(const Key('coordinator_army_card'));

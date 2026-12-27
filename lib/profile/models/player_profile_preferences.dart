@@ -1,17 +1,7 @@
 import 'dart:convert';
 
-/// خيارات المضاعف المعتمدة للموارد
-class ResourceMultiplierOption {
-  final String key; // manual | 1 | 10000 | 100000 | 1000000 | 1000000000
-  final String label;
-  final int factor;
-
-  const ResourceMultiplierOption({
-    required this.key,
-    required this.label,
-    required this.factor,
-  });
-}
+import '../../core/resource_multiplier_option.dart';
+export '../../core/resource_multiplier_option.dart';
 
 const List<ResourceMultiplierOption> kResourceMultiplierOptions = [
   ResourceMultiplierOption(key: 'manual', label: 'يدوي', factor: 1),
@@ -177,7 +167,9 @@ class CustomChestDefinition {
   };
 
   factory CustomChestDefinition.fromMap(Map<String, dynamic> map) {
-    final formula = map['base_formula']?.toString() == 'wood' ? 'wood' : 'wheat';
+    final formula = map['base_formula']?.toString() == 'wood'
+        ? 'wood'
+        : 'wheat';
     return CustomChestDefinition(
       id: map['id']?.toString() ?? '',
       name: map['name']?.toString() ?? 'صندوق موارد',

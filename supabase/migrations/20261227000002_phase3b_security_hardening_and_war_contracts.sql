@@ -265,7 +265,7 @@ CREATE TABLE IF NOT EXISTS public.player_combat_buffs (
 
 CREATE TABLE IF NOT EXISTS public.war_tactical_orders (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    war_id UUID NOT NULL REFERENCES public.wars(id) ON DELETE CASCADE,
+    war_id TEXT NOT NULL REFERENCES public.wars(id) ON DELETE CASCADE,
     kingdom_id UUID NOT NULL REFERENCES public.kingdoms(id) ON DELETE CASCADE,
     title TEXT NOT NULL,
     order_type TEXT NOT NULL,
@@ -295,7 +295,7 @@ CREATE TABLE IF NOT EXISTS public.war_order_attempts (
 
 CREATE TABLE IF NOT EXISTS public.war_atomic_settlements (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    war_id UUID NOT NULL REFERENCES public.wars(id) ON DELETE CASCADE,
+    war_id TEXT NOT NULL REFERENCES public.wars(id) ON DELETE CASCADE,
     kingdom_id UUID NOT NULL REFERENCES public.kingdoms(id) ON DELETE CASCADE,
     player_user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
     idempotency_key TEXT NOT NULL UNIQUE,

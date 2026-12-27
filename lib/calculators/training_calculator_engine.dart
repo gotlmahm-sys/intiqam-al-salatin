@@ -2,40 +2,26 @@
 /// منطق رياضي صرف منفصل تماماً عن الواجهات وخالٍ من أي اعتمادية خارجية.
 library;
 
-/// خيارات مضاعف وحدات الإدخال المرنة للموارد
-class ResourceMultiplierOption {
-  final String key;
-  final String label;
-  final int multiplier;
-
-  const ResourceMultiplierOption({
-    required this.key,
-    required this.label,
-    required this.multiplier,
-  });
-}
+import '../core/resource_multiplier_option.dart';
+export '../core/resource_multiplier_option.dart';
 
 const List<ResourceMultiplierOption> kResourceMultipliers = [
-  ResourceMultiplierOption(key: '1', label: '×1', multiplier: 1),
-  ResourceMultiplierOption(
-    key: '1000',
-    label: '×1,000 (ألف)',
-    multiplier: 1000,
-  ),
+  ResourceMultiplierOption(key: '1', label: '×1', factor: 1),
+  ResourceMultiplierOption(key: '1000', label: '×1,000 (ألف)', factor: 1000),
   ResourceMultiplierOption(
     key: '10000',
     label: '×10,000 (10 آلاف)',
-    multiplier: 10000,
+    factor: 10000,
   ),
   ResourceMultiplierOption(
     key: '100000',
     label: '×100,000 (100 ألف)',
-    multiplier: 100000,
+    factor: 100000,
   ),
   ResourceMultiplierOption(
     key: '1000000',
     label: '×1,000,000 (مليون)',
-    multiplier: 1000000,
+    factor: 1000000,
   ),
 ];
 

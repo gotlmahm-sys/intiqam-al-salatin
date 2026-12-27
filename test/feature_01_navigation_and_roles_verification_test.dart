@@ -64,8 +64,8 @@ void main() {
         // التحقق من ظهور التسميات الخمس المعتمدة
         expect(find.text('الرئيسية'), findsWidgets);
         expect(find.text('الحروب'), findsWidgets);
-        expect(find.text('بيانات اللاعب'), findsWidgets);
-        expect(find.text('تطوير القلعة'), findsWidgets);
+        expect(find.text('بياناتي'), findsWidgets);
+        expect(find.text('التطوير'), findsWidgets);
         expect(find.text('الإعدادات'), findsWidgets);
 
         // التحقق من بدء الواجهة على قسم الرئيسية والبحث (Index 2) وفق تبسيط المرحلة 1
@@ -108,7 +108,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // التبديل لقسم بيانات اللاعب
-      await tester.tap(find.text('بيانات اللاعب').last);
+      await tester.tap(find.text('بياناتي').last);
       await tester.pumpAndSettle();
       expect(find.byType(PlayerProfileScreen), findsOneWidget);
 
@@ -117,7 +117,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // التبديل لقسم تطوير القلعة
-      await tester.tap(find.text('تطوير القلعة').last);
+      await tester.tap(find.text('التطوير').last);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('training_calculator_card')), findsOneWidget);
 
@@ -158,7 +158,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // ننتقل إلى حاسبات التطوير (3)
-        await tester.tap(find.text('تطوير القلعة').first);
+        await tester.tap(find.text('التطوير').first);
         await tester.pumpAndSettle();
         expect(
           find.byKey(const Key('training_calculator_card')),
@@ -304,7 +304,7 @@ void main() {
         expect(find.text('الممالك المرخصة'), findsOneWidget);
 
         // التحقق من العزل الصارم: لا توجد واجهات قلاع لاعبين
-        expect(find.text('بيانات اللاعب'), findsNothing);
+        expect(find.text('بياناتي'), findsNothing);
         expect(find.text('مخزون القلعة'), findsNothing);
 
         // محاكاة زر الرجوع في الجذر -> تأكيد الخروج

@@ -1,3 +1,5 @@
+import '../../core/widgets/unified_form_fields.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/unified_arabic_number.dart';
@@ -76,8 +78,7 @@ class _MultiRatePoolSheetState extends State<MultiRatePoolSheet> {
       );
     } else {
       final inputs = widget.defaultRates.map((r) {
-        final cnt =
-            int.tryParse(_countCtrls[r.rateId]?.text.trim() ?? '') ?? 0;
+        final cnt = int.tryParse(_countCtrls[r.rateId]?.text.trim() ?? '') ?? 0;
         return MultiRateAllocationInput(
           rateId: r.rateId,
           label: r.label,
@@ -150,10 +151,7 @@ class _MultiRatePoolSheetState extends State<MultiRatePoolSheet> {
                       value: true,
                       label: Text('توزيع بالنسب (≤ 100%)'),
                     ),
-                    ButtonSegment(
-                      value: false,
-                      label: Text('أعداد محددة'),
-                    ),
+                    ButtonSegment(value: false, label: Text('أعداد محددة')),
                   ],
                   selected: {_byPercentage},
                   onSelectionChanged: (s) {
@@ -182,27 +180,11 @@ class _MultiRatePoolSheetState extends State<MultiRatePoolSheet> {
                         const SizedBox(width: 8),
                         Expanded(
                           flex: 2,
-                          child: SizedBox(
-                            height: 36,
-                            child: TextField(
-                              controller: ctrl,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                decimal: true,
-                              ),
-                              textDirection: TextDirection.ltr,
-                              decoration: InputDecoration(
-                                suffixText: _byPercentage ? '%' : 'جندي',
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
-                                ),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                              ),
-                              onChanged: (_) => setState(() {}),
-                            ),
+                          child: UnifiedNumericField(
+                            controller: ctrl,
+                            label: _byPercentage ? 'النسبة %' : 'عدد الجنود',
+                            allowDecimal: _byPercentage,
+                            onChanged: (_) => setState(() {}),
                           ),
                         ),
                       ],

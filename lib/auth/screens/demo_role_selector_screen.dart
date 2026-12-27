@@ -27,8 +27,7 @@ class DemoRoleSelectorScreen extends StatefulWidget {
     (
       role: AppRole.owner,
       title: 'Owner (مالك النظام)',
-      subtitle:
-          'لوحة الرقابة العامة، الممالك والتراخيص، سجل التدقيق (معزول عن مخزون اللاعبين)',
+      subtitle: 'لوحة الرقابة العامة، الممالك والتراخيص، سجل التدقيق (معزول عن مخزون اللاعبين)',
       icon: Icons.admin_panel_settings_outlined,
     ),
     (
@@ -40,8 +39,7 @@ class DemoRoleSelectorScreen extends StatefulWidget {
     (
       role: AppRole.coordinator,
       title: 'Coordinator (المنسق)',
-      subtitle:
-          'مساحة عمل المنسق، الحروب، الجداول، المجموعات، والمراجعات (كمبيوتر وهاتف)',
+      subtitle: 'مساحة عمل المنسق، الحروب، الجداول، المجموعات، والمراجعات (كمبيوتر وهاتف)',
       icon: Icons.shield_outlined,
     ),
     (
@@ -53,8 +51,7 @@ class DemoRoleSelectorScreen extends StatefulWidget {
     (
       role: AppRole.player,
       title: 'Player (اللاعب)',
-      subtitle:
-          'واجهة اللاعب Mobile-First: الرئيسية، الحرب، بيانات القلعة، والحاسبات',
+      subtitle: 'واجهة اللاعب Mobile-First: الرئيسية، الحرب، بيانات القلعة، والحاسبات',
       icon: Icons.person_outline,
     ),
   ];
@@ -77,14 +74,6 @@ class _DemoRoleSelectorScreenState extends State<DemoRoleSelectorScreen> {
     super.dispose();
   }
 
-  void _fillAccount(DemoAccountCredential account) {
-    setState(() {
-      _emailController.text = account.email;
-      _passwordController.text = account.password;
-      _loginError = null;
-    });
-  }
-
   void _submitDemoLogin() {
     final account = DemoModeConfig.authenticateDemoAccount(
       _emailController.text,
@@ -92,8 +81,7 @@ class _DemoRoleSelectorScreenState extends State<DemoRoleSelectorScreen> {
     );
     if (account == null) {
       setState(() {
-        _loginError =
-            'بيانات الدخول التجريبية غير صحيحة. استخدم أحد حسابات المعاينة الخمسة.';
+        _loginError = 'بيانات الدخول التجريبية غير صحيحة. استخدم أحد حسابات المعاينة الخمسة.';
       });
       return;
     }
@@ -167,259 +155,267 @@ class _DemoRoleSelectorScreenState extends State<DemoRoleSelectorScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-              Container(
-                key: const Key('demo_selector_notice'),
-                padding: const EdgeInsets.all(11),
-                decoration: BoxDecoration(
-                  color: AppColors.lightPrimarySoft,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: AppColors.lightPrimary.withValues(alpha: 0.3),
+                Container(
+                  key: const Key('demo_selector_notice'),
+                  padding: const EdgeInsets.all(11),
+                  decoration: BoxDecoration(
+                    color: AppColors.lightPrimarySoft,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: AppColors.lightPrimary.withValues(alpha: 0.3),
+                    ),
                   ),
-                ),
-                child: const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.info_outline,
-                          color: AppColors.lightPrimary,
-                          size: 18,
-                        ),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'وضع المعاينة المؤقت (Demo Mode): يعمل ببيانات محلية معزولة دون اتصال بقاعدة Supabase Live.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.lightTextPrimary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'تنبيه: شاشة الدخول التجريبية مخصصة للاختبار فقط وليست حماية أمنية حقيقية؛ بيانات المعاينة عامة واصطناعية.',
-                      key: Key('demo_security_notice'),
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: AppColors.lightTextSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Card(
-                key: const Key('demo_login_form'),
-                color: cardBg,
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
+                  child: const Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
-                          const Icon(
-                            Icons.login,
-                            size: 18,
+                          Icon(
+                            Icons.info_outline,
                             color: AppColors.lightPrimary,
+                            size: 18,
                           ),
-                          const SizedBox(width: 8),
+                          SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'تسجيل الدخول التجريبي بالحسابات الخمسة',
+                              'وضع المعاينة المؤقت (Demo Mode): يعمل ببيانات محلية معزولة دون اتصال بقاعدة Supabase Live.',
                               style: TextStyle(
-                                fontSize: 14,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: textPrimary,
+                                color: AppColors.lightTextPrimary,
                               ),
-                            ),
-                          ),
-                          TextButton.icon(
-                            key: const Key('demo_reset_data_btn'),
-                            onPressed: _isResettingData ? null : _resetDemoData,
-                            icon: _isResettingData
-                                ? const SizedBox(
-                                    width: 14,
-                                    height: 14,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(Icons.restart_alt, size: 16),
-                            label: const Text(
-                              'إعادة ضبط البيانات',
-                              style: TextStyle(fontSize: 11),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: DemoModeConfig.demoAccounts.map((acc) {
-                          return ActionChip(
-                            key: Key('demo_quick_fill_${acc.role.apiKey}'),
-                            avatar: const Icon(
-                              Icons.person_pin_outlined,
-                              size: 15,
-                              color: AppColors.lightPrimary,
-                            ),
-                            label: Text(
-                              acc.email,
-                              textDirection: TextDirection.ltr,
-                              style: const TextStyle(fontSize: 11),
-                            ),
-                            onPressed: () => _fillAccount(acc),
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 10),
-                      Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: TextField(
-                          key: const Key('demo_login_email_field'),
-                          controller: _emailController,
-                          keyboardType: TextInputType.emailAddress,
-                          decoration: InputDecoration(
-                            labelText: 'البريد التجريبي (Demo Email)',
-                            filled: true,
-                            fillColor: inputBg,
-                            isDense: true,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            prefixIcon: const Icon(Icons.email_outlined, size: 18),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: TextField(
-                          key: const Key('demo_login_password_field'),
-                          controller: _passwordController,
-                          obscureText: _obscurePassword,
-                          onSubmitted: (_) => _submitDemoLogin(),
-                          decoration: InputDecoration(
-                            labelText: 'كلمة المرور التجريبية (Demo Password)',
-                            filled: true,
-                            fillColor: inputBg,
-                            isDense: true,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            prefixIcon: const Icon(Icons.lock_outline, size: 18),
-                            suffixIcon: IconButton(
-                              icon: Icon(
-                                _obscurePassword
-                                    ? Icons.visibility_off_outlined
-                                    : Icons.visibility_outlined,
-                                size: 18,
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  _obscurePassword = !_obscurePassword;
-                                });
-                              },
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (_loginError != null) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          _loginError!,
-                          key: const Key('demo_login_error'),
-                          style: const TextStyle(
-                            color: AppColors.statusDanger,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton.icon(
-                          key: const Key('demo_login_submit_btn'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.lightPrimary,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 11),
-                          ),
-                          onPressed: _submitDemoLogin,
-                          icon: const Icon(Icons.login, size: 18),
-                          label: const Text(
-                            'دخول تجريبي',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
+                      SizedBox(height: 4),
+                      Text(
+                        'تنبيه: شاشة الدخول التجريبية مخصصة للاختبار فقط وليست حماية أمنية حقيقية؛ بيانات المعاينة عامة واصطناعية.',
+                        key: Key('demo_security_notice'),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppColors.lightTextSecondary,
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'أو اختر الدور مباشرة لتسهيل الاختبار:',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: textPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              ...DemoRoleSelectorScreen.demoRoles.map(
-                (item) => Card(
+                const SizedBox(height: 12),
+                Card(
+                  key: const Key('demo_login_form'),
                   color: cardBg,
-                  margin: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    key: Key('demo_role_card_${item.role.apiKey}'),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 6,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.login,
+                              size: 18,
+                              color: AppColors.lightPrimary,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'اختر دور المعاينة',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: textPrimary,
+                                ),
+                              ),
+                            ),
+                            TextButton.icon(
+                              key: const Key('demo_reset_data_btn'),
+                              onPressed: _isResettingData
+                                  ? null
+                                  : _resetDemoData,
+                              icon: _isResettingData
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.restart_alt, size: 16),
+                              label: const Text(
+                                'إعادة ضبط البيانات',
+                                style: TextStyle(fontSize: 11),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: DemoModeConfig.demoAccounts.map((acc) {
+                            return ActionChip(
+                              key: Key('demo_quick_fill_${acc.role.apiKey}'),
+                              avatar: const Icon(
+                                Icons.person_pin_outlined,
+                                size: 15,
+                                color: AppColors.lightPrimary,
+                              ),
+                              label: Text(
+                                acc.displayName.replaceFirst('معاينة: ', ''),
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                              onPressed: () => widget.onSelectRole(acc.role),
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 10),
+                        Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: TextField(
+                            key: const Key('demo_login_email_field'),
+                            controller: _emailController,
+                            keyboardType: TextInputType.emailAddress,
+                            decoration: InputDecoration(
+                              labelText: 'البريد التجريبي (Demo Email)',
+                              filled: true,
+                              fillColor: inputBg,
+                              isDense: true,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              prefixIcon: const Icon(
+                                Icons.email_outlined,
+                                size: 18,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: TextField(
+                            key: const Key('demo_login_password_field'),
+                            controller: _passwordController,
+                            obscureText: _obscurePassword,
+                            onSubmitted: (_) => _submitDemoLogin(),
+                            decoration: InputDecoration(
+                              labelText:
+                                  'كلمة المرور التجريبية (Demo Password)',
+                              filled: true,
+                              fillColor: inputBg,
+                              isDense: true,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              prefixIcon: const Icon(
+                                Icons.lock_outline,
+                                size: 18,
+                              ),
+                              suffixIcon: IconButton(
+                                icon: Icon(
+                                  _obscurePassword
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                  size: 18,
+                                ),
+                                onPressed: () {
+                                  setState(() {
+                                    _obscurePassword = !_obscurePassword;
+                                  });
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (_loginError != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            _loginError!,
+                            key: const Key('demo_login_error'),
+                            style: const TextStyle(
+                              color: AppColors.statusDanger,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            key: const Key('demo_login_submit_btn'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.lightPrimary,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 11),
+                            ),
+                            onPressed: _submitDemoLogin,
+                            icon: const Icon(Icons.login, size: 18),
+                            label: const Text(
+                              'دخول تجريبي',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    leading: CircleAvatar(
-                      backgroundColor: AppColors.lightPrimarySoft,
-                      child: Icon(
-                        item.icon,
-                        color: AppColors.lightPrimary,
-                        size: 20,
-                      ),
-                    ),
-                    title: Text(
-                      item.title,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: textPrimary,
-                      ),
-                    ),
-                    subtitle: Padding(
-                      padding: const EdgeInsets.only(top: 3),
-                      child: Text(
-                        item.subtitle,
-                        style: TextStyle(fontSize: 11, color: textMuted),
-                      ),
-                    ),
-                    trailing: const Icon(
-                      Icons.arrow_forward_ios,
-                      size: 15,
-                      color: AppColors.lightPrimary,
-                    ),
-                    onTap: () => widget.onSelectRole(item.role),
                   ),
                 ),
-              ),
+                const SizedBox(height: 14),
+                Text(
+                  'صلاحيات كل دور',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ...DemoRoleSelectorScreen.demoRoles.map(
+                  (item) => Card(
+                    color: cardBg,
+                    margin: const EdgeInsets.only(bottom: 8),
+                    child: ListTile(
+                      key: Key('demo_role_card_${item.role.apiKey}'),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      leading: CircleAvatar(
+                        backgroundColor: AppColors.lightPrimarySoft,
+                        child: Icon(
+                          item.icon,
+                          color: AppColors.lightPrimary,
+                          size: 20,
+                        ),
+                      ),
+                      title: Text(
+                        item.title,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: textPrimary,
+                        ),
+                      ),
+                      subtitle: Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text(
+                          item.subtitle,
+                          style: TextStyle(fontSize: 11, color: textMuted),
+                        ),
+                      ),
+                      trailing: const Icon(
+                        Icons.arrow_forward_ios,
+                        size: 15,
+                        color: AppColors.lightPrimary,
+                      ),
+                      onTap: () => widget.onSelectRole(item.role),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),

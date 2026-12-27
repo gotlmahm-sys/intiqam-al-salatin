@@ -88,10 +88,10 @@ class _PlayerWarViewState extends State<PlayerWarView> {
   }
 
   Color _determineStatusColor(String status) {
-    if (status.contains('مفتوح')) return Colors.greenAccent;
-    if (status.contains('السماح')) return Colors.orangeAccent;
-    if (status.contains('تجهيز')) return Colors.lightBlueAccent;
-    if (status.contains('انتهت')) return Colors.grey;
+    if (status.contains('مفتوح')) return AppColors.statusSuccess;
+    if (status.contains('السماح')) return AppColors.statusWarning;
+    if (status.contains('تجهيز')) return AppColors.lightPrimary;
+    if (status.contains('انتهت')) return AppColors.lightTextSecondary;
     return AppColors.statusWarning;
   }
 
@@ -149,17 +149,17 @@ class _PlayerWarViewState extends State<PlayerWarView> {
     );
 
     if (explicit != null) {
-      _healedCtrl.text = explicit.armyHealed.toString();
-      _addedCtrl.text = explicit.armyAdded.toString();
-      _speedupsCtrl.text = explicit.speedupsUsed.toString();
-      _coinsCtrl.text = explicit.coinsUsed.toString();
-      _resourcesCtrl.text = explicit.resourcesUsed.toString();
+      _healedCtrl.text = explicit.armyHealed > 0 ? explicit.armyHealed.toString() : '';
+      _addedCtrl.text = explicit.armyAdded > 0 ? explicit.armyAdded.toString() : '';
+      _speedupsCtrl.text = explicit.speedupsUsed > 0 ? explicit.speedupsUsed.toString() : '';
+      _coinsCtrl.text = explicit.coinsUsed > 0 ? explicit.coinsUsed.toString() : '';
+      _resourcesCtrl.text = explicit.resourcesUsed > 0 ? explicit.resourcesUsed.toString() : '';
     } else {
-      _healedCtrl.text = '0';
-      _addedCtrl.text = '0';
-      _speedupsCtrl.text = '0';
-      _coinsCtrl.text = '0';
-      _resourcesCtrl.text = '0';
+      _healedCtrl.text = '';
+      _addedCtrl.text = '';
+      _speedupsCtrl.text = '';
+      _coinsCtrl.text = '';
+      _resourcesCtrl.text = '';
     }
 
     final war = widget.selectedWar;
@@ -341,8 +341,8 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                           child: ElevatedButton.icon(
                             key: Key('open_player_war_entry_btn_${war.id}'),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.primaryGold,
-                              foregroundColor: Colors.black,
+                              backgroundColor: AppColors.lightPrimary,
+                              foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(8),

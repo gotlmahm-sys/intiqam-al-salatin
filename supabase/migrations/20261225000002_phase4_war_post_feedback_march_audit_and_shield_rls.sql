@@ -54,8 +54,8 @@ CREATE POLICY phase4_feedback_select_scoped
       SELECT 1 FROM public.kingdom_memberships km
       WHERE km.user_id = auth.uid()
         AND km.kingdom_id = war_post_feedback.kingdom_id
-        AND km.status = 'active'
-        AND km.role IN ('coordinator', 'kingdom_owner', 'assistant_coordinator')
+        AND km.membership_status = 'active'
+        AND EXISTS (SELECT 1 FROM public.user_roles ur WHERE ur.user_id=km.user_id AND ur.scope_kingdom_id=km.kingdom_id AND (ur.expires_at IS NULL OR ur.expires_at>now()) AND ur.role IN ('coordinator', 'kingdom_owner', 'assistant_coordinator'))
     )
   );
 
@@ -68,8 +68,8 @@ CREATE POLICY phase4_feedback_review_update
       SELECT 1 FROM public.kingdom_memberships km
       WHERE km.user_id = auth.uid()
         AND km.kingdom_id = war_post_feedback.kingdom_id
-        AND km.status = 'active'
-        AND km.role IN ('coordinator', 'kingdom_owner', 'assistant_coordinator')
+        AND km.membership_status = 'active'
+        AND EXISTS (SELECT 1 FROM public.user_roles ur WHERE ur.user_id=km.user_id AND ur.scope_kingdom_id=km.kingdom_id AND (ur.expires_at IS NULL OR ur.expires_at>now()) AND ur.role IN ('coordinator', 'kingdom_owner', 'assistant_coordinator'))
     )
   );
 
@@ -134,7 +134,7 @@ CREATE POLICY phase4_march_audit_select_kingdom
       SELECT 1 FROM public.kingdom_memberships km
       WHERE km.user_id = auth.uid()
         AND km.kingdom_id = war_march_audit_logs.kingdom_id
-        AND km.status = 'active'
+        AND km.membership_status = 'active'
     )
   );
 

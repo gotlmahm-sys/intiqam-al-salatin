@@ -25,6 +25,10 @@ class _PlayerResourceChestsViewState extends State<PlayerResourceChestsView> {
   List<ChestHistoryEntry> _history = [];
   final Map<String, TextEditingController> _countControllers = {};
   final Map<String, FocusNode> _focusNodes = {};
+  final _distWheatCtrl = TextEditingController(text: '25');
+  final _distWoodCtrl = TextEditingController(text: '25');
+  final _distIronCtrl = TextEditingController(text: '25');
+  final _distSilverCtrl = TextEditingController(text: '25');
   bool _isLoading = true;
 
   @override
@@ -35,6 +39,10 @@ class _PlayerResourceChestsViewState extends State<PlayerResourceChestsView> {
 
   @override
   void dispose() {
+    _distWheatCtrl.dispose();
+    _distWoodCtrl.dispose();
+    _distIronCtrl.dispose();
+    _distSilverCtrl.dispose();
     for (final c in _countControllers.values) {
       c.dispose();
     }
@@ -707,7 +715,7 @@ class _PlayerResourceChestsViewState extends State<PlayerResourceChestsView> {
                           style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.primaryBronze,
+                            color: AppColors.lightNumericText,
                           ),
                         ),
                       ],
@@ -715,6 +723,8 @@ class _PlayerResourceChestsViewState extends State<PlayerResourceChestsView> {
                   ),
                 );
               }),
+            const SizedBox(height: 12),
+            _buildDistributionCard(totalWheatEq),
             const SizedBox(height: 16),
             FilledButton.icon(
               key: const Key('save_chests_btn'),
@@ -724,6 +734,99 @@ class _PlayerResourceChestsViewState extends State<PlayerResourceChestsView> {
             ),
             const SizedBox(height: 18),
             const SafeUnsafeBoxesPanel(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDistributionCard(double totalWheatEq) {
+    final pW = double.tryParse(_distWheatCtrl.text.trim()) ?? 0;
+    final pWo = double.tryParse(_distWoodCtrl.text.trim()) ?? 0;
+    final pI = double.tryParse(_distIronCtrl.text.trim()) ?? 0;
+    final pS = double.tryParse(_distSilverCtrl.text.trim()) ?? 0;
+    final sumPct = pW + pWo + pI + pS;
+    final isValidSum = (sumPct - 100.0).abs() < 0.01;
+
+    return Card(
+      key: const Key('chests_distribution_card'),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'توزيع الصناديق على الموارد (%)',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                Text(
+                  'المجموع: ${sumPct.toStringAsFixed(0)}%',
+                  key: const Key('chests_dist_sum_text'),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: isValidSum
+                        ? AppColors.statusSuccess
+                        : AppColors.statusDanger,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: UnifiedDecimalField(
+                    key: const Key('chest_dist_wheat'),
+                    controller: _distWheatCtrl,
+                    labelText: 'قمح %',
+                    onValidChanged: (_) => setState(() {}),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: UnifiedDecimalField(
+                    key: const Key('chest_dist_wood'),
+                    controller: _distWoodCtrl,
+                    labelText: 'خشب %',
+                    onValidChanged: (_) => setState(() {}),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: UnifiedDecimalField(
+                    key: const Key('chest_dist_iron'),
+                    controller: _distIronCtrl,
+                    labelText: 'حديد %',
+                    onValidChanged: (_) => setState(() {}),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: UnifiedDecimalField(
+                    key: const Key('chest_dist_silver'),
+                    controller: _distSilverCtrl,
+                    labelText: 'فضة %',
+                    onValidChanged: (_) => setState(() {}),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (!isValidSum)
+              const Text(
+                'تنبيه: يجب أن يساوي مجموع نسب التوزيع 100% بالضبط.',
+                style: TextStyle(fontSize: 11.5, color: AppColors.statusDanger),
+              )
+            else if (totalWheatEq > 0)
+              Text(
+                'التوزيع التقديري (مكافئ قمح): قمح ${formatNumberReadable(totalWheatEq * pW / 100)} • خشب ${formatNumberReadable(totalWheatEq * pWo / 100)} • حديد ${formatNumberReadable(totalWheatEq * pI / 100)} • فضة ${formatNumberReadable(totalWheatEq * pS / 100)}',
+                style: const TextStyle(fontSize: 11.5),
+              ),
           ],
         ),
       ),

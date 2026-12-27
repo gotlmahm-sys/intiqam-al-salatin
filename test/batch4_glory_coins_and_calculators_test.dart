@@ -61,6 +61,7 @@ void main() {
 
     await tester.enterText(find.byKey(const Key('speedup_march25_field')), '7');
     await tester.enterText(find.byKey(const Key('speedup_glory_coins_field')), '25');
+    await tester.ensureVisible(find.byKey(const Key('glory_mult_1000')));
     await tester.tap(find.byKey(const Key('glory_mult_1000')));
     await tester.pumpAndSettle();
 

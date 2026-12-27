@@ -12,6 +12,7 @@ import 'package:intiqam_flutter/core/services/demo_data_seed_service.dart';
 import 'package:intiqam_flutter/core/services/session_lifecycle_service.dart';
 import 'package:intiqam_flutter/core/services/supabase_auth_service.dart';
 import 'package:intiqam_flutter/core/services/supabase_service.dart';
+import 'package:intiqam_flutter/kingdom/services/active_kingdom_service.dart';
 import 'package:intiqam_flutter/kingdom/screens/kingdom_owner_dashboard_screen.dart';
 import 'package:intiqam_flutter/main_navigation_shell.dart';
 import 'package:intiqam_flutter/owner/screens/owner_dashboard_screen.dart';
@@ -116,6 +117,15 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(find.byKey(const Key('demo_mode_banner')), findsOneWidget);
+          final kingdom = ActiveKingdomService.instance;
+          expect(kingdom.isLoading, isFalse);
+          if (acc.userId == 'demo_owner') {
+            expect(kingdom.currentMembership, isNull);
+          } else {
+            expect(kingdom.activeKingdomNumber, DemoModeConfig.demoKingdomNumber);
+            expect(kingdom.currentMembership?.userId, acc.userId);
+            expect(kingdom.activeRole, acc.role);
+          }
           expect(SupabaseService.isInitialized, isFalse);
 
           // Logout returns to login/role selector screen

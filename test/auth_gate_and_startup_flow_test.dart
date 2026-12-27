@@ -72,8 +72,8 @@ void main() {
           // يجب أن تستعيد الجلسة تلقائياً وتفتح MainNavigationShell دون مطالبة بإعادة كتابة البيانات
           expect(find.byType(MainNavigationShell), findsOneWidget);
           expect(find.byType(SupabaseAuthScreen), findsNothing);
-          expect(find.text('بيانات اللاعب'), findsWidgets);
-          expect(find.text('تطوير القلعة'), findsWidgets);
+          expect(find.text('بياناتي'), findsWidgets);
+          expect(find.text('التطوير'), findsWidgets);
         },
       );
 

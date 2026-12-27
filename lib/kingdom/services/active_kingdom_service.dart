@@ -33,6 +33,7 @@ class ActiveKingdomService extends ChangeNotifier {
   KingdomMembership? _currentMembership;
   List<KingdomMembership> _availableMemberships = [];
   bool _isLoading = false;
+  int _membershipRequest = 0;
   String? _errorMessage;
   int _activeEpoch = 0;
   String? _currentBoundUserId;
@@ -175,6 +176,7 @@ class ActiveKingdomService extends ChangeNotifier {
 
   /// مسح السياق بالكامل عند تسجيل الخروج أو تبديل الحساب
   void clear() {
+    _membershipRequest++;
     _activeEpoch++;
     _currentMembership = null;
     _availableMemberships = [];
@@ -196,6 +198,7 @@ class ActiveKingdomService extends ChangeNotifier {
       return;
     }
 
+    final request = ++_membershipRequest;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
@@ -222,7 +225,6 @@ class ActiveKingdomService extends ChangeNotifier {
         }
       }
 
-      _availableMemberships = loaded;
 
       // قراءة رقم المملكة المحفوظة سابقاً لهذا المستخدم
       final savedActiveNumStr = await _scopeResolver.readScopedString(
@@ -245,11 +247,14 @@ class ActiveKingdomService extends ChangeNotifier {
       }
       target ??= _pickFirstActive(loaded);
 
+      if (request != _membershipRequest) return;
+      _availableMemberships = loaded;
       _currentMembership = target;
       _activeEpoch++;
       _isLoading = false;
       notifyListeners();
     } catch (e) {
+      if (request != _membershipRequest) return;
       _isLoading = false;
       _errorMessage = 'فشل تحميل عضويات الممالك: $e';
       notifyListeners();
@@ -474,6 +479,9 @@ class ActiveKingdomService extends ChangeNotifier {
     AppRole role = AppRole.player,
   }) async {
     if (SupabaseService.isInitialized) return;
+    _membershipRequest++;
+    _isLoading = false;
+    _errorMessage = null;
     final m = KingdomMembership(
       id: 'mem_demo_$kingdomNumber',
       kingdomId: 'kd_demo_$kingdomNumber',

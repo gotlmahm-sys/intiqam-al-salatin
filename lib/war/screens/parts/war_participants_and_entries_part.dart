@@ -457,8 +457,7 @@ extension _WarParticipantsAndEntriesPart on _WarManagementScreenState {
                   label: Text(f.label, style: const TextStyle(fontSize: 11)),
                   selected: selected,
                   visualDensity: VisualDensity.compact,
-                  onSelected: (_) =>
-                      _rebuild(() => _entryStatusFilter = f.key),
+                  onSelected: (_) => _rebuild(() => _entryStatusFilter = f.key),
                 ),
               );
             }).toList(),
@@ -512,285 +511,128 @@ extension _WarParticipantsAndEntriesPart on _WarManagementScreenState {
   /// واجهة المنسق للكمبيوتر (>= 768px): عمود اللاعب مثبت أفقياً + جدول مقارنات متعدد الأعمدة + إجماليات
   Widget _buildDesktopEntriesGrid(WarInterval interval) {
     final slots = _filteredSlotsForInterval(interval);
-
-    int sumLost = 0;
-    int sumHealed = 0;
-    int sumAdded = 0;
-    double sumSpeedups = 0;
-    double sumCoins = 0;
-    double sumResources = 0;
-    for (final s in slots) {
-      if (s.resolved.entrySource != EntrySource.noData) {
-        sumLost += s.resolved.armyLost;
-        sumHealed += s.resolved.armyHealed;
-        sumAdded += s.resolved.armyAdded;
-        sumSpeedups += s.resolved.speedupsUsed;
-        sumCoins += s.resolved.coinsUsed;
-        sumResources += s.resolved.resourcesUsed;
-      }
-    }
-
-    const numStyle = TextStyle(
-      fontSize: 13,
-      fontFeatures: [FontFeature.tabularFigures()],
-    );
-
-    if (slots.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.all(16),
-        child: Text('لا توجد نتائج مطابقة للبحث أو الفلتر.'),
-      );
-    }
-
-    return Row(
+    final metrics = <String, num Function(WarEntry)>{
+      'علاج': (r) => r.armyHealed,
+      'مضاف': (r) => r.armyAdded,
+      'تسريع (س)': (r) => r.speedupsUsed,
+      'عملات': (r) => r.coinsUsed,
+      'موارد': (r) => r.resourcesUsed,
+    };
+    String name(WarParticipant p) =>
+        _canManageParticipants || _currentRole == AppRole.kingdomOwner
+        ? p.authorizedDisplayName
+        : p.tacticalDisplayName;
+    return UnifiedDataTable<
+      ({
+        WarParticipant participant,
+        WarEntry? explicitEntry,
+        List<WarEntry> playerEntries,
+        WarEntry? previousValid,
+        WarEntry resolved,
+      })
+    >(
       key: Key('coordinator_desktop_entries_grid_${interval.intervalNumber}'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // عمود اللاعب مثبت أفقياً (Sticky Player Column)
-        DataTable(
-          headingRowHeight: 40,
-          dataRowMinHeight: 44,
-          dataRowMaxHeight: 54,
-          columnSpacing: 12,
-          columns: const [DataColumn(label: Text('اللاعب'))],
-          rows: [
-            ...slots.map((s) {
-              final p = s.participant;
-              final name = (_canManageParticipants ||
-                      _currentRole == AppRole.owner ||
-                      _currentRole == AppRole.kingdomOwner)
-                  ? p.authorizedDisplayName
-                  : p.tacticalDisplayName;
-              return DataRow(
-                cells: [
-                  DataCell(
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 150),
-                      child: Text(
-                        name,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            }),
-            DataRow(
-              color: WidgetStatePropertyAll(
-                AppColors.lightPrimary.withValues(alpha: 0.06),
-              ),
-              cells: const [
-                DataCell(
-                  Text(
-                    'إجمالي المملكة',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ],
-            ),
-          ],
+      items: slots,
+      showTotalsRow: true,
+      columns: [
+        UnifiedTableColumn(
+          id: 'name',
+          label: 'اللاعب',
+          width: 156,
+          footerText: 'العدد ${slots.length}',
+          sortValue: (s) => name(s.participant),
+          cellBuilder: (_, s) => Text(
+            name(s.participant),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
-        const VerticalDivider(width: 1, thickness: 1),
-        Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DataTable(
-              headingRowHeight: 40,
-              dataRowMinHeight: 44,
-              dataRowMaxHeight: 54,
-              columnSpacing: 18,
-              columns: const [
-                DataColumn(label: Text('الحالة')),
-                DataColumn(label: Text('فقد'), numeric: true),
-                DataColumn(label: Text('علاج'), numeric: true),
-                DataColumn(label: Text('مضاف'), numeric: true),
-                DataColumn(label: Text('تسريع (س)'), numeric: true),
-                DataColumn(label: Text('عملات'), numeric: true),
-                DataColumn(label: Text('موارد'), numeric: true),
-                DataColumn(label: Text('إجراءات')),
-              ],
-              rows: [
-                ...slots.map((s) {
-                  final p = s.participant;
-                  final r = s.resolved;
-                  final hasData = r.entrySource != EntrySource.noData;
-
-                  return DataRow(
-                    cells: [
-                      DataCell(_buildEntrySourceChip(r.entrySource)),
-                      DataCell(
-                        Directionality(
-                          textDirection: TextDirection.ltr,
-                          child: Text(
-                            hasData ? '${r.armyLost}' : '—',
-                            style: numStyle,
-                          ),
-                        ),
-                      ),
-                      DataCell(
-                        Directionality(
-                          textDirection: TextDirection.ltr,
-                          child: Text(
-                            hasData ? '${r.armyHealed}' : '—',
-                            style: numStyle,
-                          ),
-                        ),
-                      ),
-                      DataCell(
-                        Directionality(
-                          textDirection: TextDirection.ltr,
-                          child: Text(
-                            hasData ? '${r.armyAdded}' : '—',
-                            style: numStyle,
-                          ),
-                        ),
-                      ),
-                      DataCell(
-                        Directionality(
-                          textDirection: TextDirection.ltr,
-                          child: Text(
-                            hasData ? r.speedupsUsed.toStringAsFixed(1) : '—',
-                            style: numStyle,
-                          ),
-                        ),
-                      ),
-                      DataCell(
-                        Directionality(
-                          textDirection: TextDirection.ltr,
-                          child: Text(
-                            hasData ? r.coinsUsed.toStringAsFixed(0) : '—',
-                            style: numStyle,
-                          ),
-                        ),
-                      ),
-                      DataCell(
-                        Directionality(
-                          textDirection: TextDirection.ltr,
-                          child: Text(
-                            hasData ? r.resourcesUsed.toStringAsFixed(1) : '—',
-                            style: numStyle,
-                          ),
-                        ),
-                      ),
-                      DataCell(
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (s.explicitEntry != null &&
-                                !(s.explicitEntry!.isApproved ||
-                                    s.explicitEntry!.syncStatus ==
-                                        EntrySyncStatus
-                                            .authoritativeApproved) &&
-                                _canReviewAndApprove)
-                              IconButton(
-                                key: Key('approve_entry_${s.explicitEntry!.id}'),
-                                icon: const Icon(
-                                  Icons.check_circle_outline,
-                                  color: AppColors.lightPrimary,
-                                  size: 20,
-                                ),
-                                tooltip: 'اعتماد',
-                                onPressed: () =>
-                                    _approveSlotEntry(s.explicitEntry!, p),
-                              ),
-                            if (s.explicitEntry != null)
-                              IconButton(
-                                key: Key('reject_entry_${s.explicitEntry!.id}'),
-                                icon: const Icon(
-                                  Icons.cancel_outlined,
-                                  color: AppColors.statusDanger,
-                                  size: 20,
-                                ),
-                                tooltip: 'رفض',
-                                onPressed: () =>
-                                    _showRejectEntryDialog(s.explicitEntry!, p),
-                              ),
-                            IconButton(
-                              icon: Icon(
-                                s.explicitEntry != null
-                                    ? Icons.edit
-                                    : Icons.add_circle_outline,
-                                color: AppColors.lightPrimary,
-                                size: 20,
-                              ),
-                              tooltip: s.explicitEntry != null
-                                  ? 'تعديل الإدخال'
-                                  : 'إدخال بالنيابة',
-                              onPressed: () => _showAddEntryDialog(interval, p),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  );
-                }),
-                DataRow(
-                  color: WidgetStatePropertyAll(
-                    AppColors.lightPrimary.withValues(alpha: 0.06),
+        UnifiedTableColumn(
+          id: 'status',
+          label: 'الحالة',
+          width: 155,
+          cellBuilder: (_, s) => _buildEntrySourceChip(s.resolved.entrySource),
+        ),
+        for (final m in metrics.entries)
+          UnifiedTableColumn(
+            id: m.key,
+            label: m.key,
+            width: 120,
+            isNumeric: true,
+            sortValue: (s) => s.resolved.entrySource == EntrySource.noData
+                ? null
+                : m.value(s.resolved),
+            footerText:
+                slots.every((s) => s.resolved.entrySource == EntrySource.noData)
+                ? '—'
+                : WarStatsEngine.formatLargeNumber(
+                    slots
+                        .where(
+                          (s) => s.resolved.entrySource != EntrySource.noData,
+                        )
+                        .fold<num>(0, (n, s) => n + m.value(s.resolved)),
                   ),
-                  cells: [
-                    const DataCell(Text('مجمع')),
-                    DataCell(
-                      Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: Text(
-                          '$sumLost',
-                          style: numStyle.copyWith(fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ),
-                    DataCell(
-                      Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: Text(
-                          '$sumHealed',
-                          style: numStyle.copyWith(fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ),
-                    DataCell(
-                      Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: Text(
-                          '$sumAdded',
-                          style: numStyle.copyWith(fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ),
-                    DataCell(
-                      Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: Text(
-                          sumSpeedups.toStringAsFixed(1),
-                          style: numStyle.copyWith(fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ),
-                    DataCell(
-                      Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: Text(
-                          sumCoins.toStringAsFixed(0),
-                          style: numStyle.copyWith(fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ),
-                    DataCell(
-                      Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: Text(
-                          sumResources.toStringAsFixed(1),
-                          style: numStyle.copyWith(fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ),
-                    const DataCell(SizedBox.shrink()),
-                  ],
-                ),
-              ],
+            cellBuilder: (_, s) => Text(
+              s.resolved.entrySource == EntrySource.noData
+                  ? '—'
+                  : WarStatsEngine.formatLargeNumber(m.value(s.resolved)),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
+        UnifiedTableColumn(
+          id: 'actions',
+          label: 'إجراءات',
+          width: 174,
+          cellBuilder: (_, s) {
+            final p = s.participant;
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (s.explicitEntry != null &&
+                    !(s.explicitEntry!.isApproved ||
+                        s.explicitEntry!.syncStatus ==
+                            EntrySyncStatus.authoritativeApproved) &&
+                    _canReviewAndApprove)
+                  IconButton(
+                    key: Key('approve_entry_${s.explicitEntry!.id}'),
+                    icon: const Icon(
+                      Icons.check_circle_outline,
+                      color: AppColors.lightPrimary,
+                      size: 20,
+                    ),
+                    tooltip: 'اعتماد',
+                    onPressed: () => _approveSlotEntry(s.explicitEntry!, p),
+                  ),
+                if (s.explicitEntry != null && _canReviewAndApprove)
+                  IconButton(
+                    key: Key('reject_entry_${s.explicitEntry!.id}'),
+                    icon: const Icon(
+                      Icons.cancel_outlined,
+                      color: AppColors.statusDanger,
+                      size: 20,
+                    ),
+                    tooltip: 'رفض',
+                    onPressed: () =>
+                        _showRejectEntryDialog(s.explicitEntry!, p),
+                  ),
+                if (_canReviewAndApprove)
+                  IconButton(
+                    icon: Icon(
+                      s.explicitEntry != null
+                          ? Icons.edit
+                          : Icons.add_circle_outline,
+                      color: AppColors.lightPrimary,
+                      size: 20,
+                    ),
+                    tooltip: s.explicitEntry != null
+                        ? 'تعديل الإدخال'
+                        : 'إدخال بالنيابة',
+                    onPressed: () => _showAddEntryDialog(interval, p),
+                  ),
+              ],
+            );
+          },
         ),
       ],
     );
@@ -814,7 +656,8 @@ extension _WarParticipantsAndEntriesPart on _WarManagementScreenState {
         List<WarEntry> playerEntries,
         WarEntry? previousValid,
         WarEntry resolved,
-      }) s,
+      })
+      s,
     ) {
       if (s.resolved.entrySource == EntrySource.noData) return 0;
       if (s.explicitEntry != null &&
@@ -834,7 +677,8 @@ extension _WarParticipantsAndEntriesPart on _WarManagementScreenState {
         final p = s.participant;
         final r = s.resolved;
         final hasData = r.entrySource != EntrySource.noData;
-        final name = (_canManageParticipants ||
+        final name =
+            (_canManageParticipants ||
                 _currentRole == AppRole.owner ||
                 _currentRole == AppRole.kingdomOwner)
             ? p.authorizedDisplayName
@@ -900,9 +744,7 @@ extension _WarParticipantsAndEntriesPart on _WarManagementScreenState {
                         s.explicitEntry != null ? Icons.edit : Icons.add,
                         size: 16,
                       ),
-                      label: Text(
-                        s.explicitEntry != null ? 'تعديل' : 'إدخال',
-                      ),
+                      label: Text(s.explicitEntry != null ? 'تعديل' : 'إدخال'),
                     ),
                   ),
                   if (s.explicitEntry != null &&
@@ -915,10 +757,7 @@ extension _WarParticipantsAndEntriesPart on _WarManagementScreenState {
                       child: OutlinedButton.icon(
                         key: Key('approve_entry_${s.explicitEntry!.id}'),
                         onPressed: () => _approveSlotEntry(s.explicitEntry!, p),
-                        icon: const Icon(
-                          Icons.check_circle_outline,
-                          size: 16,
-                        ),
+                        icon: const Icon(Icons.check_circle_outline, size: 16),
                         label: const Text('اعتماد'),
                       ),
                     ),
@@ -958,7 +797,8 @@ extension _WarParticipantsAndEntriesPart on _WarManagementScreenState {
       List<WarEntry> playerEntries,
       WarEntry? previousValid,
       WarEntry resolved,
-    }) s,
+    })
+    s,
   ) {
     final p = s.participant;
     final r = s.resolved;
@@ -1387,6 +1227,4 @@ extension _WarParticipantsAndEntriesPart on _WarManagementScreenState {
       ),
     );
   }
-
-
 }

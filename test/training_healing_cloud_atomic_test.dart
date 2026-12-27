@@ -151,6 +151,7 @@ void main() {
       final after1 = await repo.getProfile(userId: 'u_atomic_1');
       expect(after1.resources.wheat.total, 1100);
       expect(after1.resources.wood.total, 800);
+      expect(after1.speedups.h1, 9);
 
       // Duplicate retry with same idempotencyKey returns idempotencyHit without second deduction
       final ok2 = await svc.executeAtomicTrainingOrHealing(
@@ -167,6 +168,22 @@ void main() {
       expect(ok2.idempotencyHit, isTrue);
       final after2 = await repo.getProfile(userId: 'u_atomic_1');
       expect(after2.resources.wheat.total, 1100);
+      expect(after2.speedups.totalMinutes, 540);
+
+      final partial = await svc.executeAtomicTrainingOrHealing(
+        ownerUserId: 'u_atomic_1',
+        idempotencyKey: 'idem_partial',
+        operationType: 'healing',
+        unitsCount: 1,
+        requiredResources: const {},
+        requiredSpeedupMinutes: 1.5,
+        localProfileRepo: repo,
+      );
+      expect(partial.success, isTrue);
+      final after3 = await repo.getProfile(userId: 'u_atomic_1');
+      expect(after3.speedups.h1, 8);
+      expect(after3.speedups.m1, 58);
+      expect(after3.speedups.totalMinutes, 538);
     });
 
     testWidgets('6. TrainingCalculatorScreen hides armored option & HealingCalculatorScreen renders atomic commit', (tester) async {

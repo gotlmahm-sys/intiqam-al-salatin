@@ -1,11 +1,11 @@
 {
-    "name": "intiqam_flutter",
-    "short_name": "intiqam_flutter",
+    "name": "انتقام السلاطين",
+    "short_name": "انتقام السلاطين",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#18479F",
+    "theme_color": "#18479F",
+    "description": "إدارة المملكة والحروب وبيانات القلعة وحاسبات التدريب والعلاج.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

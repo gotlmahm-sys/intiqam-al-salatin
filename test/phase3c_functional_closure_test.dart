@@ -87,7 +87,9 @@ void main() {
       expect(valid.totalTroops, greaterThan(0));
     });
 
-    testWidgets('MultiRatePoolSheet renders in RTL and computes live totals', (tester) async {
+    testWidgets('MultiRatePoolSheet renders in RTL and computes live totals', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
@@ -150,17 +152,17 @@ void main() {
       expect(invalid.isValid, isFalse);
     });
 
-    test('WarAllocationAndConfirmationService records no-change confirmation UTC', () async {
-      final entry = await WarAllocationAndConfirmationService.instance
-          .recordNoChangeConfirmation(
-        warId: 'war_1',
-        playerId: 'p_1',
-      );
-      expect(entry.confirmedAtUtc.isUtc, isTrue);
-      final list = await WarAllocationAndConfirmationService.instance
-          .getNoChangeConfirmations('war_1', 'p_1');
-      expect(list.length, 1);
-    });
+    test(
+      'WarAllocationAndConfirmationService records no-change confirmation UTC',
+      () async {
+        final entry = await WarAllocationAndConfirmationService.instance
+            .recordNoChangeConfirmation(warId: 'war_1', playerId: 'p_1');
+        expect(entry.confirmedAtUtc.isUtc, isTrue);
+        final list = await WarAllocationAndConfirmationService.instance
+            .getNoChangeConfirmations('war_1', 'p_1');
+        expect(list.length, 1);
+      },
+    );
 
     test('WarTemporalAnalyticsEngine excludes non-consumption events and non-updaters', () {
       final t0 = DateTime.utc(2026, 12, 27, 10, 0);
@@ -204,72 +206,81 @@ void main() {
       expect(res.estimatedRemainingHours, 6.0);
     });
 
-    testWidgets('PlayerWarView allows continuous entry even after approval and shows no-change & allocation buttons', (tester) async {
-      final now = DateTime.now().toUtc();
-      final war = WarEntity(
-        id: 'w1',
-        title: 'حرب الممالك',
-        status: WarStatus.active,
-        startTime: now.subtract(const Duration(hours: 2)),
-        createdAt: now.subtract(const Duration(hours: 3)),
-      );
-      final interval = WarInterval(
-        id: 'i1',
-        warId: 'w1',
-        intervalNumber: 1,
-        openTime: now.subtract(const Duration(hours: 1)),
-        closeTime: now.add(const Duration(hours: 1)),
-        graceCloseTime: now.add(const Duration(hours: 1, minutes: 10)),
-      );
-      const participant = WarParticipant(
-        id: 'part1',
-        warId: 'w1',
-        playerId: 'player_1',
-        playerName: 'اللاعب الأول',
-      );
-      final approvedEntry = WarEntry(
-        id: 'e1',
-        warId: 'w1',
-        intervalId: 'i1',
-        playerId: 'player_1',
-        intervalNumber: 1,
-        recordedAt: now.subtract(const Duration(minutes: 20)),
-        armyLost: 100,
-        isApproved: true,
-        reviewStatus: EntryReviewStatus.approved,
-        syncStatus: EntrySyncStatus.authoritativeApproved,
-      );
+    testWidgets(
+      'PlayerWarView allows continuous entry even after approval and shows no-change & allocation buttons',
+      (tester) async {
+        final now = DateTime.now().toUtc();
+        final war = WarEntity(
+          id: 'w1',
+          title: 'حرب الممالك',
+          status: WarStatus.active,
+          startTime: now.subtract(const Duration(hours: 2)),
+          createdAt: now.subtract(const Duration(hours: 3)),
+        );
+        final interval = WarInterval(
+          id: 'i1',
+          warId: 'w1',
+          intervalNumber: 1,
+          openTime: now.subtract(const Duration(hours: 1)),
+          closeTime: now.add(const Duration(hours: 1)),
+          graceCloseTime: now.add(const Duration(hours: 1, minutes: 10)),
+        );
+        const participant = WarParticipant(
+          id: 'part1',
+          warId: 'w1',
+          playerId: 'player_1',
+          playerName: 'اللاعب الأول',
+        );
+        final approvedEntry = WarEntry(
+          id: 'e1',
+          warId: 'w1',
+          intervalId: 'i1',
+          playerId: 'player_1',
+          intervalNumber: 1,
+          recordedAt: now.subtract(const Duration(minutes: 20)),
+          armyLost: 100,
+          isApproved: true,
+          reviewStatus: EntryReviewStatus.approved,
+          syncStatus: EntrySyncStatus.authoritativeApproved,
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: Scaffold(
-            body: PlayerWarView(
-              wars: [war],
-              selectedWar: war,
-              intervals: [interval],
-              participants: [participant],
-              entries: [approvedEntry],
-              onSelectWar: (_) {},
-              onSaveEntry: (_) async {},
-              onRefresh: () async {},
-              onBackToWarsList: () {},
-              isDarkMode: false,
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: Scaffold(
+              body: PlayerWarView(
+                wars: [war],
+                selectedWar: war,
+                intervals: [interval],
+                participants: [participant],
+                entries: [approvedEntry],
+                onSelectWar: (_) {},
+                onSaveEntry: (_) async {},
+                onRefresh: () async {},
+                onBackToWarsList: () {},
+                isDarkMode: false,
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('player_war_allocation_btn')), findsOneWidget);
-      expect(find.byKey(const Key('player_confirm_no_change_btn')), findsOneWidget);
-      expect(find.byKey(const Key('player_save_entry_btn')), findsOneWidget);
-      // Save button remains enabled even though previous entry was approved
-      final saveBtn = tester.widget<ElevatedButton>(
-        find.byKey(const Key('player_save_entry_btn')),
-      );
-      expect(saveBtn.onPressed, isNotNull);
-    });
+        expect(
+          find.byKey(const Key('player_war_allocation_btn')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('player_confirm_no_change_btn')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('player_save_entry_btn')), findsOneWidget);
+        // Save button remains enabled even though previous entry was approved
+        final saveBtn = tester.widget<ElevatedButton>(
+          find.byKey(const Key('player_save_entry_btn')),
+        );
+        expect(saveBtn.onPressed, isNotNull);
+      },
+    );
   });
 
   group('Phase 3C-4: Smart Search History Isolation & 300-Player Responsive Table', () {
@@ -301,53 +312,72 @@ void main() {
       expect(await svc.getHistoryForAccount('acc_B'), isEmpty);
     });
 
-    testWidgets('UnifiedDataTable renders 300 players cleanly at 360px and 1440px RTL Light/Dark', (tester) async {
-      final rows = List.generate(
-        300,
-        (i) => {
-          'name': 'لاعب ${i + 1}',
-          'power': (i + 1) * 1000000,
-        },
-      );
-      for (final width in [360.0, 1440.0]) {
-        tester.view.physicalSize = Size(width, 800);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.reset);
+    testWidgets(
+      'UnifiedDataTable renders 300 players cleanly at 360px and 1440px RTL Light/Dark',
+      (tester) async {
+        for (final length in [100, 200, 300]) {
+          final rows = List.generate(
+            length,
+            (i) => {'name': 'لاعب ${i + 1}', 'power': (i + 1) * 1000000},
+          );
+          for (final width in [360.0, 1440.0]) {
+            final timer = Stopwatch()..start();
+            tester.view.physicalSize = Size(width, 800);
+            tester.view.devicePixelRatio = 1.0;
+            addTearDown(tester.view.reset);
 
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: width == 360.0 ? AppTheme.lightTheme : AppTheme.darkTheme,
-            home: Directionality(
-              textDirection: TextDirection.rtl,
-              child: Scaffold(
-                body: SingleChildScrollView(
-                  child: UnifiedDataTable<Map<String, dynamic>>(
-                    columns: [
-                      UnifiedTableColumn<Map<String, dynamic>>(
-                        id: 'name',
-                        label: 'اللاعب',
-                        sortValue: (r) => r['name'].toString(),
-                        cellBuilder: (_, r) => Text(r['name'].toString()),
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: width == 360.0
+                    ? AppTheme.lightTheme
+                    : AppTheme.darkTheme,
+                home: Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: Scaffold(
+                    body: SingleChildScrollView(
+                      child: UnifiedDataTable<Map<String, dynamic>>(
+                        columns: [
+                          UnifiedTableColumn<Map<String, dynamic>>(
+                            id: 'name',
+                            label: 'اللاعب',
+                            sortValue: (r) => r['name'].toString(),
+                            cellBuilder: (_, r) => Text(r['name'].toString()),
+                          ),
+                          UnifiedTableColumn<Map<String, dynamic>>(
+                            id: 'power',
+                            label: 'القوة',
+                            isNumeric: true,
+                            sortValue: (r) => r['power'] as num,
+                            cellBuilder: (_, r) => Text(r['power'].toString()),
+                          ),
+                        ],
+                        items: rows,
+                        pinFirstColumn: true,
                       ),
-                      UnifiedTableColumn<Map<String, dynamic>>(
-                        id: 'power',
-                        label: 'القوة',
-                        isNumeric: true,
-                        sortValue: (r) => r['power'] as num,
-                        cellBuilder: (_, r) => Text(r['power'].toString()),
-                      ),
-                    ],
-                    items: rows,
-                    pinFirstColumn: true,
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(find.text('لاعب 1'), findsOneWidget);
-      }
-    });
+            );
+            await tester.pumpAndSettle();
+            debugPrint(
+              'table rows=$length width=$width firstFrameMs=${timer.elapsedMilliseconds}',
+            );
+            expect(find.text('لاعب 1'), findsOneWidget);
+            expect(find.text('لاعب $length'), findsNothing);
+            final list = tester.widget<ListView>(
+              find.byKey(const Key('unified_table_rows')),
+            );
+            list.controller!.jumpTo(list.controller!.position.maxScrollExtent);
+            await tester.pumpAndSettle();
+            expect(find.text('لاعب $length'), findsOneWidget);
+            expect(find.text('لاعب 1'), findsNothing);
+            list.controller!.jumpTo(0);
+            await tester.pumpAndSettle();
+            expect(find.text('لاعب 1'), findsOneWidget);
+          }
+        }
+      },
+    );
   });
 }

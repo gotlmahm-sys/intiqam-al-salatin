@@ -44,12 +44,12 @@ void main() {
     // التحقق من ظهور شريط التنقل والأقسام الخمسة المعتمدة
     expect(find.text('الرئيسية'), findsWidgets);
     expect(find.text('الحروب'), findsWidgets);
-    expect(find.text('بيانات اللاعب'), findsWidgets);
-    expect(find.text('تطوير القلعة'), findsWidgets);
+    expect(find.text('بياناتي'), findsWidgets);
+    expect(find.text('التطوير'), findsWidgets);
     expect(find.text('الإعدادات'), findsWidgets);
 
     // الانتقال لقسم حاسبات التطوير والتحقق من وجود بطاقة حاسبة ساعات التدريب
-    final calcTab = find.text('تطوير القلعة');
+    final calcTab = find.text('التطوير');
     await tester.tap(calcTab.first);
     await tester.pumpAndSettle();
 
@@ -61,7 +61,17 @@ void main() {
 
     // التحقق من وجود حقل الثواني
     expect(find.byKey(const Key('cycle_seconds_input')), findsOneWidget);
-
+    expect(find.text('المخرجات المتوقعة'), findsNothing);
+    for (final field in {
+      'training_hours_input': '120',
+      'cycle_seconds_input': '30',
+      'training_units_input': '2500',
+    }.entries) {
+      final input = find.byKey(Key(field.key));
+      await tester.ensureVisible(input);
+      await tester.enterText(input, field.value);
+      await tester.pumpAndSettle();
+    }
     // التمرير في شاشة الحاسبة للوصول لزر الحفظ والمخرجات المتوقعة
     await tester.drag(find.byType(ListView).last, const Offset(0, -1400));
     await tester.pumpAndSettle();
@@ -128,7 +138,7 @@ void main() {
       );
 
       // العودة إلى تبويب "حاسبات التطوير" (Index 3)
-      final calcNav = find.text('تطوير القلعة');
+      final calcNav = find.text('التطوير');
       await tester.tap(calcNav.first);
       await tester.pumpAndSettle();
 

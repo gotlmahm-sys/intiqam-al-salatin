@@ -50,21 +50,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('speedups_99999_helper_btn')));
-      await tester.pumpAndSettle();
-
+      expect(find.byKey(const Key('speedups_99999_helper_btn')), findsNothing);
       await tester.enterText(
-        find.byKey(const Key('speedups_99999_repeat_field')),
-        '3',
+        find.byKey(const Key('speedup_tier_universal_m1')),
+        '300497',
       );
-      await tester.enterText(
-        find.byKey(const Key('speedups_99999_extra_field')),
-        '500',
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('الإجمالي: 300497 عنصر'), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('speedups_99999_apply_btn')));
       await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.byKey(const Key('save_speedups_btn')));

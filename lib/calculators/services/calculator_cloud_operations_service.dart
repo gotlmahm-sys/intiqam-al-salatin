@@ -247,12 +247,7 @@ class CalculatorCloudOperationsService {
       'iron': 'الحديد',
       'silver': 'الفضة',
     };
-    const factors = {
-      'wheat': 1,
-      'wood': 1,
-      'iron': 6,
-      'silver': 24,
-    };
+    const factors = {'wheat': 1, 'wood': 1, 'iron': 6, 'silver': 24};
 
     final suggestions = <ResourceBoxSuggestion>[];
     for (final entry in deficits.entries) {
@@ -268,8 +263,8 @@ class CalculatorCloudOperationsService {
       final usedUnsafe = boxesNeeded.clamp(0, unsafeAvail);
       final remAfterUnsafe = (boxesNeeded - usedUnsafe).clamp(0, 1 << 30);
       final usedSafe = remAfterUnsafe.clamp(0, safeAvail);
-      final uncoveredUnits =
-          (deficit - ((usedUnsafe + usedSafe) * factor)).clamp(0, 1 << 30);
+      final uncoveredUnits = (deficit - ((usedUnsafe + usedSafe) * factor))
+          .clamp(0, 1 << 30);
 
       suggestions.add(
         ResourceBoxSuggestion(
@@ -412,6 +407,14 @@ class CalculatorCloudOperationsService {
       }
     }
 
+    if (!requiredSpeedupMinutes.isFinite ||
+        requiredSpeedupMinutes < 0 ||
+        requiredResources.values.any((amount) => amount < 0)) {
+      return const AtomicExecutionResult(
+        success: false,
+        message: 'تكلفة العملية غير صالحة.',
+      );
+    }
     if (requiredSpeedupMinutes > profile.speedups.totalMinutes) {
       return AtomicExecutionResult(
         success: false,
@@ -442,7 +445,36 @@ class CalculatorCloudOperationsService {
       antidote: deductBalance(res.antidote, requiredResources['antidote'] ?? 0),
     );
 
+    // Local inventory stores whole minutes. Keep untouched packs intact.
+    final stock = profile.speedups.toMap();
+    var minutes = requiredSpeedupMinutes.ceil();
+    const tiers = {
+      'h24': 1440,
+      'h12': 720,
+      'h8': 480,
+      'h2': 120,
+      'boxes2h': 120,
+      'h1': 60,
+      'm30': 30,
+      'm15': 15,
+      'm5': 5,
+      'm1': 1,
+    };
+    for (final tier in tiers.entries) {
+      final count = stock[tier.key] as int;
+      final used = (minutes ~/ tier.value).clamp(0, count);
+      stock[tier.key] = count - used;
+      minutes -= used * tier.value;
+    }
+    if (minutes > 0) {
+      final pack = tiers.entries.toList().reversed.firstWhere(
+        (tier) => (stock[tier.key] as int) > 0 && tier.value > minutes,
+      );
+      stock[pack.key] -= 1;
+      stock['m1'] += pack.value - minutes;
+    }
     final updatedProfile = profile.copyWith(
+      speedups: CastleSpeedupInventory.fromMap(stock),
       resources: nextResources,
       updatedAt: DateTime.now().toUtc(),
     );

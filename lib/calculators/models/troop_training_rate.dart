@@ -307,3 +307,147 @@ class TrainingRatesRepository {
     return (val == null || val.trim().isEmpty) ? null : val.trim();
   }
 }
+
+/// نموذج مستقل لمعدل علاج محفوظ ومفصول عن شاشة الحساب (يدعم الحرب، نوع/رتبة الجيش، العدد المرجعي، والإصدار)
+class SavedHealingRate {
+  final String id;
+  final String name;
+  final String warType;
+  final String troopType;
+  final String armyTier;
+  final int referenceSoldiers;
+  final double wheat;
+  final double wood;
+  final double iron;
+  final double silver;
+  final double speedupSeconds;
+  final double gloryCoins;
+  final int version;
+  final DateTime updatedAtUtc;
+
+  SavedHealingRate({
+    required this.id,
+    required this.name,
+    required this.warType,
+    this.troopType = 'infantry',
+    this.armyTier = 'gilded',
+    this.referenceSoldiers = 1,
+    this.wheat = 0,
+    this.wood = 0,
+    this.iron = 0,
+    this.silver = 0,
+    this.speedupSeconds = 0,
+    this.gloryCoins = 0,
+    this.version = 1,
+    DateTime? updatedAtUtc,
+  }) : updatedAtUtc = (updatedAtUtc ?? DateTime.now()).toUtc();
+
+  double get unitWheat => referenceSoldiers > 0 ? wheat / referenceSoldiers : wheat;
+  double get unitWood => referenceSoldiers > 0 ? wood / referenceSoldiers : wood;
+  double get unitIron => referenceSoldiers > 0 ? iron / referenceSoldiers : iron;
+  double get unitSilver => referenceSoldiers > 0 ? silver / referenceSoldiers : silver;
+  double get unitSeconds =>
+      referenceSoldiers > 0 ? speedupSeconds / referenceSoldiers : speedupSeconds;
+  double get unitGloryCoins =>
+      referenceSoldiers > 0 ? gloryCoins / referenceSoldiers : gloryCoins;
+
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'name': name,
+    'war_type': warType,
+    'troop_type': troopType,
+    'army_tier': armyTier,
+    'reference_soldiers': referenceSoldiers,
+    'wheat': wheat,
+    'wood': wood,
+    'iron': iron,
+    'silver': silver,
+    'speedup_seconds': speedupSeconds,
+    'glory_coins': gloryCoins,
+    'version': version,
+    'updated_at_utc': updatedAtUtc.toUtc().toIso8601String(),
+  };
+
+  factory SavedHealingRate.fromMap(Map<String, dynamic> map) {
+    return SavedHealingRate(
+      id: map['id']?.toString() ?? '',
+      name: map['name']?.toString() ?? 'معدل علاج',
+      warType: map['war_type']?.toString() ?? 'legendary',
+      troopType: map['troop_type']?.toString() ?? 'infantry',
+      armyTier: map['army_tier']?.toString() ?? 'gilded',
+      referenceSoldiers: (map['reference_soldiers'] as num?)?.toInt() ?? 1,
+      wheat: (map['wheat'] as num?)?.toDouble() ?? 0,
+      wood: (map['wood'] as num?)?.toDouble() ?? 0,
+      iron: (map['iron'] as num?)?.toDouble() ?? 0,
+      silver: (map['silver'] as num?)?.toDouble() ?? 0,
+      speedupSeconds: (map['speedup_seconds'] as num?)?.toDouble() ?? 0,
+      gloryCoins: (map['glory_coins'] as num?)?.toDouble() ?? 0,
+      version: (map['version'] as num?)?.toInt() ?? 1,
+      updatedAtUtc:
+          DateTime.tryParse(map['updated_at_utc']?.toString() ?? '')?.toUtc() ??
+          DateTime.now().toUtc(),
+    );
+  }
+}
+
+/// مستودع معدلات العلاج المحفوظة (مستقل عن معدلات التدريب)
+class HealingRatesRepository {
+  static const _storageKey = 'saved_healing_rates_v1';
+
+  Future<List<SavedHealingRate>> getSavedRates() async {
+    final prefs = await SharedPreferences.getInstance();
+    final list = prefs.getStringList(_storageKey) ?? const [];
+    return list
+        .map((raw) {
+          try {
+            return SavedHealingRate.fromMap(
+              jsonDecode(raw) as Map<String, dynamic>,
+            );
+          } catch (_) {
+            return null;
+          }
+        })
+        .whereType<SavedHealingRate>()
+        .toList();
+  }
+
+  Future<void> saveRate(SavedHealingRate rate) async {
+    final prefs = await SharedPreferences.getInstance();
+    final current = await getSavedRates();
+    final existingIdx = current.indexWhere((r) => r.id == rate.id);
+    if (existingIdx >= 0) {
+      final prev = current[existingIdx];
+      current[existingIdx] = SavedHealingRate(
+        id: rate.id,
+        name: rate.name,
+        warType: rate.warType,
+        troopType: rate.troopType,
+        armyTier: rate.armyTier,
+        referenceSoldiers: rate.referenceSoldiers,
+        wheat: rate.wheat,
+        wood: rate.wood,
+        iron: rate.iron,
+        silver: rate.silver,
+        speedupSeconds: rate.speedupSeconds,
+        gloryCoins: rate.gloryCoins,
+        version: prev.version + 1,
+      );
+    } else {
+      current.insert(0, rate);
+    }
+    await prefs.setStringList(
+      _storageKey,
+      current.map((r) => jsonEncode(r.toMap())).toList(),
+    );
+  }
+
+  Future<void> deleteRate(String id) async {
+    final prefs = await SharedPreferences.getInstance();
+    final current = await getSavedRates();
+    current.removeWhere((r) => r.id == id);
+    await prefs.setStringList(
+      _storageKey,
+      current.map((r) => jsonEncode(r.toMap())).toList(),
+    );
+  }
+}
