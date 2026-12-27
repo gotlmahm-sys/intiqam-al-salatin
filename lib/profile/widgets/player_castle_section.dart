@@ -1346,18 +1346,18 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           color: selected
-                              ? const Color(0xFF0F172A)
+                              ? context.appColors.textPrimary
                               : (isDark
-                                    ? Colors.white
-                                    : const Color(0xFF1E293B)),
+                                    ? AppColors.darkTextPrimary
+                                    : AppColors.lightTextPrimary),
                         ),
                       ),
                       selected: selected,
-                      selectedColor: const Color(0xFFDCEEFF),
-                      checkmarkColor: const Color(0xFF0F172A),
+                      selectedColor: context.appColors.primarySoft,
+                      checkmarkColor: context.appColors.textPrimary,
                       side: BorderSide(
                         color: selected
-                            ? const Color(0xFF2B7DE9)
+                            ? context.appColors.primary
                             : (isDark
                                   ? AppColors.darkBorder
                                   : AppColors.lightBorder),

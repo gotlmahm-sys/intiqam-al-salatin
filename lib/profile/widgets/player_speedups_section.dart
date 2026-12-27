@@ -699,13 +699,13 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     color: selected
-                        ? const Color(0xFF0F172A)
+                        ? context.appColors.textPrimary
                         : Theme.of(context).textTheme.bodyMedium?.color,
                   ),
                 ),
                 selected: selected,
-                selectedColor: const Color(0xFFDCEEFF),
-                checkmarkColor: const Color(0xFF0F172A),
+                selectedColor: context.appColors.primarySoft,
+                checkmarkColor: context.appColors.textPrimary,
                 onSelected: (_) => setState(() => _selectedType = entry.key),
               );
             }).toList(),

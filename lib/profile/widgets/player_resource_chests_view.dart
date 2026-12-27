@@ -146,7 +146,6 @@ class _PlayerResourceChestsViewState extends State<PlayerResourceChestsView> {
                   inputFormatters: [SingleDecimalTextInputFormatter()],
                   decoration: const InputDecoration(
                     labelText: 'مضاعف الصندوق',
-                    hintText: 'مثال: 15000',
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -687,15 +686,15 @@ class _PlayerResourceChestsViewState extends State<PlayerResourceChestsView> {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFDCEEFF),
+                                color: context.appColors.primarySoft,
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
                                 '×${formatNumberReadable(chest.multiplier)} • $formulaText',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
-                                  color: Color(0xFF0F172A),
+                                  color: context.appColors.textPrimary,
                                 ),
                               ),
                             ),

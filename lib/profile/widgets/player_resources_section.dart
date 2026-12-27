@@ -694,11 +694,11 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
                   key: const Key('resources_regular_mode_chip'),
                   label: const Center(child: Text('الموارد')),
                   selected: !_showChests,
-                  selectedColor: const Color(0xFFDCEEFF),
+                  selectedColor: context.appColors.primarySoft,
                   labelStyle: TextStyle(
                     fontWeight: FontWeight.bold,
                     color: !_showChests
-                        ? const Color(0xFF0F172A)
+                        ? context.appColors.textPrimary
                         : Theme.of(context).textTheme.bodyMedium?.color,
                   ),
                   onSelected: (_) => setState(() => _showChests = false),
@@ -710,11 +710,11 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
                   key: const Key('resources_chests_mode_chip'),
                   label: const Center(child: Text('صناديق الموارد')),
                   selected: _showChests,
-                  selectedColor: const Color(0xFFDCEEFF),
+                  selectedColor: context.appColors.primarySoft,
                   labelStyle: TextStyle(
                     fontWeight: FontWeight.bold,
                     color: _showChests
-                        ? const Color(0xFF0F172A)
+                        ? context.appColors.textPrimary
                         : Theme.of(context).textTheme.bodyMedium?.color,
                   ),
                   onSelected: (_) => setState(() => _showChests = true),

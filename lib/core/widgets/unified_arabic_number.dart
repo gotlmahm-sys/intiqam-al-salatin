@@ -147,7 +147,7 @@ class UnifiedQuantityDisplay extends StatelessWidget {
 }
 
 /// حقل الإدخال الرقمي الموحد للكميات (ارتفاع 32px، مستطيل أفقي، فارغ قبل الإدخال،
-/// يعرض الرقم يساراً والوحدة العربية يميناً بعد الانتهاء دون تغيير القيمة الأساسية)
+/// يعرض الرقم يساراً والوحدة العربية يميناً داخل نفس الحقل دون تغيير القيمة الأساسية)
 class UnifiedQuantityField extends StatefulWidget {
   final double? value;
   final ValueChanged<double?> onChanged;
@@ -155,6 +155,9 @@ class UnifiedQuantityField extends StatefulWidget {
   final bool allowDecimal;
   final bool enableUnitSelector;
   final ArabicQuantityUnit initialUnit;
+  final FocusNode? focusNode;
+  final VoidCallback? onNext;
+  final VoidCallback? onDone;
 
   const UnifiedQuantityField({
     super.key,
@@ -164,6 +167,9 @@ class UnifiedQuantityField extends StatefulWidget {
     this.allowDecimal = true,
     this.enableUnitSelector = true,
     this.initialUnit = ArabicQuantityUnit.one,
+    this.focusNode,
+    this.onNext,
+    this.onDone,
   });
 
   @override
@@ -172,7 +178,8 @@ class UnifiedQuantityField extends StatefulWidget {
 
 class _UnifiedQuantityFieldState extends State<UnifiedQuantityField> {
   late final TextEditingController _ctrl;
-  late final FocusNode _focusNode;
+  FocusNode? _ownedFocusNode;
+  FocusNode get _focusNode => widget.focusNode ?? _ownedFocusNode!;
   late ArabicQuantityUnit _inputUnit;
   bool _isEditing = false;
 
@@ -181,13 +188,27 @@ class _UnifiedQuantityFieldState extends State<UnifiedQuantityField> {
     super.initState();
     _inputUnit = widget.initialUnit;
     _ctrl = TextEditingController();
-    _focusNode = FocusNode()..addListener(_handleFocusChange);
+    if (widget.focusNode == null) {
+      _ownedFocusNode = FocusNode();
+    }
+    _focusNode.addListener(_handleFocusChange);
     _syncControllerFromValue();
   }
 
   @override
   void didUpdateWidget(covariant UnifiedQuantityField oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) {
+      oldWidget.focusNode?.removeListener(_handleFocusChange);
+      if (widget.focusNode != null && _ownedFocusNode != null) {
+        _ownedFocusNode!.removeListener(_handleFocusChange);
+        _ownedFocusNode!.dispose();
+        _ownedFocusNode = null;
+      } else if (widget.focusNode == null && _ownedFocusNode == null) {
+        _ownedFocusNode = FocusNode();
+      }
+      _focusNode.addListener(_handleFocusChange);
+    }
     if (!_isEditing && oldWidget.value != widget.value) {
       _syncControllerFromValue();
     }
@@ -196,7 +217,7 @@ class _UnifiedQuantityFieldState extends State<UnifiedQuantityField> {
   @override
   void dispose() {
     _focusNode.removeListener(_handleFocusChange);
-    _focusNode.dispose();
+    _ownedFocusNode?.dispose();
     _ctrl.dispose();
     super.dispose();
   }
@@ -301,8 +322,18 @@ class _UnifiedQuantityFieldState extends State<UnifiedQuantityField> {
                               keyboardType: TextInputType.numberWithOptions(
                                 decimal: widget.allowDecimal,
                               ),
-                              textInputAction: TextInputAction.done,
-                              onEditingComplete: () => _focusNode.unfocus(),
+                              textInputAction: widget.onNext != null
+                                  ? TextInputAction.next
+                                  : TextInputAction.done,
+                              onEditingComplete: () {
+                                if (widget.onNext != null) {
+                                  widget.onNext!();
+                                } else if (widget.onDone != null) {
+                                  widget.onDone!();
+                                } else {
+                                  _focusNode.unfocus();
+                                }
+                              },
                               onChanged: _onTextChanged,
                               inputFormatters: [
                                 if (widget.allowDecimal)
@@ -324,13 +355,52 @@ class _UnifiedQuantityFieldState extends State<UnifiedQuantityField> {
                               ),
                             ),
                           )
-                        : Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: UnifiedQuantityDisplay(
-                              value: widget.value,
-                              displayUnit: _inputUnit == ArabicQuantityUnit.one
-                                  ? null
-                                  : _inputUnit,
+                        : Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Builder(
+                              builder: (ctx) {
+                                final parts = ArabicNumberFormatter.formatParts(
+                                  widget.value,
+                                  displayUnit:
+                                      _inputUnit == ArabicQuantityUnit.one
+                                          ? null
+                                          : _inputUnit,
+                                );
+                                final unitColor = isDark
+                                    ? ArabicNumberFormatter.unitColorDark
+                                    : ArabicNumberFormatter.unitColorLight;
+                                return Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        parts.numberText,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTheme.numericStyle(
+                                          ctx,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                    ),
+                                    if (!widget.enableUnitSelector &&
+                                        parts.unitLabel.isNotEmpty) ...[
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        parts.unitLabel,
+                                        maxLines: 1,
+                                        style: TextStyle(
+                                          fontFamily: AppTheme.fontFamily,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w500,
+                                          color: unitColor,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                );
+                              },
                             ),
                           ),
                   ),

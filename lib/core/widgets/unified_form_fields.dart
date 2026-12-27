@@ -3,19 +3,24 @@ import 'package:flutter/services.dart';
 
 import '../../theme.dart';
 import 'keyboard_accessory_bar.dart';
+import 'unified_arabic_number.dart';
 
 /// حقل إدخال رقمي موحد يدعم:
 /// - الأرقام العشرية أو الصحيحة
 /// - تمييز القيمة الفارغة (null) عن الصفر الصريح (0) دون وضع hintText: '0'
 /// - اتجاه LTR للأرقام وخط Tabular Figures وأرقام سوداء في الوضع الفاتح
-/// - زر Done / ✓ على لوحة مفاتيح الهاتف
+/// - زر التالي / تم ✓ على لوحة مفاتيح الهاتف
+/// - إمكانية عرض الوحدة العربية (#476DA8) داخل الحقل يميناً والرقم يساراً
 class UnifiedNumericField extends StatelessWidget {
   final TextEditingController controller;
   final String label;
   final String? hint;
+  final String? unitLabel;
   final bool allowDecimal;
+  final bool compact;
   final ValueChanged<double?>? onChanged;
   final FocusNode? focusNode;
+  final VoidCallback? onNext;
   final VoidCallback? onDone;
   final Widget? suffix;
   final bool readOnly;
@@ -25,9 +30,12 @@ class UnifiedNumericField extends StatelessWidget {
     required this.controller,
     required this.label,
     this.hint,
+    this.unitLabel,
     this.allowDecimal = true,
+    this.compact = false,
     this.onChanged,
     this.focusNode,
+    this.onNext,
     this.onDone,
     this.suffix,
     this.readOnly = false,
@@ -35,6 +43,33 @@ class UnifiedNumericField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final unitColor = isDark
+        ? ArabicNumberFormatter.unitColorDark
+        : ArabicNumberFormatter.unitColorLight;
+
+    final effectiveSuffix = suffix ??
+        (unitLabel != null && unitLabel!.isNotEmpty
+            ? Padding(
+                padding: const EdgeInsetsDirectional.only(end: 8),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      unitLabel!,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontFamily,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: unitColor,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            : null);
+
     return Directionality(
       textDirection: TextDirection.ltr,
       child: TextFormField(
@@ -43,8 +78,11 @@ class UnifiedNumericField extends StatelessWidget {
         readOnly: readOnly,
         textAlign: TextAlign.start,
         keyboardType: TextInputType.numberWithOptions(decimal: allowDecimal),
-        textInputAction: TextInputAction.done,
-        onEditingComplete: onDone ?? () => FocusScope.of(context).unfocus(),
+        textInputAction:
+            onNext != null ? TextInputAction.next : TextInputAction.done,
+        onEditingComplete: onNext ??
+            onDone ??
+            () => FocusScope.of(context).unfocus(),
         style: AppTheme.numericStyle(context, fontSize: 14),
         inputFormatters: [
           if (allowDecimal)
@@ -62,9 +100,18 @@ class UnifiedNumericField extends StatelessWidget {
           onChanged!(DecimalInputParser.parse(trimmed));
         },
         decoration: InputDecoration(
-          labelText: label,
+          labelText: label.isEmpty ? null : label,
           hintText: hint,
-          suffixIcon: suffix,
+          suffixIcon: effectiveSuffix,
+          suffixIconConstraints: compact
+              ? const BoxConstraints(minHeight: 32, maxHeight: 32)
+              : null,
+          constraints: compact
+              ? const BoxConstraints(minHeight: 32, maxHeight: 36)
+              : null,
+          contentPadding: compact
+              ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
+              : null,
           isDense: true,
         ),
       ),
