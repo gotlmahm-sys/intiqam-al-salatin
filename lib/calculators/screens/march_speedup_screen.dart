@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/services/storage_scope_resolver.dart';
+import '../../profile/services/player_profile_repository.dart';
 import '../../theme.dart';
 import '../march_speedup_calculator_engine.dart';
 
@@ -62,6 +63,27 @@ class _MarchSpeedupScreenState extends State<MarchSpeedupScreen> {
     _stock25Controller = TextEditingController(
       text: widget.initialStock25 > 0 ? '${widget.initialStock25}' : '',
     );
+    if (widget.initialStock50 == 0 && widget.initialStock25 == 0) {
+      _loadStockFromProfile();
+    }
+  }
+
+  Future<void> _loadStockFromProfile() async {
+    try {
+      final stock = await LocalPlayerProfileRepository()
+          .getDetailedSpeedupStock();
+      if (!mounted) return;
+      setState(() {
+        if (_stock50Controller.text.trim().isEmpty &&
+            stock.marchSpeedup50 > 0) {
+          _stock50Controller.text = '${stock.marchSpeedup50}';
+        }
+        if (_stock25Controller.text.trim().isEmpty &&
+            stock.marchSpeedup25 > 0) {
+          _stock25Controller.text = '${stock.marchSpeedup25}';
+        }
+      });
+    } catch (_) {}
   }
 
   @override

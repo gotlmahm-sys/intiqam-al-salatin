@@ -145,6 +145,7 @@ class _PlayerArmySectionState extends State<PlayerArmySection> {
     final history = await _prefs.getArmyHistory();
     final rawEntries = await _prefs.getArmyRawEntries();
     final defMult = await _prefs.getDefaultArmyMultiplier();
+    await PendingArmorService.instance.loadForScope(userId: widget.userId);
     if (!mounted) return;
     setState(() {
       _settings = settings;
@@ -1230,6 +1231,71 @@ class _PlayerArmySectionState extends State<PlayerArmySection> {
                       icon: const Icon(Icons.swap_horiz, size: 18),
                       label: const Text('تحويل خارق 12 إلى مدرع (8 مليون نيازك / مليون)'),
                     ),
+                    if (pendingConversions.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      ...pendingConversions.map(
+                        (c) => Container(
+                          margin: const EdgeInsets.only(top: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: AppColors.statusWarning.withValues(alpha: 0.4),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${c.troopType}: ${DecimalInputParser.formatWithSeparators(c.unitsCount)} وحدة (نيزك مخصوم: ${DecimalInputParser.formatWithSeparators(c.meteorSpent)})',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              FilledButton(
+                                key: Key('armor_conv_approve_${c.id}'),
+                                onPressed: () {
+                                  PendingArmorService.instance.approveConversion(
+                                    conversionId: c.id,
+                                    onApplyTroops: (kind, units) {
+                                      final currentX12 =
+                                          ((DecimalInputParser.parse(
+                                                      _ctrls[kind]!['خارق 12']!.text,
+                                                    ) ??
+                                                    0) *
+                                                _activeMultiplierFor(kind, 'خارق 12'))
+                                              .round();
+                                      final currentArmored =
+                                          ((DecimalInputParser.parse(
+                                                      _ctrls[kind]!['مدرع']!.text,
+                                                    ) ??
+                                                    0) *
+                                                _activeMultiplierFor(kind, 'مدرع'))
+                                              .round();
+                                      setState(() {
+                                        _fieldMultipliers[kind]!['خارق 12'] = 1;
+                                        _ctrls[kind]!['خارق 12']!.text =
+                                            '${(currentX12 - units).clamp(0, currentX12)}';
+                                        _fieldMultipliers[kind]!['مدرع'] = 1;
+                                        _ctrls[kind]!['مدرع']!.text =
+                                            '${currentArmored + units}';
+                                      });
+                                    },
+                                  );
+                                },
+                                child: const Text(
+                                  'تأكيد الاكتمال',
+                                  style: TextStyle(fontSize: 12),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1266,6 +1332,28 @@ class _PlayerArmySectionState extends State<PlayerArmySection> {
     );
   }
 
+  void _deductMeteorOnce(double requiredMeteor) {
+    if (requiredMeteor <= 0) return;
+    var remaining = requiredMeteor;
+    final unsafeVal = DecimalInputParser.parse(_meteorUnsafeCtrl.text) ?? 0;
+    if (unsafeVal > 0) {
+      final take = remaining <= unsafeVal ? remaining : unsafeVal;
+      final nextUnsafe = unsafeVal - take;
+      _meteorUnsafeCtrl.text =
+          nextUnsafe > 0 ? DecimalInputParser.formatWithSeparators(nextUnsafe) : '0';
+      remaining -= take;
+    }
+    if (remaining > 0) {
+      final safeVal = DecimalInputParser.parse(_meteorSafeCtrl.text) ?? 0;
+      if (safeVal > 0) {
+        final take = remaining <= safeVal ? remaining : safeVal;
+        final nextSafe = safeVal - take;
+        _meteorSafeCtrl.text =
+            nextSafe > 0 ? DecimalInputParser.formatWithSeparators(nextSafe) : '0';
+      }
+    }
+  }
+
   Future<void> _showArmoredConversionDialog() async {
     var selectedKind = kApprovedArmyKinds.first;
     final unitsCtrl = TextEditingController();
@@ -1280,7 +1368,12 @@ class _PlayerArmySectionState extends State<PlayerArmySection> {
                           0) *
                       _activeMultiplierFor(selectedKind, 'خارق 12'))
                   .round();
-          final hasEnoughX12 = units > 0 && currentX12 >= units;
+          final reservedX12 = PendingArmorService.instance.reservedUnitsFor(
+            widget.userId,
+            selectedKind,
+          );
+          final availableUnreserved = (currentX12 - reservedX12).clamp(0, currentX12);
+          final hasEnoughX12 = units > 0 && availableUnreserved >= units;
 
           return AlertDialog(
             title: const Text('تحويل خارق 12 إلى مدرع'),
@@ -1306,7 +1399,7 @@ class _PlayerArmySectionState extends State<PlayerArmySection> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'المتوفر من خارق 12 ($selectedKind): ${DecimalInputParser.formatWithSeparators(currentX12)}',
+                    'المتوفر من خارق 12 ($selectedKind): ${DecimalInputParser.formatWithSeparators(currentX12)} | المحجوز: ${DecimalInputParser.formatWithSeparators(reservedX12)}',
                     style: const TextStyle(fontSize: 12),
                   ),
                   const SizedBox(height: 8),
@@ -1316,7 +1409,7 @@ class _PlayerArmySectionState extends State<PlayerArmySection> {
                     keyboardType: TextInputType.number,
                     onChanged: (_) => setDlg(() {}),
                     decoration: const InputDecoration(
-                      labelText: 'العدد المطلوب تحويله (مثال: 7000000)',
+                      labelText: 'العدد المطلوب تحويله',
                       border: OutlineInputBorder(),
                       isDense: true,
                     ),
@@ -1333,7 +1426,7 @@ class _PlayerArmySectionState extends State<PlayerArmySection> {
                     const Padding(
                       padding: EdgeInsets.only(top: 6),
                       child: Text(
-                        'العدد يتجاوز المتوفر من خارق 12 لهذا النوع.',
+                        'العدد يتجاوز المتاح غير المحجوز من خارق 12 لهذا النوع.',
                         style: TextStyle(
                           fontSize: 11.5,
                           color: AppColors.statusDanger,
@@ -1352,25 +1445,22 @@ class _PlayerArmySectionState extends State<PlayerArmySection> {
                 key: const Key('armor_conv_confirm_btn'),
                 onPressed: hasEnoughX12
                     ? () {
-                        final currentArmored =
-                            ((DecimalInputParser.parse(
-                                        _ctrls[selectedKind]!['مدرع']!.text,
-                                      ) ??
-                                      0) *
-                                  _activeMultiplierFor(selectedKind, 'مدرع'))
-                                .round();
-                        setState(() {
-                          _fieldMultipliers[selectedKind]!['خارق 12'] = 1;
-                          _ctrls[selectedKind]!['خارق 12']!.text =
-                              '${currentX12 - units}';
-                          _fieldMultipliers[selectedKind]!['مدرع'] = 1;
-                          _ctrls[selectedKind]!['مدرع']!.text =
-                              '${currentArmored + units}';
-                        });
+                        PendingArmorService.instance.startPendingConversion(
+                          userId: widget.userId,
+                          troopType: selectedKind,
+                          unitsCount: units,
+                          meteorCost: requiredMeteor.toDouble(),
+                          speedupHoursCost: 0,
+                          availableSuper12: currentX12,
+                          onDeductResources: (meteorCost, _) {
+                            _deductMeteorOnce(meteorCost);
+                          },
+                        );
+                        setState(() {});
                         Navigator.pop(ctx);
                       }
                     : null,
-                child: const Text('تأكيد التحويل'),
+                child: const Text('بدء التدريع المعلق'),
               ),
             ],
           );

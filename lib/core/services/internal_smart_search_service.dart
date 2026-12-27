@@ -41,6 +41,8 @@ class SmartSearchItem {
     this.icon = Icons.search,
     this.allowedRoles = const {},
   });
+
+  String get displayPath => '$category > $title';
 }
 
 /// محرك البحث الذكي الداخلي (يعمل محلياً 100% مع تطبيع النص العربي وبحث تقريبي واحترام الصلاحيات)

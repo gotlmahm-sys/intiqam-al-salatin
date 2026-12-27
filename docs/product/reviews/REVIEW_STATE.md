@@ -7,11 +7,11 @@
 ---
 
 ## الحالة الحالية للمراجعة
-- **Current Session Under Review:** `Session 1`
-- **Commit Range:** `740a9c9..27671dd`
+- **Current Session Under Review:** `Session 2`
+- **Commit Range:** `c9c3003..HEAD` (يُحدّث برقم الـ Commit النهائي للجلسة 2)
 - **Review Status:** `PENDING_REVIEW`
 - **Fix Rounds Used for Current Session:** `0 / 2`
-- **Review File:** [`docs/product/reviews/SESSION_01.md`](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/reviews/SESSION_01.md)
+- **Review File:** [`docs/product/reviews/SESSION_02.md`](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/reviews/SESSION_02.md)
 
 ---
 
@@ -23,4 +23,5 @@
 ## سجل قرارات الجلسات
 | الجلسة | نطاق الـ Commits | القرار | جولات الإصلاح | التقرير |
 | :--- | :--- | :---: | :---: | :--- |
-| `Session 1` | `740a9c9..27671dd` | `PENDING_REVIEW` | `0` | [`SESSION_01.md`](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/reviews/SESSION_01.md) |
+| `Session 1` | `740a9c9..27671dd` | `APPROVED` (بموافقة المالك) | `0` | [`SESSION_01.md`](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/reviews/SESSION_01.md) |
+| `Session 2` | `c9c3003..HEAD` | `PENDING_REVIEW` | `0` | [`SESSION_02.md`](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/reviews/SESSION_02.md) |

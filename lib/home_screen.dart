@@ -702,7 +702,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                         subtitle: Text(
-                          item.category,
+                          item.displayPath,
                           style: TextStyle(fontSize: 11, color: textMuted),
                         ),
                         trailing: const Icon(Icons.chevron_right, size: 16),

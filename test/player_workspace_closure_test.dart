@@ -127,6 +127,16 @@ void main() {
       await tester.tap(find.byKey(const Key('armor_conv_confirm_btn')));
       await tester.pumpAndSettle();
 
+      // Step 1: Pending conversion reserves X12 without deducting X12 or adding Armored yet
+      expect(find.text('10000000'), findsWidgets);
+      expect(find.text('1000000'), findsWidgets);
+      expect(find.text('تأكيد الاكتمال'), findsOneWidget);
+
+      // Step 2: Confirm completion -> deducts X12 and adds Armored atomically
+      await tester.ensureVisible(find.text('تأكيد الاكتمال'));
+      await tester.tap(find.text('تأكيد الاكتمال'));
+      await tester.pumpAndSettle();
+
       expect(find.text('3,000,000'), findsWidgets);
       expect(find.text('8,000,000'), findsWidgets);
     });
