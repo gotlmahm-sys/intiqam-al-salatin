@@ -1097,6 +1097,40 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
     final uid = SupabaseAuthService.instance.currentSession.userId;
     final actorId = uid.isEmpty ? 'local_player' : uid;
     if (_isCommittingAtomic) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('معاينة الخصم قبل الاعتماد'),
+        content: Text(
+          'سيتم خصم موارد التدريب وتسريعات (${(_result!.totalTrainingHours * 60).ceil()} دقيقة) لتدريب ${_result!.equivalentSoldiers} جندي.',
+          style: const TextStyle(fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('تأكيد الاعتماد والخصم'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final profile = await _profileRepository.getProfile(userId: actorId);
+    SavedTrainingRate? selectedRate;
+    if (_selectedSavedRateId != null) {
+      for (final r in _savedRatesList) {
+        if (r.id == _selectedSavedRateId) {
+          selectedRate = r;
+          break;
+        }
+      }
+    }
+
     final idemKey = _pendingOperation ??= DateTime.now().microsecondsSinceEpoch
         .toString();
     setState(() => _isCommittingAtomic = true);
@@ -1110,6 +1144,9 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
           unitsCount: _result!.equivalentSoldiers,
           requiredResources: _result!.requiredResources,
           requiredSpeedupMinutes: _result!.totalTrainingHours * 60,
+          inventoryRevision: profile.updatedAt.millisecondsSinceEpoch,
+          rateId: selectedRate?.id ?? 'manual_training_rate',
+          rateVersionUtc: DateTime.now().toUtc(),
           localProfileRepo: _profileRepository,
         );
     if (!mounted) return;

@@ -295,6 +295,30 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
     final uid = SupabaseAuthService.instance.currentSession.userId;
     final actorId = uid.isEmpty ? 'local_player' : uid;
     if (_isCommittingAtomic) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('معاينة الخصم قبل الاعتماد'),
+        content: Text(
+          'سيتم خصم موارد العلاج وتسريعات (${((res.consumed['speedups'] ?? 0) / 60.0).ceil()} دقيقة) لعلاج ${res.maxHealableSoldiers} جندي.',
+          style: const TextStyle(fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('تأكيد الاعتماد والخصم'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final profile = await _profileRepo.getProfile(userId: actorId);
     final idemKey = _pendingOperation ??= DateTime.now().microsecondsSinceEpoch
         .toString();
     setState(() => _isCommittingAtomic = true);
@@ -313,6 +337,9 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
           unitsCount: res.maxHealableSoldiers,
           requiredResources: reqMap,
           requiredSpeedupMinutes: (res.consumed['speedups'] ?? 0) / 60.0,
+          inventoryRevision: profile.updatedAt.millisecondsSinceEpoch,
+          rateId: 'manual_healing_rate',
+          rateVersionUtc: DateTime.now().toUtc(),
           localProfileRepo: _profileRepo,
         );
     if (!mounted) return;

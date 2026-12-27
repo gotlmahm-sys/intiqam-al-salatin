@@ -400,6 +400,14 @@ class CalculatorCloudOperationsService {
     }
 
     final profile = await repo.getProfile(userId: ownerUserId);
+    if (inventoryRevision != null &&
+        inventoryRevision > 0 &&
+        profile.updatedAt.millisecondsSinceEpoch != inventoryRevision) {
+      return const AtomicExecutionResult(
+        success: false,
+        message: 'تغير رصيد المخزون بعد الحساب؛ يرجى إعادة الحساب قبل الاعتماد.',
+      );
+    }
     final res = profile.resources;
 
     double availableForKey(String k) => switch (k) {
