@@ -31,7 +31,7 @@ void main() {
       const category = WarCategory.palaceWar;
       final config = WarCategoryRules.getConfig(category);
 
-      expect(config.requiredFields, contains('army_lost'));
+      expect(config.requiredFields, isNot(contains('army_lost')));
       expect(config.requiredFields, contains('army_healed'));
       expect(config.requiredFields, contains('speedups'));
       expect(config.requiredFields, contains('resources'));

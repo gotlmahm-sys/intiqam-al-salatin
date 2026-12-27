@@ -35,7 +35,12 @@ extension _WarDialogsPart on _WarManagementScreenState {
     var revealLeadMinutes = 60; // قبل بداية الحرب بساعة
     final revealCustomMinCtrl = TextEditingController(text: '60');
     var selectedResourceScopes = <String>{'top_bar', 'bag', 'boxes'};
-    var selectedTroopBranches = <String>{'infantry', 'archers', 'cavalry', 'chariots'};
+    var selectedTroopBranches = <String>{
+      'infantry',
+      'archers',
+      'cavalry',
+      'chariots',
+    };
     var currentReqFields = Set<String>.from(
       WarCategoryRules.getConfig(selectedCategory).requiredFields,
     );
@@ -122,7 +127,6 @@ extension _WarDialogsPart on _WarManagementScreenState {
                                 WarCategoryRules.getConfig(val).requiredFields,
                               );
                               currentOptFields = {
-                                'army_lost',
                                 'army_healed',
                                 'army_added',
                                 'speedups',
@@ -137,12 +141,16 @@ extension _WarDialogsPart on _WarManagementScreenState {
                       Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: WarCategoryRules.isRuleConfirmed(selectedCategory)
+                          color:
+                              WarCategoryRules.isRuleConfirmed(selectedCategory)
                               ? const Color(0xFFECFDF5)
                               : const Color(0xFFDBEAFE),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: WarCategoryRules.isRuleConfirmed(selectedCategory)
+                            color:
+                                WarCategoryRules.isRuleConfirmed(
+                                  selectedCategory,
+                                )
                                 ? const Color(0xFF059669)
                                 : const Color(0xFF2563EB),
                           ),
@@ -155,7 +163,10 @@ extension _WarDialogsPart on _WarManagementScreenState {
                                   ? Icons.verified
                                   : Icons.help_outline,
                               size: 16,
-                              color: WarCategoryRules.isRuleConfirmed(selectedCategory)
+                              color:
+                                  WarCategoryRules.isRuleConfirmed(
+                                    selectedCategory,
+                                  )
                                   ? const Color(0xFF065F46)
                                   : const Color(0xFF1E40AF),
                             ),
@@ -173,7 +184,8 @@ extension _WarDialogsPart on _WarManagementScreenState {
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 12,
-                                      color: WarCategoryRules.isRuleConfirmed(
+                                      color:
+                                          WarCategoryRules.isRuleConfirmed(
                                             selectedCategory,
                                           )
                                           ? const Color(0xFF065F46)
@@ -259,7 +271,6 @@ extension _WarDialogsPart on _WarManagementScreenState {
                         spacing: 6,
                         children:
                             [
-                              ('army_lost', 'الجيش المفقود'),
                               ('army_healed', 'الجيش المعالج'),
                               ('army_added', 'الجيش المضاف'),
                               ('speedups', 'التسريعات'),
@@ -270,9 +281,8 @@ extension _WarDialogsPart on _WarManagementScreenState {
                               return FilterChip(
                                 label: Text(fld.$2),
                                 selected: isReq,
-                                selectedColor: AppColors.primaryBronze.withValues(
-                                  alpha: 0.16,
-                                ),
+                                selectedColor: AppColors.primaryBronze
+                                    .withValues(alpha: 0.16),
                                 onSelected: (selected) {
                                   setDialogState(() {
                                     if (selected) {
@@ -306,12 +316,15 @@ extension _WarDialogsPart on _WarManagementScreenState {
                         children: UnifiedFeatureService.instance.specs
                             .where((s) => s.featureKey != 'game_uid')
                             .map((s) {
-                              final selected =
-                                  selectedFeatureKeys.contains(s.featureKey);
+                              final selected = selectedFeatureKeys.contains(
+                                s.featureKey,
+                              );
                               return FilterChip(
                                 key: Key('war_feature_chip_${s.featureKey}'),
-                                label: Text(s.displayName,
-                                    style: const TextStyle(fontSize: 11)),
+                                label: Text(
+                                  s.displayName,
+                                  style: const TextStyle(fontSize: 11),
+                                ),
                                 selected: selected,
                                 onSelected: (val) {
                                   setDialogState(() {
@@ -332,7 +345,10 @@ extension _WarDialogsPart on _WarManagementScreenState {
                           alignment: Alignment.centerRight,
                           child: Text(
                             'تفرعات الجيش المعتمدة:',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 11,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -346,7 +362,10 @@ extension _WarDialogsPart on _WarManagementScreenState {
                               ('chariots', 'عربات'),
                             ])
                               FilterChip(
-                                label: Text(t.$2, style: const TextStyle(fontSize: 11)),
+                                label: Text(
+                                  t.$2,
+                                  style: const TextStyle(fontSize: 11),
+                                ),
                                 selected: selectedTroopBranches.contains(t.$1),
                                 onSelected: (v) {
                                   setDialogState(() {
@@ -367,7 +386,10 @@ extension _WarDialogsPart on _WarManagementScreenState {
                           alignment: Alignment.centerRight,
                           child: Text(
                             'تفرعات الموارد المطلوبة:',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 11,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -380,7 +402,10 @@ extension _WarDialogsPart on _WarManagementScreenState {
                               ('boxes', 'الصناديق'),
                             ])
                               FilterChip(
-                                label: Text(r.$2, style: const TextStyle(fontSize: 11)),
+                                label: Text(
+                                  r.$2,
+                                  style: const TextStyle(fontSize: 11),
+                                ),
                                 selected: selectedResourceScopes.contains(r.$1),
                                 onSelected: (v) {
                                   setDialogState(() {
@@ -402,15 +427,23 @@ extension _WarDialogsPart on _WarManagementScreenState {
                         children: [
                           ChoiceChip(
                             key: const Key('war_start_now_chip'),
-                            label: const Text('تبدأ الآن', style: TextStyle(fontSize: 11)),
+                            label: const Text(
+                              'تبدأ الآن',
+                              style: TextStyle(fontSize: 11),
+                            ),
                             selected: startNow,
-                            onSelected: (_) => setDialogState(() => startNow = true),
+                            onSelected: (_) =>
+                                setDialogState(() => startNow = true),
                           ),
                           ChoiceChip(
                             key: const Key('war_start_gmt_chip'),
-                            label: const Text('إدخال ساعة (GMT)', style: TextStyle(fontSize: 11)),
+                            label: const Text(
+                              'إدخال ساعة (GMT)',
+                              style: TextStyle(fontSize: 11),
+                            ),
                             selected: !startNow,
-                            onSelected: (_) => setDialogState(() => startNow = false),
+                            onSelected: (_) =>
+                                setDialogState(() => startNow = false),
                           ),
                         ],
                       ),
@@ -619,7 +652,9 @@ extension _WarDialogsPart on _WarManagementScreenState {
                       if (startNow) {
                         UnifiedWarService.instance.captureBaselineSnapshot(
                           warId: newWar.id,
-                          userId: currentUid.isEmpty ? 'coordinator' : currentUid,
+                          userId: currentUid.isEmpty
+                              ? 'coordinator'
+                              : currentUid,
                           kingdomNumber: activeKd.activeKingdomNumber ?? 1205,
                         );
                       }
@@ -627,7 +662,7 @@ extension _WarDialogsPart on _WarManagementScreenState {
                       try {
                         await _repository.saveWar(
                           newWar,
-                    
+
                           kingdomNumber: _effectiveKingdomNumber,
                           requireOnlineConfirmation: true,
                         );
@@ -803,19 +838,28 @@ extension _WarDialogsPart on _WarManagementScreenState {
                           TextButton.icon(
                             key: const Key('participant_suggest_snapshot_btn'),
                             onPressed: () async {
-                              final records = await LocalCoordinatorArmyRepository()
-                                  .getAllRecords(kingdomNumber: _selectedWar!.kingdomNumber);
+                              final records =
+                                  await LocalCoordinatorArmyRepository()
+                                      .getAllRecords(
+                                        kingdomNumber:
+                                            _selectedWar!.kingdomNumber,
+                                      );
                               if (records.isEmpty) return;
                               final rec = records.first;
                               setDialogState(() {
                                 nameController.text = rec.castleName;
                                 uidController.text = rec.playerUid;
-                                armyController.text = '${rec.troops.totalTroops}';
-                                errorMessage = 'مقترح من لقطة الجيش المشتركة: ${rec.castleName}';
+                                armyController.text =
+                                    '${rec.troops.totalTroops}';
+                                errorMessage =
+                                    'مقترح من لقطة الجيش المشتركة: ${rec.castleName}';
                               });
                             },
                             icon: const Icon(Icons.auto_fix_high, size: 14),
-                            label: const Text('اقتراح من لقطة الجيش', style: TextStyle(fontSize: 12)),
+                            label: const Text(
+                              'اقتراح من لقطة الجيش',
+                              style: TextStyle(fontSize: 12),
+                            ),
                           ),
                         ],
                       ),
@@ -1043,12 +1087,11 @@ extension _WarDialogsPart on _WarManagementScreenState {
       return;
     }
 
-    final lostController = TextEditingController(text: '50000');
-    final healedController = TextEditingController(text: '20000');
-    final addedController = TextEditingController(text: '0');
-    final speedupsController = TextEditingController(text: '30');
-    final coinsController = TextEditingController(text: '0');
-    final resController = TextEditingController(text: '5');
+    final healedController = TextEditingController(),
+        addedController = TextEditingController(),
+        speedupsController = TextEditingController(),
+        coinsController = TextEditingController(),
+        resController = TextEditingController();
     var isCoordinatorOverride = false;
     final reasonController = TextEditingController();
 
@@ -1059,8 +1102,7 @@ extension _WarDialogsPart on _WarManagementScreenState {
       defaultSource = EntrySource.late;
     }
     final war = _selectedWar;
-    final reqFields =
-        war?.requiredFields ?? ['army_lost', 'army_healed', 'speedups'];
+    final reqFields = war?.requiredFields ?? ['army_healed', 'speedups'];
     final optFields =
         war?.optionalFields ?? ['army_added', 'coins', 'resources'];
     final isCoordinator =
@@ -1122,18 +1164,6 @@ extension _WarDialogsPart on _WarManagementScreenState {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      if (showField('army_lost')) ...[
-                        TextFormField(
-                          controller: lostController,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            labelText:
-                                'الجيش المفقود (الخسائر)${isFieldRequired('army_lost') ? ' * (إلزامي)' : ' (اختياري)'}',
-                            border: const OutlineInputBorder(),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                      ],
                       if (showField('army_healed')) ...[
                         TextFormField(
                           controller: healedController,
@@ -1227,7 +1257,6 @@ extension _WarDialogsPart on _WarManagementScreenState {
                     key: const Key('entry_clear_fields_btn'),
                     onPressed: () {
                       setDialogState(() {
-                        lostController.text = '0';
                         healedController.text = '0';
                         addedController.text = '0';
                         speedupsController.text = '0';
@@ -1247,16 +1276,6 @@ extension _WarDialogsPart on _WarManagementScreenState {
                   ),
                   ElevatedButton(
                     onPressed: () async {
-                      if (isFieldRequired('army_lost') &&
-                          lostController.text.trim().isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('حقل الجيش المفقود إلزامي'),
-                            backgroundColor: Colors.redAccent,
-                          ),
-                        );
-                        return;
-                      }
                       if (isFieldRequired('army_healed') &&
                           healedController.text.trim().isEmpty) {
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -1314,7 +1333,6 @@ extension _WarDialogsPart on _WarManagementScreenState {
                         intervalNumber: interval.intervalNumber,
                         recordedAt: DateTime.now(),
                         entrySource: source,
-                        armyLost: int.tryParse(lostController.text.trim()) ?? 0,
                         armyHealed:
                             int.tryParse(healedController.text.trim()) ?? 0,
                         armyAdded:
@@ -1351,10 +1369,9 @@ extension _WarDialogsPart on _WarManagementScreenState {
                           action:
                               'إدخال بديل للفترة #${interval.intervalNumber}',
                           targetPlayerId: participant.playerId,
-                          fieldChanged: 'army_lost / healed / speedups',
+                          fieldChanged: 'healed / speedups',
                           oldValue: 'لا يوجد أو سابق',
-                          newValue:
-                              'فقد ${entry.armyLost} | علاج ${entry.armyHealed}',
+                          newValue: 'علاج ${entry.armyHealed}',
                           reason: reasonController.text.trim().isEmpty
                               ? 'إدخال نيابة عن اللاعب'
                               : reasonController.text.trim(),
@@ -2239,13 +2256,8 @@ extension _WarDialogsPart on _WarManagementScreenState {
 
     // منع الحركات العشوائية لدورة الحياة
     final updated = _selectedWar!.copyWith(status: newStatus);
-    await _repository.saveWar(
-      updated,
-
-      kingdomNumber: _effectiveKingdomNumber,
-    );
+    await _repository.saveWar(updated, kingdomNumber: _effectiveKingdomNumber);
     _rebuild(() => _selectedWar = updated);
     await _loadAllData();
   }
-
 }

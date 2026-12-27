@@ -32,7 +32,6 @@ part 'parts/war_participants_and_entries_part.dart';
 part 'parts/war_objectives_and_opponents_part.dart';
 part 'parts/war_analytics_and_chips_part.dart';
 
-
 /// شاشة إدارة الحروب والإحصائيات التكتيكية المتكاملة
 /// توفر واجهة شاملة للمنسق واللاعب:
 /// 1. دورة حياة الحرب والقوالب
@@ -332,7 +331,6 @@ class _WarManagementScreenState extends State<WarManagementScreen>
     }
   }
 
-
   void _rebuild(VoidCallback fn) {
     if (mounted) setState(fn);
   }
@@ -348,7 +346,9 @@ class _WarManagementScreenState extends State<WarManagementScreen>
           title: 'الحروب',
           onBackStep: _selectedWar != null
               ? () => setState(() => _selectedWar = null)
-              : (Navigator.canPop(context) ? () => Navigator.of(context).pop() : null),
+              : (Navigator.canPop(context)
+                    ? () => Navigator.of(context).pop()
+                    : null),
           onSectionHome: (_selectedWar != null || _tabController.index != 0)
               ? () {
                   setState(() => _selectedWar = null);
@@ -429,7 +429,7 @@ class _WarManagementScreenState extends State<WarManagementScreen>
                               _loadWarDetails(war.id);
                             },
                             onSaveEntry: (entry) async {
-                              await _repository.saveEntry(entry);
+                              await _repository.submitPlayerUpdate(entry);
                               if (_selectedWar != null) {
                                 await _loadWarDetails(_selectedWar!.id);
                               }
@@ -524,5 +524,4 @@ class _WarManagementScreenState extends State<WarManagementScreen>
     }
     return null;
   }
-
 }

@@ -1961,8 +1961,7 @@ class LocalWarRepository implements WarRepository {
         for (final field in war.entryFieldDefinitions) {
           if (!field.isVisible) continue;
           final rawVal = entry.customFieldValues[field.id];
-          final isEmpty =
-              rawVal == null || rawVal.toString().trim().isEmpty;
+          final isEmpty = rawVal == null || rawVal.toString().trim().isEmpty;
           if (field.isRequired && isEmpty) {
             throw ArgumentError(
               'الحقل الإلزامي "${field.label}" مطلوب لإتمام إدخال الحرب.',
@@ -2056,71 +2055,6 @@ class LocalWarRepository implements WarRepository {
           entry.kingdomNumber ?? war?.kingdomNumber ?? indexedKingdom,
       kingdomId: entry.kingdomId ?? war?.kingdomId,
     );
-
-    // 1. فحص بداية وإغلاق الفترة بتوقيت الخادم UTC (Untrusted Client Clock Guard / REQ-46 §3.1)
-    if (interval != null) {
-      final isBeforeOpen = effectiveServerTimeUtc.isBefore(
-        interval.openTime.toUtc(),
-      );
-      if (isBeforeOpen &&
-          !isCoordinatorAction &&
-          entry.entrySource != EntrySource.coordinatorOverride) {
-        throw ArgumentError(
-          'لا يمكن إرسال بيانات لفترة لم تبدأ بعد (مجدولة لتبدأ في ${interval.openTime.toUtc()}).',
-        );
-      }
-
-      final isClosed = effectiveServerTimeUtc.isAfter(
-        interval.graceCloseTime.toUtc(),
-      );
-      if (isClosed &&
-          !isCoordinatorAction &&
-          entry.entrySource != EntrySource.coordinatorOverride) {
-        // إرسال متأخر بعد إغلاق الفترة: يُرفض ويعزل محلياً دون دمجه في النتائج المعتمدة
-        final rejectedEntry = normalizedEntry.copyWith(
-          syncStatus: EntrySyncStatus.rejectedIntervalClosed,
-        );
-
-        final filtered = existingList
-            .where((e) => e.id != rejectedEntry.id)
-            .toList();
-        filtered.add(rejectedEntry);
-        final encoded = filtered.map((e) => jsonEncode(e.toMap())).toList();
-
-        final sharedKey = _scopeResolver.buildSharedWarKey(
-          'entries',
-          entry.warId,
-        );
-        await prefs.setStringList(sharedKey, encoded);
-
-        await _scopeResolver.writeScopedStringList(
-          prefs,
-          baseKey,
-          encoded,
-          overrideUserId: userId,
-        );
-
-        // توثيق الرفض في سجل التدقيق
-        await logCoordinatorAction(
-          CoordinatorAuditLog(
-            id: 'audit_reject_${DateTime.now().millisecondsSinceEpoch}',
-            warId: entry.warId,
-            coordinatorId: entry.coordinatorId ?? 'system_utc_guard',
-            action: 'reject_late_entry',
-            targetPlayerId: entry.playerId,
-            fieldChanged: 'sync_status',
-            oldValue: entry.syncStatus.name,
-            newValue: EntrySyncStatus.rejectedIntervalClosed.name,
-            reason:
-                'رفض إدخال بعد إغلاق فترة الحرب بتوقيت الخادم UTC ($effectiveServerTimeUtc)',
-            timestamp: effectiveServerTimeUtc,
-          ),
-          userId: userId,
-          kingdomNumber: effectiveKingdom,
-        );
-        return;
-      }
-    }
 
     // 2. فحص القفل التفاؤلي وفض التعارض الحبيبي غير الإتلافي
     final existingIndex = existingList.indexWhere((e) => e.id == entry.id);
@@ -3636,5 +3570,17 @@ class LocalWarRepository implements WarRepository {
       jsonStr,
       overrideUserId: userId,
     );
+  }
+}
+
+extension PlayerWarCommands on WarRepository {
+  Future<void> submitPlayerUpdate(WarEntry entry) async {
+    final war = await getWarById(
+      entry.warId,
+      kingdomNumber: entry.kingdomNumber,
+    );
+    if (war == null || !war.acceptsUpdatesAt(DateTime.now().toUtc()))
+      throw StateError('الحرب غير مفتوحة للتحديث');
+    await saveEntry(entry);
   }
 }

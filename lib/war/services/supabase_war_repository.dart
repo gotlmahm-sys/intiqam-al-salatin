@@ -178,8 +178,9 @@ class SupabaseWarRepository {
         'optional_fields': war.optionalFields,
         'submission_frequency': war.submissionFrequency.name,
         'lifecycle_stage': war.lifecycleStage.apiKey,
-        'entry_field_definitions':
-            war.entryFieldDefinitions.map((f) => f.toMap()).toList(),
+        'entry_field_definitions': war.entryFieldDefinitions
+            .map((f) => f.toMap())
+            .toList(),
         'required_inputs_spec': war.requiredInputsSpec,
         if (war.approvedBy != null) 'approved_by': war.approvedBy,
         if (war.approvedAt != null)
@@ -509,7 +510,7 @@ class SupabaseWarRepository {
         (row['required_fields'] as List<dynamic>?)
             ?.map((e) => e.toString())
             .toList() ??
-        const ['army_lost', 'army_healed', 'speedups'];
+        const ['army_healed', 'speedups'];
     final optionalFields =
         (row['optional_fields'] as List<dynamic>?)
             ?.map((e) => e.toString())
@@ -569,9 +570,8 @@ class SupabaseWarRepository {
           (row['entry_field_definitions'] as List<dynamic>?)
               ?.whereType<Map>()
               .map(
-                (e) => TableFieldDefinition.fromMap(
-                  Map<String, dynamic>.from(e),
-                ),
+                (e) =>
+                    TableFieldDefinition.fromMap(Map<String, dynamic>.from(e)),
               )
               .toList() ??
           const [],

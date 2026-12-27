@@ -177,7 +177,7 @@ void main() {
       );
     });
 
-    test('5. Rejection when interval is closed using UTC comparison & tagged as rejectedIntervalClosed', () async {
+    test('5. Historical intervals do not close entry', () async {
       final interval = WarInterval(
         id: 'inv-1',
         warId: 'war-100',
@@ -224,11 +224,11 @@ void main() {
 
       final entries = await warRepository.getEntries('war-100');
       final saved = entries.firstWhere((e) => e.id == 'entry-late-1');
-      expect(saved.syncStatus, equals(EntrySyncStatus.rejectedIntervalClosed));
+      expect(saved.syncStatus, isNot(EntrySyncStatus.rejectedIntervalClosed));
 
       // Check audit log
       final auditLogs = await warRepository.getAuditLogs('war-100');
-      expect(auditLogs.any((l) => l.action == 'reject_late_entry'), isTrue);
+      expect(auditLogs.any((l) => l.action == 'reject_late_entry'), isFalse);
     });
 
     test('6. CloudDataSyncService filters out rejectedIntervalClosed entries from cloud sync', () {

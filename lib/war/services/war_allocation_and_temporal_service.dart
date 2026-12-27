@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../profile/services/player_profile_repository.dart';
+
 /// إعداد حقل ديناميكي داخل حرب محددة يضبطه المنسق دون تكرار بيانات اللاعب
 @immutable
 class WarFieldConfig {
@@ -207,6 +209,7 @@ class WarNoChangeConfirmation {
 
 /// نوع التحديث الزمني للتمييز الدقيق بين الاستهلاك الفعلي والتحويلات والتصحيحات
 enum WarTemporalEventType {
+  observation,
   actualConsumption,
   warAddition,
   inventoryTransfer,
@@ -270,11 +273,11 @@ class WarTemporalAnalyticsEngine {
     required List<WarTemporalSample> samples,
     required DateTime rangeStartUtc,
     required DateTime rangeEndUtc,
+    List<WarNoChangeConfirmation> confirmations = const [],
   }) {
-    final actualHours = math.max(
-      1e-6,
-      rangeEndUtc.difference(rangeStartUtc).inSeconds / 3600.0,
-    );
+    final actualHours =
+        rangeEndUtc.difference(rangeStartUtc).inMicroseconds /
+        Duration.microsecondsPerHour;
 
     double? totalStart;
     double? totalCurrent;
@@ -282,7 +285,14 @@ class WarTemporalAnalyticsEngine {
     double observedConsumption = 0.0;
     int updatedCount = 0;
 
-    for (final pid in scopedPlayerIds) {
+    final ids = scopedPlayerIds.toSet();
+    for (final pid in ids) {
+      final confirmed = confirmations.any(
+        (c) =>
+            c.playerId == pid &&
+            !c.confirmedAtUtc.isBefore(rangeStartUtc) &&
+            !c.confirmedAtUtc.isAfter(rangeEndUtc),
+      );
       final playerSamples =
           samples
               .where(
@@ -294,11 +304,10 @@ class WarTemporalAnalyticsEngine {
               .toList()
             ..sort((a, b) => a.timestampUtc.compareTo(b.timestampUtc));
 
-      if (playerSamples.isEmpty) {
-        // اللاعب الذي لم يُحدّث لا يُحوّل إلى صفر
-        continue;
-      }
-      updatedCount++;
+      if (confirmed ||
+          playerSamples.any((s) => !s.timestampUtc.isBefore(rangeStartUtc)))
+        updatedCount++;
+      if (playerSamples.isEmpty) continue;
 
       // أقرب قيمة عند بداية الفترة أو قبلها
       final beforeOrAtStart = playerSamples
@@ -335,7 +344,9 @@ class WarTemporalAnalyticsEngine {
     final changePct = (totalStart != null && totalStart > 0)
         ? (netChange / totalStart) * 100.0
         : null;
-    final avgPerHour = observedConsumption / actualHours;
+    final avgPerHour = actualHours > 0
+        ? observedConsumption / actualHours
+        : 0.0;
     final estRemaining = (avgPerHour > 0 && totalCurrent != null)
         ? (totalCurrent / avgPerHour)
         : null;
@@ -351,7 +362,7 @@ class WarTemporalAnalyticsEngine {
       avgConsumptionPerHour: avgPerHour,
       estimatedRemainingHours: estRemaining,
       updatedPlayersCount: updatedCount,
-      notUpdatedPlayersCount: scopedPlayerIds.length - updatedCount,
+      notUpdatedPlayersCount: ids.length - updatedCount,
     );
   }
 }
@@ -366,7 +377,57 @@ class WarAllocationAndConfirmationService {
   static const _noChangePrefix = 'war_no_change_v1_';
   static const _fieldConfigPrefix = 'war_field_configs_v1_';
 
-  static List<WarFieldConfig> defaultWarFields() => const [
+  Future<Map<String, double>> balances(String playerId, int? kingdom) async {
+    final repo = LocalPlayerProfileRepository();
+    final p = await repo.getProfile(userId: playerId, kingdomNumber: kingdom);
+    final stock = await repo.getDetailedSpeedupStock(
+      userId: playerId,
+      kingdomNumber: kingdom,
+    );
+    final r = p.resources;
+    final stones = p.customFields['healing_stones'];
+    return {
+      for (final item in {
+        'wheat': r.wheat,
+        'wood': r.wood,
+        'iron': r.iron,
+        'silver': r.silver,
+        'crystal': r.crystal,
+        'meteor': r.meteor,
+        'antidote': r.antidote,
+      }.entries)
+        if (item.value.directSet && item.value.bagSet)
+          'resources_${item.key}': item.value.availableTotal,
+      if (stock.healing.isNotEmpty) 'speedups_healing': stock.healingHours * 60,
+      if (stones is num && stones.isFinite && stones >= 0)
+        'healing_stones': stones.toDouble(),
+    };
+  }
+
+  Future<Map<String, double>> sharedBalances(
+    String war,
+    String player,
+    int? kingdom,
+  ) async {
+    final allocations = await getPlayerAllocations(war, player);
+    if (allocations.isEmpty) return {};
+    final values = await balances(player, kingdom);
+    final eligible = (await getWarFieldConfigs(war))
+        .where((f) => f.includeInWar && f.allocatable)
+        .map((f) => f.fieldKey)
+        .toSet();
+    final result = <String, double>{};
+    for (final a in allocations) {
+      if (!eligible.contains(a.fieldKey)) continue;
+      final total = values[a.fieldKey];
+      if (total == null || total < a.keptOutsideAmount)
+        throw StateError('راجع حصة المشاركة بعد تغير الرصيد');
+      result[a.fieldKey] = total - a.keptOutsideAmount;
+    }
+    return result;
+  }
+
+  static List<WarFieldConfig> defaultWarFields() => [
     WarFieldConfig(
       fieldKey: 'power',
       labelArabic: 'قوة القتال',
@@ -391,6 +452,26 @@ class WarAllocationAndConfirmationService {
       unitMode: 'count',
       sortOrder: 2,
     ),
+    for (final resource in const {
+      'wood': 'خشب',
+      'iron': 'حديد',
+      'silver': 'فضة',
+      'crystal': 'بلور',
+      'meteor': 'نيزك',
+      'antidote': 'ترياق',
+    }.entries)
+      WarFieldConfig(
+        fieldKey: 'resources_${resource.key}',
+        labelArabic: resource.value,
+        includeInWar: false,
+        showInTable: true,
+        includeInStats: true,
+        allocatable: true,
+        readOnly: false,
+        updatableDuringWar: true,
+        unitMode: 'quantity',
+        sortOrder: 6,
+      ),
     WarFieldConfig(
       fieldKey: 'resources_wheat',
       labelArabic: 'القمح',

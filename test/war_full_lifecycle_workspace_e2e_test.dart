@@ -461,7 +461,7 @@ void main() {
                 participants: const [participant],
                 entries: [approvedEntry],
                 onSelectWar: (_) {},
-                onSaveEntry: (_) async {},
+                onSaveEntry: (e) => localRepo.saveEntry(e),
                 onRefresh: () async {},
                 onBackToWarsList: () {},
                 isDarkMode: false,
@@ -476,6 +476,15 @@ void main() {
           findsOneWidget,
         );
         expect(find.byKey(const Key('player_save_entry_btn')), findsOneWidget);
+        final save = find.byKey(const Key('player_save_entry_btn'));
+        await tester.ensureVisible(save);
+        await tester.pumpAndSettle();
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        final saved = await localRepo.getEntries(war.id);
+        expect(saved.single.revisionVersion, 2);
+        expect(saved.single.id, isNot(approvedEntry.id));
+        expect(find.textContaining('تم حفظ إدخالك'), findsOneWidget);
       },
     );
 

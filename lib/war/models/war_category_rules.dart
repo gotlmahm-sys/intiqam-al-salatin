@@ -128,12 +128,7 @@ class WarCategoryRuleConfig {
     this.isFixedArmyMode = false,
     this.fixedArmyCap,
     this.separatePermanentArmy = true,
-    this.requiredFields = const [
-      'army_lost',
-      'army_healed',
-      'speedups',
-      'resources',
-    ],
+    this.requiredFields = const ['army_healed', 'speedups', 'resources'],
     this.notes = '',
   });
 
@@ -148,7 +143,7 @@ class WarCategoryRuleConfig {
           allowsPalaceAttackDefense: true,
           supportsBuildings: true,
           separatePermanentArmy: true,
-          requiredFields: ['army_lost', 'army_healed', 'speedups', 'resources'],
+          requiredFields: ['army_healed', 'speedups', 'resources'],
           notes: 'حرب الممالك الدورية: تدعم هجوم/دفاع القصر والمنارات وسجل الاستهلاك.',
         );
 
@@ -160,13 +155,7 @@ class WarCategoryRuleConfig {
           allowsPalaceAttackDefense: true,
           supportsBuildings: true,
           separatePermanentArmy: true,
-          requiredFields: [
-            'army_lost',
-            'army_healed',
-            'speedups',
-            'coins',
-            'resources',
-          ],
+          requiredFields: ['army_healed', 'speedups', 'coins', 'resources'],
           notes: 'حرب القصر: تقسيم اللاعبين إلى قصر هجوم وقصر دفاع ومنسقين متخصصين.',
         );
 
@@ -178,7 +167,7 @@ class WarCategoryRuleConfig {
           allowsPalaceAttackDefense: false,
           supportsBuildings: false,
           separatePermanentArmy: true,
-          requiredFields: ['army_lost', 'army_healed', 'speedups'],
+          requiredFields: ['army_healed', 'speedups'],
           notes: 'حرب السحاب: جولات مكثفة سريعة تعتمد على التسريعات.',
         );
 
@@ -190,7 +179,7 @@ class WarCategoryRuleConfig {
           allowsPalaceAttackDefense: false,
           supportsBuildings: false,
           separatePermanentArmy: true,
-          requiredFields: ['army_lost', 'army_healed', 'speedups', 'coins'],
+          requiredFields: ['army_healed', 'speedups', 'coins'],
           notes: 'حرب المجد: علاج التسريعات مقروناً بعملات المجد الخاصة.',
         );
 
@@ -202,7 +191,7 @@ class WarCategoryRuleConfig {
           allowsPalaceAttackDefense: true,
           supportsBuildings: true,
           separatePermanentArmy: true,
-          requiredFields: ['army_lost', 'army_healed', 'speedups', 'resources'],
+          requiredFields: ['army_healed', 'speedups', 'resources'],
           notes: 'الحرب الأسطورية: مهام كبرى مشتركة.',
         );
 
@@ -215,7 +204,7 @@ class WarCategoryRuleConfig {
           supportsBuildings: true,
           isFixedArmyMode: true,
           separatePermanentArmy: true,
-          requiredFields: ['army_lost', 'army_healed', 'speedups'],
+          requiredFields: ['army_healed', 'speedups'],
           notes: 'قاعدة الصحراء الغامضة تحتاج إلى تحديد معدلات الاستهلاك والخرائط من المالك.',
         );
 
@@ -227,7 +216,7 @@ class WarCategoryRuleConfig {
           allowsPalaceAttackDefense: false,
           supportsBuildings: true,
           separatePermanentArmy: true,
-          requiredFields: ['army_lost', 'army_healed', 'speedups'],
+          requiredFields: ['army_healed', 'speedups'],
           notes: 'قاعدة الهرم تحتاج إلى تحديد جداول النقاط وشروط الاستهلاك.',
         );
 
@@ -239,7 +228,7 @@ class WarCategoryRuleConfig {
           allowsPalaceAttackDefense: false,
           supportsBuildings: true,
           separatePermanentArmy: true,
-          requiredFields: ['army_lost', 'army_healed', 'speedups'],
+          requiredFields: ['army_healed', 'speedups'],
           notes: 'قاعدة الآثار تحتاج إلى تحديد جداول حماية المعالم.',
         );
     }

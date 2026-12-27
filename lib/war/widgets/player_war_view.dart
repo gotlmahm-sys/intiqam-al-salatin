@@ -44,7 +44,6 @@ class PlayerWarView extends StatefulWidget {
 
 class _PlayerWarViewState extends State<PlayerWarView> {
   // وحدات تحكم الإدخال للفترة الحالية
-  final _lostCtrl = TextEditingController();
   final _healedCtrl = TextEditingController();
   final _addedCtrl = TextEditingController();
   final _speedupsCtrl = TextEditingController();
@@ -60,7 +59,6 @@ class _PlayerWarViewState extends State<PlayerWarView> {
 
   @override
   void dispose() {
-    _lostCtrl.dispose();
     _healedCtrl.dispose();
     _addedCtrl.dispose();
     _speedupsCtrl.dispose();
@@ -86,28 +84,7 @@ class _PlayerWarViewState extends State<PlayerWarView> {
         (war.endTime != null && now.isAfter(war.endTime!))) {
       return 'انتهت الحرب';
     }
-    if (currentInterval == null) {
-      return 'تجهيز وتأكيد البيانات';
-    }
-    final status = currentInterval.getStatus(
-      currentTime: now,
-      isWarSettled:
-          war.isSettled ||
-          war.status == WarStatus.finished ||
-          war.status == WarStatus.archived,
-    );
-    switch (status) {
-      case IntervalStatus.scheduled:
-        return 'الفترة #${currentInterval.intervalNumber} لم تبدأ بعد';
-      case IntervalStatus.active:
-        return 'الإدخال مفتوح - الفترة #${currentInterval.intervalNumber}';
-      case IntervalStatus.gracePeriod:
-        return 'فترة السماح - الفترة #${currentInterval.intervalNumber}';
-      case IntervalStatus.settled:
-        return 'تمت التسوية';
-      case IntervalStatus.closed:
-        return 'الإدخال مغلق مؤقتاً';
-    }
+    return war.acceptsUpdatesAt(now) ? 'الإدخال مفتوح' : 'الإدخال مغلق';
   }
 
   Color _determineStatusColor(String status) {
@@ -172,14 +149,12 @@ class _PlayerWarViewState extends State<PlayerWarView> {
     );
 
     if (explicit != null) {
-      _lostCtrl.text = explicit.armyLost.toString();
       _healedCtrl.text = explicit.armyHealed.toString();
       _addedCtrl.text = explicit.armyAdded.toString();
       _speedupsCtrl.text = explicit.speedupsUsed.toString();
       _coinsCtrl.text = explicit.coinsUsed.toString();
       _resourcesCtrl.text = explicit.resourcesUsed.toString();
     } else {
-      _lostCtrl.text = '0';
       _healedCtrl.text = '0';
       _addedCtrl.text = '0';
       _speedupsCtrl.text = '0';
@@ -222,8 +197,7 @@ class _PlayerWarViewState extends State<PlayerWarView> {
   // 1. قائمة الحروب المتاحة للاعب
   // =========================================================================
   Widget _buildWarsListView() {
-    final visibleWars =
-        widget.wars.where((w) => w.isVisibleToPlayers).toList();
+    final visibleWars = widget.wars.where((w) => w.isVisibleToPlayers).toList();
     return Scaffold(
       appBar: AppBar(
         title: const Text('حروب المملكة المتاحة لي'),
@@ -397,23 +371,24 @@ class _PlayerWarViewState extends State<PlayerWarView> {
   Widget _buildPlayerEntryView() {
     final war = widget.selectedWar!;
     final participant = _findCurrentParticipant();
-    final interval = _findCurrentInterval();
+    final interval =
+        _findCurrentInterval() ??
+        WarInterval(
+          id: war.id,
+          warId: war.id,
+          intervalNumber: 1,
+          openTime: war.startTime,
+          closeTime: war.endTime ?? war.startTime,
+          graceCloseTime: war.endTime ?? war.startTime,
+        );
     _populateControllers(participant, interval);
 
     final statusLabel = _determineWarStatusLabel(war, interval);
     final statusColor = _determineStatusColor(statusLabel);
 
     final now = DateTime.now();
-    final isWarLocked =
-        war.isSettled ||
-        war.status == WarStatus.finished ||
-        war.status == WarStatus.archived;
-    final intervalStatus = interval?.getStatus(
-      currentTime: now,
-      isWarSettled: isWarLocked,
-    );
-    final isClosed = interval == null || !intervalStatus!.isOpenForPlayer;
-    final isGracePeriod = intervalStatus == IntervalStatus.gracePeriod;
+    final isClosed = !war.acceptsUpdatesAt(now);
+    const isGracePeriod = false;
 
     final reqFields = war.requiredFields.isNotEmpty
         ? war.requiredFields
@@ -456,20 +431,28 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.schedule_outlined,
-                          size: 40, color: AppColors.primaryBronze),
+                      const Icon(
+                        Icons.schedule_outlined,
+                        size: 40,
+                        color: AppColors.primaryBronze,
+                      ),
                       const SizedBox(height: 10),
                       const Text(
                         'جداول الحرب مخفية حاليًا حتى ميعاد الظهور المحدد',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.bold),
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       const SizedBox(height: 6),
                       if (war.tablesRevealAtUtc != null)
                         Text(
                           'ميعاد الظهور: ${WarStatsEngine.formatDateShort(war.tablesRevealAtUtc!.toLocal())}',
-                          style: const TextStyle(fontSize: 12, color: Colors.grey),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey,
+                          ),
                         ),
                     ],
                   ),
@@ -505,7 +488,10 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                               ? AppColors.primaryBronze
                               : null,
                         ),
-                        label: const Text('الجيش', style: TextStyle(fontSize: 12)),
+                        label: const Text(
+                          'الجيش',
+                          style: TextStyle(fontSize: 12),
+                        ),
                         onPressed: () => setState(() {
                           _selectedQuickSection =
                               _selectedQuickSection == 'army' ? 'all' : 'army';
@@ -521,10 +507,15 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                               ? AppColors.primaryBronze
                               : null,
                         ),
-                        label: const Text('الموارد', style: TextStyle(fontSize: 12)),
+                        label: const Text(
+                          'الموارد',
+                          style: TextStyle(fontSize: 12),
+                        ),
                         onPressed: () => setState(() {
                           _selectedQuickSection =
-                              _selectedQuickSection == 'resources' ? 'all' : 'resources';
+                              _selectedQuickSection == 'resources'
+                              ? 'all'
+                              : 'resources';
                         }),
                       ),
                     if (war.marchAllowedRoles.contains('player'))
@@ -535,9 +526,13 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                           size: 16,
                           color: AppColors.statusDanger,
                         ),
-                        label: const Text('الخصم', style: TextStyle(fontSize: 12)),
+                        label: const Text(
+                          'الخصم',
+                          style: TextStyle(fontSize: 12),
+                        ),
                         onPressed: () {
-                          final session = SupabaseAuthService.instance.currentSession;
+                          final session =
+                              SupabaseAuthService.instance.currentSession;
                           showModalBottomSheet<void>(
                             context: context,
                             isScrollControlled: true,
@@ -569,13 +564,19 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                     ),
                     child: const Row(
                       children: [
-                        Icon(Icons.visibility_outlined,
-                            color: AppColors.statusWarning, size: 18),
+                        Icon(
+                          Icons.visibility_outlined,
+                          color: AppColors.statusWarning,
+                          size: 18,
+                        ),
                         SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             'وضع معاينة المنسق (Preview) — الحفظ معطل في المعاينة.',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],
@@ -634,7 +635,7 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                       SupabaseAuthService.instance.currentSession.displayName ??
                       'لاعب',
                   isManager: false,
-                  allowCreate: !isWarLocked,
+                  allowCreate: !isClosed && !widget.isPreviewMode,
                 ),
                 const SizedBox(height: 12),
 
@@ -656,12 +657,10 @@ class _PlayerWarViewState extends State<PlayerWarView> {
     bool isGracePeriod,
   ) {
     String countdownStr = '';
-    if (interval != null) {
+    if (war.endTime != null) {
       final now = DateTime.now();
       if (!isClosed) {
-        final target = isGracePeriod
-            ? interval.graceCloseTime
-            : interval.closeTime;
+        final target = war.endTime!;
         final diffSec = target.difference(now).inSeconds;
         countdownStr = diffSec > 0
             ? WarStatsEngine.formatSecondsToCountdown(diffSec)
@@ -698,21 +697,6 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  if (interval != null)
-                    Text(
-                      'الفترة #${interval.intervalNumber} (${WarStatsEngine.formatDateShort(interval.openTime)} إلى ${WarStatsEngine.formatDateShort(interval.closeTime)})',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  if (interval != null)
-                    Text(
-                      'أقصى موعد للسماح: ${WarStatsEngine.formatDateShort(interval.graceCloseTime)}',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: isGracePeriod
-                            ? Colors.orangeAccent
-                            : Colors.grey,
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -820,7 +804,7 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'إدخال الفترة #${interval.intervalNumber} — الحقول المطلوبة للحرب فقط',
+                    'تحديث بيانات الحرب',
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
@@ -853,7 +837,7 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'تم اعتماد إدخال هذه الفترة رسمياً من المنسق؛ السجل مقفل للحفاظ على سجل المراجعة التاريخي.',
+                        'اعتُمد التحديث السابق. يُحفظ كل تحديث جديد بسجل مستقل.',
                         style: TextStyle(
                           fontSize: 12,
                           color: Colors.greenAccent,
@@ -906,7 +890,7 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'انتهت فترة الإدخال والسماح لهذه الفترة؛ التعديل مغلق ولا يمكن الإرسال إلا بتدخل المنسق.',
+                        'الحرب غير مفتوحة للتحديث.',
                         style: TextStyle(fontSize: 12, color: Colors.redAccent),
                       ),
                     ),
@@ -916,8 +900,7 @@ class _PlayerWarViewState extends State<PlayerWarView> {
             const Divider(height: 20),
 
             // حقول الجيش (إذا كانت مطلوبة في هذه الحرب)
-            if (shouldShowField('army_lost') ||
-                shouldShowField('army_healed') ||
+            if (shouldShowField('army_healed') ||
                 shouldShowField('army_added')) ...[
               const Text(
                 '⚔️ بيانات الجيش والاستهلاك:',
@@ -928,19 +911,6 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                 ),
               ),
               const SizedBox(height: 8),
-              if (shouldShowField('army_lost'))
-                _buildFieldRow(
-                  label: 'الجيش المفقود (Lost)',
-                  controller: _lostCtrl,
-                  baselineVal: WarStatsEngine.formatLargeNumber(
-                    participant.baselineArmy,
-                  ),
-                  lastSentVal: latestEntry != null
-                      ? WarStatsEngine.formatLargeNumber(latestEntry.armyLost)
-                      : 'لا يوجد',
-                  isRequired: isFieldRequired('army_lost'),
-                  enabled: !isFormLocked,
-                ),
               if (shouldShowField('army_healed'))
                 _buildFieldRow(
                   label: 'الجيش المعالج (Healed)',
@@ -1028,7 +998,9 @@ class _PlayerWarViewState extends State<PlayerWarView> {
               const SizedBox(height: 12),
             ],
 
-            if (war.entryFieldDefinitions.where((f) => f.isVisible).isNotEmpty) ...[
+            if (war.entryFieldDefinitions
+                .where((f) => f.isVisible)
+                .isNotEmpty) ...[
               const Text(
                 '🧩 حقول الحرب المخصصة:',
                 style: TextStyle(
@@ -1040,9 +1012,7 @@ class _PlayerWarViewState extends State<PlayerWarView> {
               const SizedBox(height: 8),
               ...(() {
                 final visibleFields =
-                    war.entryFieldDefinitions
-                        .where((f) => f.isVisible)
-                        .toList()
+                    war.entryFieldDefinitions.where((f) => f.isVisible).toList()
                       ..sort(
                         (a, b) => a.displayOrder.compareTo(b.displayOrder),
                       );
@@ -1068,7 +1038,6 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                     key: const Key('player_clear_fields_btn'),
                     onPressed: () {
                       setState(() {
-                        _lostCtrl.text = '';
                         _healedCtrl.text = '';
                         _addedCtrl.text = '';
                         _speedupsCtrl.text = '';
@@ -1092,12 +1061,13 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                     onPressed: (_isSaving || widget.isPreviewMode)
                         ? null
                         : () async {
-                            final entry = await WarAllocationAndConfirmationService
-                                .instance
-                                .recordNoChangeConfirmation(
-                              warId: war.id,
-                              playerId: participant.playerId,
-                            );
+                            final entry =
+                                await WarAllocationAndConfirmationService
+                                    .instance
+                                    .recordNoChangeConfirmation(
+                                      warId: war.id,
+                                      playerId: participant.playerId,
+                                    );
                             if (!mounted) return;
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
@@ -1235,35 +1205,16 @@ class _PlayerWarViewState extends State<PlayerWarView> {
               e.intervalId == interval.id && e.playerId == participant.playerId,
         )
         .toList();
-    if (existingForInterval.any(
-      (e) =>
-          e.isApproved ||
-          e.reviewStatus == EntryReviewStatus.approved ||
-          e.syncStatus == EntrySyncStatus.authoritativeApproved,
-    )) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('تم اعتماد إدخال هذه الفترة رسمياً ولا يمكن تعديله.'),
-          backgroundColor: Colors.orangeAccent,
-        ),
-      );
-      return;
-    }
+    if (!war.acceptsUpdatesAt(DateTime.now()) || widget.isPreviewMode) return;
 
     // التحقق من القيم السالبة
-    final lost = int.tryParse(_lostCtrl.text.trim()) ?? 0;
     final healed = int.tryParse(_healedCtrl.text.trim()) ?? 0;
     final added = int.tryParse(_addedCtrl.text.trim()) ?? 0;
     final speedups = double.tryParse(_speedupsCtrl.text.trim()) ?? 0.0;
     final coins = double.tryParse(_coinsCtrl.text.trim()) ?? 0.0;
     final res = double.tryParse(_resourcesCtrl.text.trim()) ?? 0.0;
 
-    if (lost < 0 ||
-        healed < 0 ||
-        added < 0 ||
-        speedups < 0 ||
-        coins < 0 ||
-        res < 0) {
+    if (healed < 0 || added < 0 || speedups < 0 || coins < 0 || res < 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('خطأ: لا يمكن إدخال قيم استهلاك سالبة.'),
@@ -1286,7 +1237,6 @@ class _PlayerWarViewState extends State<PlayerWarView> {
         intervalNumber: interval.intervalNumber,
         recordedAt: nowUtc,
         entrySource: source,
-        armyLost: lost,
         armyHealed: healed,
         armyAdded: added,
         speedupsUsed: speedups,
@@ -1300,7 +1250,11 @@ class _PlayerWarViewState extends State<PlayerWarView> {
         reviewStatus: EntryReviewStatus.submitted,
         isApproved: false,
         syncStatus: EntrySyncStatus.synced,
-        customFieldValues: _collectDynamicFieldValues(war),
+        customFieldValues: {
+          ..._collectDynamicFieldValues(war),
+          'shared_balances': await WarAllocationAndConfirmationService.instance
+              .sharedBalances(war.id, participant.playerId, war.kingdomNumber),
+        },
       );
 
       await widget.onSaveEntry(newEntry);
@@ -1685,20 +1639,54 @@ class _PlayerWarViewState extends State<PlayerWarView> {
   ) async {
     final existing = await WarAllocationAndConfirmationService.instance
         .getPlayerAllocations(war.id, participant.playerId);
-    final wheatAlloc = existing
-        .where((a) => a.fieldKey == 'resources_wheat')
-        .firstOrNull;
-    if (!mounted) return;
-
-    final totalCtrl = TextEditingController(
-      text: wheatAlloc != null ? wheatAlloc.totalAvailable.toString() : '',
+    final svc = WarAllocationAndConfirmationService.instance;
+    bool allowed() =>
+        mounted &&
+        !widget.isPreviewMode &&
+        war.acceptsUpdatesAt(DateTime.now()) &&
+        SupabaseAuthService.instance.currentSession.userId ==
+            participant.playerId;
+    if (!allowed()) return;
+    final fields = (await svc.getWarFieldConfigs(war.id))
+        .where((f) => f.includeInWar && f.allocatable);
+    final balances = await svc.balances(
+      participant.playerId,
+      war.kingdomNumber,
     );
+    if (!mounted || !allowed()) return;
+    final field = await showModalBottomSheet<WarFieldConfig>(
+      context: context,
+      builder: (ctx) => ListView(
+        shrinkWrap: true,
+        children: [
+          const ListTile(
+            title: Text('اختر الرصيد المشارك'),
+            subtitle: Text(
+              'أكمل الرصيد في بياناتي أولاً. يُرسل الجزء المشارك فقط عند حفظ التحديث.',
+            ),
+          ),
+          for (final f in fields)
+            ListTile(
+              title: Text(f.labelArabic),
+              subtitle: Text(balances[f.fieldKey]?.toString() ?? 'غير مكتمل'),
+              enabled: balances.containsKey(f.fieldKey),
+              onTap: () => Navigator.pop(ctx, f),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || field == null || !allowed()) return;
+    final total = balances[field.fieldKey]!;
+    final previous = existing
+        .where((a) => a.fieldKey == field.fieldKey)
+        .firstOrNull;
+    var percent = false;
     final keptCtrl = TextEditingController(
-      text: wheatAlloc != null && !wheatAlloc.participateFull
-          ? wheatAlloc.keptOutsideAmount.toString()
+      text: previous != null && !previous.participateFull
+          ? previous.keptOutsideAmount.toString()
           : '',
     );
-    var participateFull = wheatAlloc?.participateFull ?? true;
+    var participateFull = previous?.participateFull ?? true;
     String? errorMsg;
 
     await showDialog<void>(
@@ -1706,12 +1694,19 @@ class _PlayerWarViewState extends State<PlayerWarView> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setDlgState) {
-            final total = double.tryParse(totalCtrl.text.trim()) ?? 0.0;
             final kept = participateFull
                 ? 0.0
-                : (double.tryParse(keptCtrl.text.trim()) ?? 0.0);
+                : (double.tryParse(keptCtrl.text.trim()) ?? double.nan) *
+                      (percent ? total / 100 : 1);
             final participating = (total - kept).clamp(0.0, double.infinity);
-            final isValid = kept >= 0 && kept <= total;
+            final isValid =
+                kept.isFinite &&
+                kept >= 0 &&
+                kept <= total &&
+                (field.unitMode != 'count' || kept % 1 == 0) &&
+                (!percent ||
+                    participateFull ||
+                    (double.tryParse(keptCtrl.text) ?? 101) <= 100);
 
             return Directionality(
               textDirection: TextDirection.rtl,
@@ -1727,18 +1722,16 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                         style: TextStyle(fontSize: 12),
                       ),
                       const SizedBox(height: 10),
-                      TextField(
-                        controller: totalCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
+                      Text('${field.labelArabic} • $total'),
+                      if (!participateFull)
+                        SwitchListTile(
+                          title: const Text('احتياطي بنسبة مئوية'),
+                          value: percent,
+                          onChanged: (v) => setDlgState(() {
+                            percent = v;
+                            keptCtrl.clear();
+                          }),
                         ),
-                        textDirection: TextDirection.ltr,
-                        decoration: const InputDecoration(
-                          labelText: 'الكمية الكلية المتاحة',
-                          border: OutlineInputBorder(),
-                        ),
-                        onChanged: (_) => setDlgState(() {}),
-                      ),
                       const SizedBox(height: 10),
                       SegmentedButton<bool>(
                         segments: const [
@@ -1804,10 +1797,10 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                   ),
                   ElevatedButton(
                     onPressed: () async {
+                      if (!allowed()) return;
                       if (!isValid) {
                         setDlgState(() {
-                          errorMsg =
-                              'الجزء المحتفظ به لا يمكن أن يتجاوز إجمالي المتاح.';
+                          errorMsg = 'الجزء المحتفظ به لا يمكن أن يتجاوز إجمالي المتاح.';
                         });
                         return;
                       }
@@ -1816,7 +1809,7 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                             WarFieldAllocation(
                               warId: war.id,
                               playerId: participant.playerId,
-                              fieldKey: 'resources_wheat',
+                              fieldKey: field.fieldKey,
                               totalAvailable: total,
                               participateFull: participateFull,
                               keptOutsideAmount: kept,
@@ -1841,7 +1834,6 @@ class _PlayerWarViewState extends State<PlayerWarView> {
         );
       },
     );
-    totalCtrl.dispose();
     keptCtrl.dispose();
   }
 }

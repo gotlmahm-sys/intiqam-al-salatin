@@ -103,10 +103,7 @@ void main() {
 
         // التحقق من عنوان الحرب وشريط التوقيت
         expect(find.text('معركة الممالك التكتيكية'), findsOneWidget);
-        expect(
-          find.textContaining('الإدخال مفتوح - الفترة #1'),
-          findsOneWidget,
-        );
+        expect(find.text('الإدخال مفتوح'), findsOneWidget);
 
         // التحقق من ملخص القلعة وخط الأساس المعتمد المختصر
         expect(find.textContaining('القلعة: فارس الصحراء'), findsOneWidget);
@@ -118,7 +115,7 @@ void main() {
           find.byKey(const Key('player_current_interval_card')),
           findsOneWidget,
         );
-        expect(find.textContaining('الجيش المفقود (Lost) *'), findsOneWidget);
+        expect(find.textContaining('الجيش المفقود'), findsNothing);
         expect(
           find.textContaining('التسريعات المستخدمة (ساعات) *'),
           findsOneWidget,

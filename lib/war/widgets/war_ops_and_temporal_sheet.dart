@@ -30,6 +30,7 @@ class _WarOpsAndTemporalSheetState extends State<WarOpsAndTemporalSheet> {
   List<WarTacticalOrder> _orders = [];
   String _selectedRange = 'last1h';
   String _selectedFieldKey = 'resources_wheat';
+  List<WarNoChangeConfirmation> confirmations = [];
   bool _loading = true;
 
   @override
@@ -44,6 +45,13 @@ class _WarOpsAndTemporalSheetState extends State<WarOpsAndTemporalSheet> {
     final orders = await WarOperationsHubService.instance.getTacticalOrders(
       widget.war.id,
     );
+    final groups = await Future.wait(
+      widget.participants.map(
+        (p) => WarAllocationAndConfirmationService.instance
+            .getNoChangeConfirmations(widget.war.id, p.playerId),
+      ),
+    );
+    confirmations = groups.expand((g) => g).toList();
     if (!mounted) return;
     setState(() {
       _fields = cfg;
@@ -73,22 +81,19 @@ class _WarOpsAndTemporalSheetState extends State<WarOpsAndTemporalSheet> {
     final playerIds = widget.participants.map((p) => p.playerId).toList();
     final samples = <WarTemporalSample>[];
     for (final e in widget.entries) {
-      double val = 0;
-      if (_selectedFieldKey == 'resources_wheat') {
-        val = e.resourcesUsed;
-      } else if (_selectedFieldKey == 'speedups_healing') {
-        val = e.speedupsUsed;
-      } else if (_selectedFieldKey == 'healing_stones') {
-        val = e.coinsUsed;
-      } else {
-        val = e.armyLost.toDouble();
-      }
+      if (!e.isApproved && e.reviewStatus != EntryReviewStatus.approved)
+        continue;
+      final values = e.customFieldValues['shared_balances'];
+      if (values is! Map) continue;
+      final val = values[_selectedFieldKey];
+      if (val is! num || !val.isFinite || val < 0) continue;
       samples.add(
         WarTemporalSample(
           playerId: e.playerId,
           fieldKey: _selectedFieldKey,
           timestampUtc: e.recordedAt.toUtc(),
-          value: val,
+          value: val.toDouble(),
+          eventType: WarTemporalEventType.observation,
         ),
       );
     }
@@ -97,6 +102,7 @@ class _WarOpsAndTemporalSheetState extends State<WarOpsAndTemporalSheet> {
       fieldKey: _selectedFieldKey,
       scopedPlayerIds: playerIds,
       samples: samples,
+      confirmations: confirmations,
       rangeStartUtc: startUtc,
       rangeEndUtc: nowUtc,
     );
@@ -188,23 +194,14 @@ class _WarOpsAndTemporalSheetState extends State<WarOpsAndTemporalSheet> {
                           border: OutlineInputBorder(),
                           isDense: true,
                         ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'resources_wheat',
-                            child: Text('الموارد المستهلكة'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'speedups_healing',
-                            child: Text('التسريعات (دقائق)'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'healing_stones',
-                            child: Text('أحجار العلاج'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'army_total',
-                            child: Text('خسائر الجيش'),
-                          ),
+                        items: [
+                          for (final f in _fields.where(
+                            (f) => f.includeInStats,
+                          ))
+                            DropdownMenuItem(
+                              value: f.fieldKey,
+                              child: Text(f.labelArabic),
+                            ),
                         ],
                         onChanged: (v) {
                           if (v != null) setState(() => _selectedFieldKey = v);
@@ -235,15 +232,26 @@ class _WarOpsAndTemporalSheetState extends State<WarOpsAndTemporalSheet> {
                               ),
                             ),
                             const SizedBox(height: 6),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const Text('متوسط الاستهلاك/ساعة:'),
-                                UnifiedQuantityDisplay(
-                                  value: stat.avgConsumptionPerHour,
-                                ),
-                              ],
+                            Text(
+                              'البداية ${stat.startValue ?? "—"} • النهاية ${stat.currentValue ?? "—"}',
                             ),
+                            if (stat.currentValue != null)
+                              Text('التغير المرصود ${stat.netChange}'),
+                            if (stat.avgConsumptionPerHour <= 0)
+                              const Text(
+                                'لا تتوفر عينة استهلاك مؤكدة لحساب الكفاية',
+                              )
+                            else
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text('متوسط الاستهلاك/ساعة:'),
+                                  UnifiedQuantityDisplay(
+                                    value: stat.avgConsumptionPerHour,
+                                  ),
+                                ],
+                              ),
                             if (stat.estimatedRemainingHours != null)
                               Row(
                                 mainAxisAlignment:

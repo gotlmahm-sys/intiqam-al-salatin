@@ -559,6 +559,8 @@ void main() {
         ),
       ];
 
+      await tester.binding.setSurfaceSize(const Size(800, 4000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
         MaterialApp(
           home: Directionality(
@@ -579,7 +581,6 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-
       expect(find.text('معتمد نهائياً'), findsWidgets);
       expect(find.text('متزامن (بانتظار الاعتماد)'), findsWidgets);
       expect(find.text('محفوظ محلياً (جارٍ الرفع)'), findsWidgets);

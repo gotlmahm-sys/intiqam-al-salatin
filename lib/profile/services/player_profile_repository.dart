@@ -265,7 +265,11 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
     String? userId,
     int? kingdomNumber,
   }) async {
-    final effectiveKingdom = kingdomNumber ?? (profile.kingdomNumber > 0 ? profile.kingdomNumber : _resolveKingdom(null));
+    final effectiveKingdom =
+        kingdomNumber ??
+        (profile.kingdomNumber > 0
+            ? profile.kingdomNumber
+            : _resolveKingdom(null));
     final prefs = await SharedPreferences.getInstance();
     final previous = await getProfile(
       userId: userId,
@@ -286,7 +290,8 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
     );
 
     // تسجيل التغييرات الفعلية في سجل التدقيق الموحد (لا تُسجّل القيم غير المتغيرة)
-    final actorId = userId ??
+    final actorId =
+        userId ??
         (SupabaseAuthService.instance.currentSession.userId.isNotEmpty
             ? SupabaseAuthService.instance.currentSession.userId
             : 'local_player');
@@ -315,15 +320,51 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
     if (previous.isInitialized) {
       await diffNum('combat_power', previous.combatPower, toSave.combatPower);
       await diffNum('castle_level', previous.castleLevel, toSave.castleLevel);
-      await diffNum('prestige_level', previous.prestigeLevel, toSave.prestigeLevel);
-      await diffNum('wheat', previous.resources.wheat.total, toSave.resources.wheat.total);
-      await diffNum('wood', previous.resources.wood.total, toSave.resources.wood.total);
-      await diffNum('iron', previous.resources.iron.total, toSave.resources.iron.total);
-      await diffNum('silver', previous.resources.silver.total, toSave.resources.silver.total);
-      await diffNum('crystal', previous.resources.crystal.total, toSave.resources.crystal.total);
-      await diffNum('meteor', previous.resources.meteor.total, toSave.resources.meteor.total);
-      await diffNum('total_troops', previous.troops.totalTroops, toSave.troops.totalTroops);
-      await diffNum('universal_speedup_hours', previous.speedups.totalHours, toSave.speedups.totalHours);
+      await diffNum(
+        'prestige_level',
+        previous.prestigeLevel,
+        toSave.prestigeLevel,
+      );
+      await diffNum(
+        'wheat',
+        previous.resources.wheat.total,
+        toSave.resources.wheat.total,
+      );
+      await diffNum(
+        'wood',
+        previous.resources.wood.total,
+        toSave.resources.wood.total,
+      );
+      await diffNum(
+        'iron',
+        previous.resources.iron.total,
+        toSave.resources.iron.total,
+      );
+      await diffNum(
+        'silver',
+        previous.resources.silver.total,
+        toSave.resources.silver.total,
+      );
+      await diffNum(
+        'crystal',
+        previous.resources.crystal.total,
+        toSave.resources.crystal.total,
+      );
+      await diffNum(
+        'meteor',
+        previous.resources.meteor.total,
+        toSave.resources.meteor.total,
+      );
+      await diffNum(
+        'total_troops',
+        previous.troops.totalTroops,
+        toSave.troops.totalTroops,
+      );
+      await diffNum(
+        'universal_speedup_hours',
+        previous.speedups.totalHours,
+        toSave.speedups.totalHours,
+      );
     }
   }
 
@@ -482,12 +523,7 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
       legacyKey: _legacySpeedupsKey,
     );
     if (raw == null || raw.isEmpty) {
-      return const DetailedSpeedupStock(
-        universal: {'h1': 50, 'h2': 20, 'h8': 5},
-        training: {'h1': 40, 'h2': 30, 'm15': 100},
-        healing: {'h1': 60, 'h2': 25, 'm5': 200},
-        boxes2h: 50,
-      );
+      return const DetailedSpeedupStock();
     }
     try {
       final map = jsonDecode(raw) as Map<String, dynamic>;

@@ -1243,8 +1243,10 @@ class WarEntity {
   final List<String> optionalFields; // الحقول الاختيارية المتاحة للاعبين
   final WarSubmissionFrequency submissionFrequency; // توقيت طلب البيانات
   final WarLifecycleStage lifecycleStage; // مرحلة دورة حياة الحرب
-  final List<TableFieldDefinition> entryFieldDefinitions; // حقول الإدخال الديناميكية
-  final Map<String, dynamic> requiredInputsSpec; // مواصفات المدخلات المطلوبة (جيش/موارد/تسريعات)
+  final List<TableFieldDefinition>
+  entryFieldDefinitions; // حقول الإدخال الديناميكية
+  final Map<String, dynamic>
+  requiredInputsSpec; // مواصفات المدخلات المطلوبة (جيش/موارد/تسريعات)
   final String? approvedBy; // معرّف المعتمد قبل النشر
   final DateTime? approvedAt; // وقت الاعتماد
   final DateTime? publishedAt; // وقت النشر الفعلي للاعبين
@@ -1297,8 +1299,16 @@ class WarEntity {
     this.approvedAt,
     this.publishedAt,
     this.tablesRevealAtUtc,
-    this.featureKeys = const ['player_troops', 'player_resources', 'player_speedups'],
-    this.marchAllowedRoles = const ['coordinator', 'assistant_coordinator', 'assistant_kingdom'],
+    this.featureKeys = const [
+      'player_troops',
+      'player_resources',
+      'player_speedups',
+    ],
+    this.marchAllowedRoles = const [
+      'coordinator',
+      'assistant_coordinator',
+      'assistant_kingdom',
+    ],
     this.marchDefaultMinutes = 5,
   });
 
@@ -1332,8 +1342,9 @@ class WarEntity {
     'optional_fields': optionalFields,
     'submission_frequency': submissionFrequency.name,
     'lifecycle_stage': lifecycleStage.apiKey,
-    'entry_field_definitions':
-        entryFieldDefinitions.map((f) => f.toMap()).toList(),
+    'entry_field_definitions': entryFieldDefinitions
+        .map((f) => f.toMap())
+        .toList(),
     'required_inputs_spec': requiredInputsSpec,
     'approved_by': approvedBy,
     'approved_at': approvedAt?.toUtc().toIso8601String(),
@@ -1422,9 +1433,8 @@ class WarEntity {
           (map['entry_field_definitions'] as List<dynamic>?)
               ?.whereType<Map>()
               .map(
-                (e) => TableFieldDefinition.fromMap(
-                  Map<String, dynamic>.from(e),
-                ),
+                (e) =>
+                    TableFieldDefinition.fromMap(Map<String, dynamic>.from(e)),
               )
               .toList() ??
           const [],
@@ -1441,11 +1451,13 @@ class WarEntity {
       tablesRevealAtUtc: map['tables_reveal_at_utc'] != null
           ? DateTime.tryParse(map['tables_reveal_at_utc'].toString())?.toUtc()
           : null,
-      featureKeys: (map['feature_keys'] as List<dynamic>?)
+      featureKeys:
+          (map['feature_keys'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
           const ['player_troops', 'player_resources', 'player_speedups'],
-      marchAllowedRoles: (map['march_allowed_roles'] as List<dynamic>?)
+      marchAllowedRoles:
+          (map['march_allowed_roles'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
           const ['coordinator', 'assistant_coordinator', 'assistant_kingdom'],
@@ -1755,4 +1767,12 @@ class SingleActiveWarException implements Exception {
   @override
   String toString() =>
       'SingleActiveWarException: $message (Active: $activeWarId, Attempted: $attemptedWarId, Kingdom: $kingdomNumber)';
+}
+
+extension WarEntryWindow on WarEntity {
+  bool acceptsUpdatesAt(DateTime now) =>
+      status == WarStatus.active &&
+      !isSettled &&
+      !now.isBefore(startTime) &&
+      (endTime == null || now.isBefore(endTime!));
 }
