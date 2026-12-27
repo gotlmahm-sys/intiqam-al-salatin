@@ -7,11 +7,11 @@
 ---
 
 ## الحالة الحالية للمراجعة
-- **Current Session Under Review:** `Session 3`
-- **Commit Range:** `559fd02..HEAD`
+- **Current Session Under Review:** `Session 4`
+- **Commit Range:** `fb04390..HEAD`
 - **Review Status:** `PENDING_INDEPENDENT_REVIEW`
 - **Fix Rounds Used for Current Session:** `0 / 2`
-- **Review File:** [`docs/product/reviews/SESSION_03.md`](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/reviews/SESSION_03.md)
+- **Review File:** [`docs/product/reviews/SESSION_04.md`](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/reviews/SESSION_04.md)
 
 ---
 
@@ -25,4 +25,5 @@
 | :--- | :--- | :---: | :---: | :--- |
 | `Session 1` | `740a9c9..27671dd` | `APPROVED` (بموافقة المالك) | `0` | [`SESSION_01.md`](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/reviews/SESSION_01.md) |
 | `Session 2` | `c9c3003..559fd02` | `PENDING_INDEPENDENT_REVIEW` | `0` | [`SESSION_02.md`](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/reviews/SESSION_02.md) |
-| `Session 3` | `559fd02..HEAD` | `PENDING_INDEPENDENT_REVIEW` | `0` | [`SESSION_03.md`](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/reviews/SESSION_03.md) |
+| `Session 3` | `559fd02..fb04390` | `PENDING_INDEPENDENT_REVIEW` | `0` | [`SESSION_03.md`](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/reviews/SESSION_03.md) |
+| `Session 4` | `fb04390..HEAD` | `PENDING_INDEPENDENT_REVIEW` | `0` | [`SESSION_04.md`](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/reviews/SESSION_04.md) |

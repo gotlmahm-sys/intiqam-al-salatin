@@ -8,9 +8,9 @@
 
 ## الحالة الحالية (Current Status)
 - **Current Major Phase:** المرحلة الكبرى الأولى — إغلاق واجهة اللاعب (`Player Workspace Closure`, 5 Sessions)
-- **Current Session:** الجلسة 3 (مكتملة) — الانتقال التلقائي إلى **الجلسة 4**
-- **Last Verified Commit:** `559fd02` (سيُحدّث بعد Commit الجلسة 3)
-- **Build Tag:** `2026.12.27-s3`
+- **Current Session:** الجلسة 4 (مكتملة) — الانتقال التلقائي إلى **الجلسة 5**
+- **Last Verified Commit:** `fb04390` (سيُحدّث بعد Commit الجلسة 4)
+- **Build Tag:** `2026.12.27-s4`
 - **Review State:** [`docs/product/reviews/REVIEW_STATE.md`](file:///c:/Users/DELL/Desktop/انتقام%20جديد/docs/product/reviews/REVIEW_STATE.md) (`PENDING_INDEPENDENT_REVIEW`)
 
 ---
@@ -51,8 +51,10 @@
   * إضافة فحص تطابق `inventoryRevision` في المسار المحلي لـ `CalculatorCloudOperationsService.executeAtomicTrainingOrHealing`.
   * التحقق من 40/40 اختباراً ناجحاً و`dart analyze` (0 issues).
 
+* **Session 4 (`PW-PRM-01..03`, `PW-WAR-01..05`, `PW-CRD-01`):**
+  * التحقق من اكتمال `UnifiedLeaderboardService` (`rankOnly`), `PlayerWarView` (تأكيد عدم التغير، إزالة `army_lost` اليدوي)، `WarTemporalAnalyticsEngine` (فصل العينات بـ `fieldKey`)، و`UnifiedDataTable` لـ 300 لاعب باجتياز 81/81 اختباراً.
+
 ## Remaining Requirements
-* **Session 4:** `PW-PRM-01..03`, `PW-WAR-01..05`, `PW-CRD-01`
 * **Session 5:** `PW-BE-01..03`, `PW-QA-01`
 
 ## Modified Files (Session 2)
@@ -106,7 +108,7 @@
 ---
 
 ## Next Session
-* **Next Session:** `Session 4` (المرحلتان السادسة والسابعة: الصلاحيات والترتيب والسجل والإحصائيات + واجهة حرب اللاعب وتكامل المنسق لـ 300 لاعب)
+* **Next Session:** `Session 5` (المرحلة الثامنة: مراجعة Backend/RLS/Migrations واختبار SQL المعزول والقبول النهائي)
 * **Next Session Entry Point:**
   1. اقرأ `docs/product/EXECUTION_STATE.md` و`docs/product/reviews/REVIEW_STATE.md`.
   2. اقرأ قسم `Session 3` في `docs/PLAYER_WORKSPACE_REQUIREMENTS.md`.
