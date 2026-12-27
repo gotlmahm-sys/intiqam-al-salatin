@@ -296,7 +296,7 @@ class CalculatorCloudOperationsService {
     return sum;
   }
 
-  /// 4. تنفيذ الخصم الذري المعتمد مع Idempotency-Key (يفصل تماماً عن الحساب النظري)
+  /// 4. تنفيذ الخصم الذري المعتمد عبر confirm_calculation_v2 مع Idempotency-Key
   Future<AtomicExecutionResult> executeAtomicTrainingOrHealing({
     required String ownerUserId,
     String? kingdomId,
@@ -306,6 +306,11 @@ class CalculatorCloudOperationsService {
     required int unitsCount,
     required Map<String, int> requiredResources,
     required double requiredSpeedupMinutes,
+    int? inventoryRevision,
+    String? rateId,
+    DateTime? rateVersionUtc,
+    List<String> resourceSources = const ['direct', 'bag'],
+    List<String>? speedupPools,
     PlayerProfileRepository? localProfileRepo,
   }) async {
     if (idempotencyKey.trim().isEmpty) {
@@ -328,20 +333,33 @@ class CalculatorCloudOperationsService {
       );
     }
 
-    // المسار السحابي الحقيقي (RPC ذري + FOR UPDATE + idempotency_key)
+    // المسار السحابي الحقيقي (confirm_calculation_v2: مراجعة المخزون + إصدار المعدل + مصادر الخصم)
     if (SupabaseConfig.isConfigured && SupabaseService.client != null) {
+      if (kingdomId == null ||
+          inventoryRevision == null ||
+          rateId == null ||
+          rateVersionUtc == null) {
+        return const AtomicExecutionResult(
+          success: false,
+          message:
+              'تعذر الاعتماد السحابي: يلزم تمرير معرف المملكة ومراجعة المخزون ومعرف المعدل وإصداره.',
+        );
+      }
+      final resolvedPools =
+          speedupPools ?? [operationType, 'universal'];
       try {
         final res = await SupabaseService.client!.rpc(
-          'execute_atomic_training_or_healing',
+          'confirm_calculation_v2',
           params: {
-            'p_owner_user_id': ownerUserId,
-            'p_kingdom_id': ?kingdomId,
-            'p_idempotency_key': idempotencyKey,
-            'p_operation_type': operationType,
-            'p_army_tier': ?armyTier,
-            'p_units_count': unitsCount,
-            'p_resources_required': requiredResources,
-            'p_speedup_minutes_required': requiredSpeedupMinutes,
+            'p_kingdom': kingdomId,
+            'p_operation': idempotencyKey,
+            'p_revision': inventoryRevision,
+            'p_rate': rateId,
+            'p_version': rateVersionUtc.toUtc().toIso8601String(),
+            'p_kind': operationType,
+            'p_units': unitsCount,
+            'p_sources': resourceSources,
+            'p_pools': resolvedPools,
           },
         );
         if (res is Map) {

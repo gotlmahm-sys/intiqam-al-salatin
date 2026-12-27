@@ -903,17 +903,17 @@ class _PlayerWarViewState extends State<PlayerWarView> {
             if (shouldShowField('army_healed') ||
                 shouldShowField('army_added')) ...[
               const Text(
-                '⚔️ بيانات الجيش والاستهلاك:',
+                'بيانات الجيش والاستهلاك:',
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 13,
-                  color: AppColors.statusWarning,
+                  color: AppColors.lightPrimary,
                 ),
               ),
               const SizedBox(height: 8),
               if (shouldShowField('army_healed'))
                 _buildFieldRow(
-                  label: 'الجيش المعالج (Healed)',
+                  label: 'الجيش المعالج',
                   controller: _healedCtrl,
                   baselineVal: '0',
                   lastSentVal: latestEntry != null
@@ -939,7 +939,7 @@ class _PlayerWarViewState extends State<PlayerWarView> {
             // حقول التسريعات والعملات
             if (shouldShowField('speedups') || shouldShowField('coins')) ...[
               const Text(
-                '⚡ التسريعات والعملات:',
+                'التسريعات والعملات:',
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 13,

@@ -21,12 +21,14 @@ class PlayerCastleSection extends StatefulWidget {
   final PlayerProfile profile;
   final ValueChanged<PlayerProfile> onSave;
   final bool isSaving;
+  final Widget? footer;
 
   const PlayerCastleSection({
     super.key,
     required this.profile,
     required this.onSave,
     this.isSaving = false,
+    this.footer,
   });
 
   @override
@@ -1139,6 +1141,10 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
                   ),
               ],
             ),
+            if (widget.footer != null) ...[
+              const SizedBox(height: 12),
+              widget.footer!,
+            ],
           ],
         ),
       );
@@ -1901,6 +1907,10 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
                 ),
               ],
             ),
+            if (widget.footer != null) ...[
+              const SizedBox(height: 12),
+              widget.footer!,
+            ],
           ],
         ),
       ),

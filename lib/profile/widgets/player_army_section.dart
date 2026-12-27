@@ -22,6 +22,7 @@ class PlayerArmySection extends StatefulWidget {
   final double initialMeteorSafe;
   final double initialMeteorUnsafe;
   final void Function(double safeMeteor, double unsafeMeteor)? onMeteorChanged;
+  final Widget? footer;
 
   const PlayerArmySection({
     super.key,
@@ -32,6 +33,7 @@ class PlayerArmySection extends StatefulWidget {
     this.initialMeteorSafe = 0,
     this.initialMeteorUnsafe = 0,
     this.onMeteorChanged,
+    this.footer,
   });
 
   @override
@@ -959,8 +961,9 @@ class _PlayerArmySectionState extends State<PlayerArmySection> {
                                   ) ??
                                   0;
                               final entryTotal = (count * mult).round();
+                              final isPair = sub == 'مدرع' || sub == 'مذهب';
                               return SizedBox(
-                                width: itemWidth,
+                                width: isPair ? constraints.maxWidth : itemWidth,
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -1253,6 +1256,10 @@ class _PlayerArmySectionState extends State<PlayerArmySection> {
               subtitle: 'يشمل الجيش الفعلي داخل القلعة فقط دون احتساب المخزن في الحقيبة',
             ),
             _buildLiveArmySummaryTable(),
+            if (widget.footer != null) ...[
+              const SizedBox(height: 12),
+              widget.footer!,
+            ],
           ],
         ),
       ),

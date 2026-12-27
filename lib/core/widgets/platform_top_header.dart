@@ -58,6 +58,7 @@ class PlatformTopHeader extends StatelessWidget implements PreferredSizeWidget {
     final canPop = Navigator.of(context).canPop();
     final hasBackStep = onBackStep != null || canPop;
 
+    final isPhone = MediaQuery.sizeOf(context).width < 600;
     final leadingButtons = <Widget>[
       if (hasBackStep)
         IconButton(
@@ -72,7 +73,7 @@ class PlatformTopHeader extends StatelessWidget implements PreferredSizeWidget {
             }
           },
         ),
-      if (onGlobalHome != null)
+      if (onGlobalHome != null && (!isPhone || !hasBackStep))
         IconButton(
           key: const Key('platform_global_home_btn'),
           tooltip: 'الرئيسية العامة',
@@ -112,8 +113,10 @@ class PlatformTopHeader extends StatelessWidget implements PreferredSizeWidget {
             final hasMoreMenu = onToggleTheme != null || onSectionHome != null;
 
             final scrollableActions = <Widget>[
-              const GmtClockBadge(),
-              const SizedBox(width: 4),
+              if (screenWidth >= 480) ...[
+                const GmtClockBadge(),
+                const SizedBox(width: 4),
+              ],
               if (showSyncBadge && screenWidth >= 900) ...[
                 const CloudSyncStatusBadge(compact: true),
                 const SizedBox(width: 4),
@@ -190,9 +193,7 @@ class PlatformTopHeader extends StatelessWidget implements PreferredSizeWidget {
             ];
 
             final maxActionsWidth = screenWidth < 520
-                ? (screenWidth - 88 - leadingButtons.length * 48)
-                    .clamp(screenWidth * 0.55, screenWidth * 0.72)
-                    .toDouble()
+                ? (screenWidth * 0.56).toDouble()
                 : (screenWidth < 960 ? screenWidth * 0.60 : screenWidth * 0.68);
             return ConstrainedBox(
               constraints: BoxConstraints(maxWidth: maxActionsWidth),

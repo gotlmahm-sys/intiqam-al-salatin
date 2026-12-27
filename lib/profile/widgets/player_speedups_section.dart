@@ -13,12 +13,14 @@ class PlayerSpeedupsSection extends StatefulWidget {
   final DetailedSpeedupStock stock;
   final Future<void> Function(DetailedSpeedupStock updatedStock) onSave;
   final bool isSaving;
+  final Widget? footer;
 
   const PlayerSpeedupsSection({
     super.key,
     required this.stock,
     required this.onSave,
     this.isSaving = false,
+    this.footer,
   });
 
   @override
@@ -892,6 +894,10 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
                         : const Icon(Icons.check),
                     label: const Text('حفظ التسريعات'),
                   ),
+                  if (widget.footer != null) ...[
+                    const SizedBox(height: 12),
+                    widget.footer!,
+                  ],
                 ],
               ),
             ),

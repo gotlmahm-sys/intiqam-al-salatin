@@ -120,7 +120,7 @@ void main() {
           find.textContaining('التسريعات المستخدمة (ساعات) *'),
           findsOneWidget,
         );
-        expect(find.textContaining('الجيش المعالج (Healed)'), findsOneWidget);
+        expect(find.textContaining('الجيش المعالج'), findsOneWidget);
         // الحقول غير المطلوبة في هذه الحرب لا تظهر
         expect(find.textContaining('الموارد المستهلكة (مليون)'), findsNothing);
         expect(find.textContaining('العملات المستخدمة'), findsNothing);

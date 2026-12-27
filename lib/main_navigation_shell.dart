@@ -766,45 +766,21 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  const Text(
-                                    'حاسبة ساعات التدريب',
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.statusSuccess.withValues(
-                                        alpha: 0.15,
-                                      ),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: const Text(
-                                      'مفعلة',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: AppColors.statusSuccess,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                              const Text(
+                                'حاسبة ساعات التدريب',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 4),
                               Text(
-                                'حساب دقيق لعدد الجنود المكافئ، القوة القتالية، والموارد المطلوبة بدلالة ساعات التسريع أو العكس دون اتصال بالإنترنت.',
+                                'حساب الجنود والقوة والموارد والساعات',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: textMuted,
-                                  height: 1.4,
                                 ),
                               ),
                             ],
@@ -867,47 +843,21 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Wrap(
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                spacing: 8,
-                                runSpacing: 4,
-                                children: [
-                                  const Text(
-                                    'حاسبة العلاج والمورد الحاكم',
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.statusSuccess.withValues(
-                                        alpha: 0.15,
-                                      ),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: const Text(
-                                      'مفعلة',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: AppColors.statusSuccess,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                              const Text(
+                                'حاسبة العلاج والمورد الحاكم',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 4),
                               Text(
-                                'تحليل استهلاك الموارد وساعات العلاج وتحديد المورد الحاكم (Bottleneck) ودعم حرب المجد.',
+                                'تحليل موارد وساعات العلاج والمورد الحاكم',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: textMuted,
-                                  height: 1.4,
                                 ),
                               ),
                             ],
@@ -973,45 +923,21 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  const Text(
-                                    'حاسبة مراحل التطور والأبحاث',
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.statusSuccess.withValues(
-                                        alpha: 0.15,
-                                      ),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: const Text(
-                                      'مفعلة',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: AppColors.statusSuccess,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                              const Text(
+                                'حاسبة مراحل التطور والأبحاث',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 4),
                               Text(
-                                'حساب موارد ووقت مسارات البحث وفق الجداول المعتمدة من المالك، مع رصد دقيق لأي مراحل ناقصة.',
+                                'حساب تكاليف الترقية والتخفيضات حسب المستوى',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: textMuted,
-                                  height: 1.4,
                                 ),
                               ),
                             ],
@@ -1092,35 +1018,16 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                                     ),
                                   ),
                                   const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.statusSuccess.withValues(
-                                        alpha: 0.15,
-                                      ),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: const Text(
-                                      'مفعلة',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: AppColors.statusSuccess,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
                                 ],
                               ),
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 4),
                               Text(
-                                'حساب تسريعات المسيرة وضغطات 25% و 50% بالوضع الحالي والعكسي للوصول في الوقت المستهدف بدقة.',
+                                'حساب ضغطات 25% و50% والوصول بالانتظار',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: textMuted,
-                                  height: 1.4,
                                 ),
                               ),
                             ],
@@ -1809,7 +1716,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'الإصدار 1.0.0 • حفظ محلي ومزامنة سحابية آمنة',
+                    'الإصدار 1.0.0 • البناء ${const String.fromEnvironment('APP_BUILD_TAG', defaultValue: '2026.12.27-mvp')}',
                     style: TextStyle(fontSize: 11, color: textMuted),
                   ),
                 ],

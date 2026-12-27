@@ -345,19 +345,13 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
             constraints: const BoxConstraints(maxWidth: 760),
             child: Column(
               children: [
-                // شريط الأقسام الخمسة المتساوي العرض في أعلى الشاشة دون ازدحام أيقونات
+                // شريط الأقسام الخمسة المتساوي العرض في أعلى الشاشة دون شريط سفلي ثابت
                 _buildTopFourTabsBar(isDark),
                 const Divider(height: 1),
                 Expanded(
                   child: _isLoading || _profile == null
                       ? const Center(child: CircularProgressIndicator())
-                      : Column(
-                          children: [
-                            Expanded(child: _buildActiveSection()),
-                            if (_activeSection != 4)
-                              _buildFeatureFooterActions(isDark),
-                          ],
-                        ),
+                      : _buildActiveSection(isDark),
                 ),
               ],
             ),
@@ -570,31 +564,36 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     );
   }
 
-  Widget _buildActiveSection() {
+  Widget _buildActiveSection(bool isDark) {
+    final footer = _buildFeatureFooterActions(isDark);
     switch (_activeSection) {
       case 0:
         return PlayerCastleSection(
           profile: _profile!,
           onSave: _saveCastle,
           isSaving: _isSaving,
+          footer: footer,
         );
       case 1:
         return PlayerResourcesSection(
           profile: _profile!,
           onSave: _saveResources,
           isSaving: _isSaving,
+          footer: footer,
         );
       case 2:
         return PlayerSpeedupsSection(
           stock: _speedupStock,
           onSave: _saveSpeedups,
           isSaving: _isSaving,
+          footer: footer,
         );
       case 3:
         return PlayerArmySection(
           troops: _profile!.troops,
           onSave: _saveArmy,
           isSaving: _isSaving,
+          footer: footer,
         );
       case 4:
         return _buildCategoryDirectory();

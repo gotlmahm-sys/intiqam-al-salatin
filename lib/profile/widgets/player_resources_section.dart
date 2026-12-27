@@ -13,12 +13,14 @@ class PlayerResourcesSection extends StatefulWidget {
   final PlayerProfile profile;
   final Future<void> Function(CastleResourceInventory updatedResources) onSave;
   final bool isSaving;
+  final Widget? footer;
 
   const PlayerResourcesSection({
     super.key,
     required this.profile,
     required this.onSave,
     this.isSaving = false,
+    this.footer,
   });
 
   @override
@@ -786,6 +788,10 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
                           subtitle: 'يتحدث فورياً أثناء الإدخال دون احتساب الصناديق مرتين',
                         ),
                         _buildLiveResourcesSummaryTable(),
+                        if (widget.footer != null) ...[
+                          const SizedBox(height: 12),
+                          widget.footer!,
+                        ],
                       ],
                     ),
                   ),
