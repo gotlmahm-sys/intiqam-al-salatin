@@ -11,6 +11,7 @@ import '../models/calculation_template.dart';
 import '../models/calculator_display_settings.dart';
 import '../services/calculation_record_repository.dart';
 import 'calculation_records_screen.dart';
+import 'saved_rates_manager_screen.dart';
 import '../calculator_discount_helper.dart';
 import '../widgets/multi_rate_pool_sheet.dart';
 import '../widgets/multi_troop_distribution_card.dart';
@@ -104,6 +105,7 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
     for (final e in stock.universal.entries) {
       totalSpeedupSeconds += e.value * _speedupTierToSeconds(e.key);
     }
+    totalSpeedupSeconds += stock.boxes2h * 7200;
 
     setState(() {
       _stockWheatController.text = profile.resources.wheat.availableTotal > 0
@@ -296,12 +298,16 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
     final actorId = uid.isEmpty ? 'local_player' : uid;
     if (_isCommittingAtomic) return;
 
+    final speedupSeconds = res.consumed['speedupSeconds'] ?? 0.0;
+    final speedupMinutes = speedupSeconds / 60.0;
+    final coinsRequired = (res.consumed['coins'] ?? 0.0).ceil();
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('معاينة الخصم قبل الاعتماد'),
         content: Text(
-          'سيتم خصم موارد العلاج وتسريعات (${((res.consumed['speedups'] ?? 0) / 60.0).ceil()} دقيقة) لعلاج ${res.maxHealableSoldiers} جندي.',
+          'سيتم خصم موارد العلاج وتسريعات (${speedupMinutes.ceil()} دقيقة${coinsRequired > 0 ? ' و$coinsRequired عملة مجد' : ''}) لعلاج ${res.maxHealableSoldiers} جندي.',
           style: const TextStyle(fontSize: 13),
         ),
         actions: [
@@ -319,8 +325,8 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
     if (confirmed != true || !mounted) return;
 
     final profile = await _profileRepo.getProfile(userId: actorId);
-    final idemKey = _pendingOperation ??= DateTime.now().microsecondsSinceEpoch
-        .toString();
+    final idemKey = _pendingOperation ??=
+        CalculatorCloudOperationsService.generateUuidV4();
     setState(() => _isCommittingAtomic = true);
     final reqMap = <String, int>{
       'wheat': (res.consumed['wheat'] ?? 0).ceil(),
@@ -329,17 +335,25 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
       'silver': (res.consumed['silver'] ?? 0).ceil(),
     };
     final execRes = await CalculatorCloudOperationsService.instance
-        .executeAtomicTrainingOrHealing(
+        .executeAtomicMultiRateCalculation(
           ownerUserId: actorId,
           kingdomId: ActiveKingdomService.instance.activeKingdomId,
           idempotencyKey: idemKey,
           operationType: 'healing',
-          unitsCount: res.maxHealableSoldiers,
-          requiredResources: reqMap,
-          requiredSpeedupMinutes: (res.consumed['speedups'] ?? 0) / 60.0,
-          inventoryRevision: profile.updatedAt.millisecondsSinceEpoch,
-          rateId: 'manual_healing_rate',
-          rateVersionUtc: DateTime.now().toUtc(),
+          items: [
+            AtomicMultiRateItem(
+              rateId: 'manual_healing_rate',
+              rateVersionUtc: DateTime.now().toUtc(),
+              troopKind: 'infantry',
+              troopSubtype: _selectedWarType,
+              unitsCount: res.maxHealableSoldiers,
+              requiredResources: reqMap,
+              requiredSpeedupMinutes: speedupMinutes,
+              requiredCoins: coinsRequired,
+            ),
+          ],
+          speedupPools: const ['healing', 'universal'],
+          inventoryRevision: profile.inventoryRevision,
           localProfileRepo: _profileRepo,
         );
     if (!mounted) return;
@@ -722,6 +736,19 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
             },
           ),
           IconButton(
+            key: const Key('open_healing_rates_mgr_btn'),
+            tooltip: 'إدارة معدلات العلاج',
+            icon: const Icon(Icons.tune, size: 22),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      const SavedRatesManagerScreen(initialTabIndex: 1),
+                ),
+              );
+            },
+          ),
+          IconButton(
             tooltip: 'قوالب معدلات العلاج المحفوظة',
             icon: const Icon(Icons.bookmark_border_outlined, size: 22),
             onPressed: _showTemplatesDialog,
@@ -765,7 +792,10 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    _buildSectionHeader('1. بيانات الإصابة ونوع المعركة'),
+                    Expanded(
+                      child: _buildSectionHeader('1. بيانات الإصابة ونوع المعركة'),
+                    ),
+                    const SizedBox(width: 8),
                     OutlinedButton.icon(
                       key: const Key('healing_clear_fields_btn'),
                       onPressed: _confirmClearInputs,
@@ -1037,9 +1067,15 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
   Widget _buildSmallField(String label, TextEditingController controller) {
     return TextFormField(
       controller: controller,
+      textDirection: TextDirection.ltr,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       onChanged: (_) => _recalculate(),
-      style: const TextStyle(fontSize: 13),
+      style: const TextStyle(
+        fontSize: 13,
+        color: Color(0xFF111827),
+        fontWeight: FontWeight.w400,
+        fontFeatures: [FontFeature.tabularFigures()],
+      ),
       decoration: InputDecoration(
         labelText: label,
         isDense: true,
@@ -1361,14 +1397,20 @@ class _HealingCalculatorScreenState extends State<HealingCalculatorScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: TextStyle(fontSize: 13, color: textMuted)),
-          Text(
-            value,
-            style: TextStyle(
+          Expanded(
+            child: Text(label, style: TextStyle(fontSize: 13, color: textMuted)),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: TextStyle(
               fontSize: 13,
               fontWeight: isBold ? FontWeight.w800 : FontWeight.w600,
               color: highlightColor,
             ),
+          ),
           ),
         ],
       ),

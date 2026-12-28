@@ -4,6 +4,7 @@ import 'models/calculation_record.dart';
 import 'models/calculator_display_settings.dart';
 import 'models/troop_training_rate.dart';
 import 'screens/calculation_records_screen.dart';
+import 'screens/saved_rates_manager_screen.dart';
 import 'services/calculation_record_repository.dart';
 import '../core/services/supabase_auth_service.dart';
 import '../core/widgets/keyboard_accessory_bar.dart';
@@ -140,6 +141,7 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
     for (final e in stock.universal.entries) {
       totalTrainingHours += (e.value * _speedupTierToMinutes(e.key)) / 60.0;
     }
+    totalTrainingHours += stock.boxes2h * 2.0;
 
     setState(() {
       if (totalTrainingHours > 0) {
@@ -1131,22 +1133,28 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
       }
     }
 
-    final idemKey = _pendingOperation ??= DateTime.now().microsecondsSinceEpoch
-        .toString();
+    final idemKey = _pendingOperation ??=
+        CalculatorCloudOperationsService.generateUuidV4();
     setState(() => _isCommittingAtomic = true);
     final res = await CalculatorCloudOperationsService.instance
-        .executeAtomicTrainingOrHealing(
+        .executeAtomicMultiRateCalculation(
           ownerUserId: actorId,
           kingdomId: ActiveKingdomService.instance.activeKingdomId,
           idempotencyKey: idemKey,
           operationType: 'training',
-          armyTier: _selectedArmyTier,
-          unitsCount: _result!.equivalentSoldiers,
-          requiredResources: _result!.requiredResources,
-          requiredSpeedupMinutes: _result!.totalTrainingHours * 60,
-          inventoryRevision: profile.updatedAt.millisecondsSinceEpoch,
-          rateId: selectedRate?.id ?? 'manual_training_rate',
-          rateVersionUtc: DateTime.now().toUtc(),
+          items: [
+            AtomicMultiRateItem(
+              rateId: selectedRate?.id ?? 'manual_training_rate',
+              rateVersionUtc: DateTime.now().toUtc(),
+              troopKind: _selectedTroopKind,
+              troopSubtype: _selectedArmyTier,
+              unitsCount: _result!.equivalentSoldiers,
+              requiredResources: _result!.requiredResources,
+              requiredSpeedupMinutes: _result!.totalTrainingHours * 60,
+            ),
+          ],
+          speedupPools: const ['training', 'universal'],
+          inventoryRevision: profile.inventoryRevision,
           localProfileRepo: _profileRepository,
         );
     if (!mounted) return;
@@ -1419,6 +1427,31 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
                           style: ElevatedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 10,
+                              vertical: 4,
+                            ),
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          key: const Key('open_training_rates_mgr_btn'),
+                          onPressed: () async {
+                            await Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const SavedRatesManagerScreen(
+                                  initialTabIndex: 0,
+                                ),
+                              ),
+                            );
+                            if (!mounted) return;
+                            await _loadInitialSettingsAndRates();
+                          },
+                          icon: const Icon(Icons.tune, size: 15),
+                          label: const Text(
+                            'إدارة المعدلات',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
                               vertical: 4,
                             ),
                           ),
@@ -2447,7 +2480,8 @@ class _TrainingCalculatorScreenState extends State<TrainingCalculatorScreen> {
             inputFormatters: [SingleDecimalTextInputFormatter()],
             style: const TextStyle(
               fontSize: 14,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w400,
+              color: Color(0xFF111827),
               fontFeatures: [FontFeature.tabularFigures()],
             ),
             onChanged: (_) => _recalculate(),

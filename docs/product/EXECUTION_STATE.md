@@ -8,6 +8,22 @@
 ---
 
 ## الحالة الحالية (Current Status)
+**المرحلة الرابعة (Phase 4) — غرفة عمليات المنسق + محرك الاستعلامات + ربط الحاسبات متعدد المعدلات — 28 ديسمبر 2026 (`2026.12.28-phase4`)**
+
+- **إغلاق فجوة Phase 3 — ربط الحاسبات فعلياً:** تم ربط [training_calculator_screen.dart](file:///c:/Users/DELL/Desktop/انتقام جديد/lib/calculators/training_calculator_screen.dart) و[healing_calculator_screen.dart](file:///c:/Users/DELL/Desktop/انتقام جديد/lib/calculators/screens/healing_calculator_screen.dart) فعلياً بـ `executeAtomicMultiRateCalculation` (`confirm_calculation_v3`).
+- **محرك الاستعلامات الرقمية والزمنية والمقارنات والقوالب ([coordinator_query_engine.dart](file:///c:/Users/DELL/Desktop/انتقام جديد/lib/war/services/coordinator_query_engine.dart)):**
+  - استعلام `asOfUtc` تاريخي يمنع استخدام اللقطات المستقبلية ويميز المفقود (`null`) عن الصفر (`0`).
+  - منع احتساب اللاعب مرتين عند تداخل المجموعات (`Set<String>`).
+  - تجميع مستقل لكل نوع/رتبة جيش دون دمجها كمقياس قوة قتالية.
+  - عقود القوالب الخمسة بدون نسخ بيانات اللاعبين (`PlayerSelectionTemplate`, `DataFieldsTemplate`, `StatsQueryTemplate`, `DisplayLayoutTemplate`, `LinkedCoordinatorTemplate`).
+  - محرك مقارنة مشترك (`compareMetrics`) مع فرق عددي أولاً ونسبة اختيارية وتمييز التقديرات عن المؤكد.
+- **قياس أداء فعلي:** استعلام 300 لاعب × 4 لقطات (`1200 snapshot`) نُفذ في **`19.34 ms`**.
+- **التحقق:** `test/phase4_coordinator_query_and_multi_rate_test.dart` + `test/phase2_multi_rate_and_castle_info_test.dart` (**`7/7` ناجح**).
+- **المرحلة التالية:** `Phase 5` — التقارير الشهرية والرسوم المتقدمة، الدخول الحقيقي، عزل المملكتين، وإغلاق `DEMO_MODE` للإطلاق.
+
+---
+
+## حالة الدفعة السابقة (`2026.12.28-phase3`)
 **المرحلة الثالثة (Phase 3) — واجهة التسريعات الموحدة + نواة `war_latest_player_state` — 28 ديسمبر 2026 (`2026.12.28-phase3`)**
 
 ### قواعد التنفيذ الدائمة (مرجع إلزامي لكل المراحل القادمة)
