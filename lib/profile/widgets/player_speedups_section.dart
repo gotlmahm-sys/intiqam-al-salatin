@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 
-import '../../core/widgets/app_state_view.dart';
 import '../../core/widgets/keyboard_accessory_bar.dart';
+import '../../core/widgets/unified_arabic_number.dart';
+import '../../core/widgets/unified_form_fields.dart';
 import '../../theme.dart';
 import '../models/player_profile_preferences.dart';
 import '../models/resource_boxes_and_speedups.dart';
 import '../services/player_profile_preferences_service.dart';
 
-/// قسم التسريعات الموحد (الحرة [افتراضي]، التدريب، العلاج، صناديق الساعتين)
-/// يستخدم مكون جدول واحد قابل لإعادة الاستخدام للأنواع الثلاثة الأولى، وحقلاً واحداً فقط لصناديق الساعتين.
+/// قسم التسريعات الموحد (المرحلة الثالثة — قسمان فقط بدون سحب جانبي):
+/// 1. التسريعات الأساسية: جدول واحد (الفئة | الحرة | التدريب | العلاج)
+///    مع مضاعف مستقل لكل (نوع × فئة) يظهر أثناء التحرير فقط، وإجماليات أسفل كل عمود وإجماليات مركبة.
+/// 2. صناديق التسريعات وأحجار المجد للعلاج (+ فئات العلاج الخاصة المعزولة تماماً).
 class PlayerSpeedupsSection extends StatefulWidget {
   final DetailedSpeedupStock stock;
   final Future<void> Function(DetailedSpeedupStock updatedStock) onSave;
@@ -30,69 +33,114 @@ class PlayerSpeedupsSection extends StatefulWidget {
 class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
   final _prefs = PlayerProfilePreferencesService.instance;
 
-  // 'universal' (الافتراضي) | 'training' | 'healing' | 'boxes2h'
-  String _selectedType = 'universal';
-  Set<String> _hiddenTierKeys = {};
-  List<SpeedupHistoryEntry> _history = [];
-  bool _isLoading = true;
+  static const List<String> _basicTypes = ['universal', 'training', 'healing'];
+  static const Map<String, String> _basicTypeLabels = {
+    'universal': 'الحرة',
+    'training': 'التدريب',
+    'healing': 'العلاج',
+  };
+  static const Map<String, String> _tierShortLtr = {
+    'm1': '1M',
+    'm5': '5M',
+    'm15': '15M',
+    'm30': '30M',
+    'h1': '1H',
+    'h2': '2H',
+    'h8': '8H',
+    'h12': '12H',
+    'h24': '24H',
+  };
+  static const List<({String label, int mult})> _multiplierOptions = [
+    (label: '×1', mult: 1),
+    (label: 'ألف', mult: 1000),
+    (label: '10 آلاف', mult: 10000),
+    (label: '100 ألف', mult: 100000),
+    (label: 'مليون', mult: 1000000),
+  ];
 
-  // type -> tierKey -> controller/focus
-  final Map<String, Map<String, TextEditingController>> _tierCtrls = {
+  // 'basic' | 'boxes_glory'
+  String _selectedSection = 'basic';
+  bool _isLoading = true;
+  bool _isDirty = false;
+  bool _historyExpanded = false;
+  List<SpeedupHistoryEntry> _history = [];
+
+  // visibility & ordering
+  final Set<String> _hiddenTypes = {};
+  // type -> set of hidden tierKeys
+  final Map<String, Set<String>> _hiddenByType = {
+    'universal': <String>{},
+    'training': <String>{},
+    'healing': <String>{},
+  };
+  // actual stored value (exact count, null = empty / not entered)
+  final Map<String, Map<String, double?>> _actualValues = {
     'universal': {},
     'training': {},
     'healing': {},
   };
-  final Map<String, Map<String, FocusNode>> _tierFocus = {
+  // independent multiplier per (type, tierKey)
+  final Map<String, Map<String, int>> _cellMultipliers = {
     'universal': {},
     'training': {},
     'healing': {},
   };
+  final Map<String, Map<String, TextEditingController>> _ctrls = {
+    'universal': {},
+    'training': {},
+    'healing': {},
+  };
+  final Map<String, Map<String, FocusNode>> _focusNodes = {
+    'universal': {},
+    'training': {},
+    'healing': {},
+  };
+  final Set<String> _dirtyCells = {};
+  final Set<String> _focusedCells = {};
+
+  // Section 2: Boxes 2H & Glory Stones & Custom Healing
   late final TextEditingController _boxes2hCtrl;
   late final FocusNode _boxes2hFocus;
-  late final TextEditingController _march25Ctrl;
-  late final FocusNode _march25Focus;
-  late final TextEditingController _march50Ctrl;
-  late final FocusNode _march50Focus;
   late final TextEditingController _gloryCoinsCtrl;
   late final FocusNode _gloryCoinsFocus;
   int _gloryCoinsMultiplier = 1;
-  final List<({String typeKey, String label, int count, int multiplier})>
-      _extraMarchSpeedups = [];
+  List<CustomHealingSpeedupCategory> _customHealingCategories = [];
+  final Map<String, TextEditingController> _customHealingCtrls = {};
 
-  static const List<({String key, String label})> _marchExtraTypes = [
-    (key: 'legendary', label: 'الأسطوري'),
-    (key: 'cloud', label: 'السحاب'),
-    (key: 'mysterious_cloud', label: 'السحابة الغامضة'),
-    (key: 'pyramid', label: 'الهرم'),
-    (key: 'ruins', label: 'الأطلال'),
-  ];
+  String _cellId(String type, String tierKey) => '$type::$tierKey';
 
-  static const _typeLabels = <String, String>{
-    'universal': 'حرة',
-    'training': 'تدريب',
-    'healing': 'علاج',
-    'boxes2h': 'صناديق ساعتين',
-    'march_glory': 'أحجار المجد',
+  String _multLabel(int mult) => switch (mult) {
+    1000 => 'ألف',
+    10000 => '10 آلاف',
+    100000 => '100 ألف',
+    1000000 => 'مليون',
+    _ => '',
   };
 
-  bool _historyExpanded = false;
-  SpeedupHistoryEntry? _selectedHistoryEntry;
+  String _formatClean(double value) {
+    if (value == value.roundToDouble()) return value.toInt().toString();
+    final s = value.toStringAsFixed(4);
+    return s.replaceFirst(RegExp(r'\.?0+$'), '');
+  }
 
   @override
   void initState() {
     super.initState();
     _boxes2hCtrl = TextEditingController();
     _boxes2hFocus = FocusNode();
-    _march25Ctrl = TextEditingController();
-    _march25Focus = FocusNode();
-    _march50Ctrl = TextEditingController();
-    _march50Focus = FocusNode();
     _gloryCoinsCtrl = TextEditingController();
     _gloryCoinsFocus = FocusNode();
-    for (final type in ['universal', 'training', 'healing']) {
+
+    for (final type in _basicTypes) {
       for (final tier in kSpeedupTimeTiers) {
-        _tierCtrls[type]![tier.key] = TextEditingController();
-        _tierFocus[type]![tier.key] = FocusNode();
+        _cellMultipliers[type]![tier.key] = 1;
+        _actualValues[type]![tier.key] = null;
+        final ctrl = TextEditingController();
+        final node = FocusNode();
+        final id = _cellId(type, tier.key);
+        node.addListener(() => _onCellFocusChanged(type, tier.key, id, node.hasFocus));
+        _ctrls[type]![tier.key] = ctrl;
+        _focusNodes[type]![tier.key] = node;
       }
     }
     _initData();
@@ -110,31 +158,72 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
   void dispose() {
     _boxes2hCtrl.dispose();
     _boxes2hFocus.dispose();
-    _march25Ctrl.dispose();
-    _march25Focus.dispose();
-    _march50Ctrl.dispose();
-    _march50Focus.dispose();
     _gloryCoinsCtrl.dispose();
     _gloryCoinsFocus.dispose();
-    for (final map in _tierCtrls.values) {
+    for (final map in _ctrls.values) {
       for (final c in map.values) {
         c.dispose();
       }
     }
-    for (final map in _tierFocus.values) {
-      for (final f in map.values) {
-        f.dispose();
+    for (final map in _focusNodes.values) {
+      for (final n in map.values) {
+        n.dispose();
       }
+    }
+    for (final c in _customHealingCtrls.values) {
+      c.dispose();
     }
     super.dispose();
   }
 
+  void _onCellFocusChanged(String type, String tierKey, String id, bool hasFocus) {
+    if (!mounted) return;
+    final ctrl = _ctrls[type]![tierKey]!;
+    final mult = _cellMultipliers[type]![tierKey] ?? 1;
+    final actual = _actualValues[type]![tierKey];
+
+    if (hasFocus) {
+      _focusedCells.add(id);
+      if (actual != null) {
+        // عرض الرقم القابل للتحرير مقسوماً على المضاعف الحالي دون ضرب مكرر
+        final scaled = actual / mult;
+        final text = _formatClean(scaled);
+        ctrl.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+      } else {
+        ctrl.clear();
+      }
+      setState(() {});
+    } else {
+      _focusedCells.remove(id);
+      // عند الخروج: احفظ القيمة الفعلية مرة واحدة فقط إن كان المستخدم قد عدل الخانة
+      if (_dirtyCells.contains(id)) {
+        final rawText = ctrl.text.trim();
+        if (rawText.isEmpty) {
+          _actualValues[type]![tierKey] = null;
+        } else {
+          final parsed = DecimalInputParser.parse(rawText);
+          if (parsed != null && parsed >= 0) {
+            _actualValues[type]![tierKey] = parsed * mult;
+          }
+        }
+      }
+      final nextActual = _actualValues[type]![tierKey];
+      ctrl.text = nextActual == null ? '' : formatNumberReadable(nextActual);
+      setState(() {});
+    }
+  }
+
   Future<void> _initData() async {
-    final hidden = await _prefs.getHiddenSpeedupTierKeys();
+    final hiddenLegacy = await _prefs.getHiddenSpeedupTierKeys();
     final history = await _prefs.getSpeedupHistory();
     if (!mounted) return;
     setState(() {
-      _hiddenTierKeys = hidden;
+      for (final type in _basicTypes) {
+        _hiddenByType[type] = Set<String>.from(hiddenLegacy);
+      }
       _history = history;
       _isLoading = false;
     });
@@ -144,10 +233,12 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
   void _populateFromStock() {
     void fill(String type, Map<String, int> data) {
       for (final tier in kSpeedupTimeTiers) {
-        if (data.containsKey(tier.key)) {
-          _tierCtrls[type]![tier.key]!.text = data[tier.key].toString();
-        } else {
-          _tierCtrls[type]![tier.key]!.text = '';
+        final hasKey = data.containsKey(tier.key);
+        final val = hasKey ? data[tier.key]!.toDouble() : null;
+        _actualValues[type]![tier.key] = val;
+        final ctrl = _ctrls[type]![tier.key]!;
+        if (!_focusedCells.contains(_cellId(type, tier.key))) {
+          ctrl.text = val == null ? '' : formatNumberReadable(val);
         }
       }
     }
@@ -155,770 +246,843 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
     fill('universal', widget.stock.universal);
     fill('training', widget.stock.training);
     fill('healing', widget.stock.healing);
+
     _boxes2hCtrl.text =
         widget.stock.boxes2h > 0 ? widget.stock.boxes2h.toString() : '';
-    _march25Ctrl.text = widget.stock.marchSpeedup25 > 0
-        ? widget.stock.marchSpeedup25.toString()
-        : '';
-    _march50Ctrl.text = widget.stock.marchSpeedup50 > 0
-        ? widget.stock.marchSpeedup50.toString()
-        : '';
     _gloryCoinsCtrl.text =
         widget.stock.gloryCoins > 0 ? widget.stock.gloryCoins.toString() : '';
-    _gloryCoinsMultiplier = 1;
+    _customHealingCategories =
+        List<CustomHealingSpeedupCategory>.from(widget.stock.customHealingCategories);
+    for (final cat in _customHealingCategories) {
+      final ctrl = _customHealingCtrls.putIfAbsent(
+        cat.id,
+        () => TextEditingController(),
+      );
+      ctrl.text = cat.count > 0 ? cat.count.toString() : '';
+    }
+    _dirtyCells.clear();
+    _isDirty = false;
+  }
+
+  double _totalHoursForType(String type) {
+    double minutes = 0;
+    for (final tier in kSpeedupTimeTiers) {
+      final val = _actualValues[type]![tier.key];
+      if (val != null && val > 0) {
+        minutes += val * tier.minutes;
+      }
+    }
+    return minutes / 60.0;
   }
 
   Map<String, int> _readTierCounts(String type) {
     final map = <String, int>{};
     for (final tier in kSpeedupTimeTiers) {
-      final raw = _tierCtrls[type]![tier.key]!.text.trim();
-      if (raw.isEmpty) continue;
-      final parsed = DecimalInputParser.parse(raw);
-      if (parsed == null) continue;
-      final v = parsed.round();
-      if (v >= 0) map[tier.key] = v;
+      final val = _actualValues[type]![tier.key];
+      if (val != null) {
+        map[tier.key] = val.round().clamp(0, 1 << 62);
+      }
     }
     return map;
   }
 
-  double _currentTotalHoursFor(String type) {
-    if (type == 'boxes2h') {
-      final count =
-          DecimalInputParser.parse(_boxes2hCtrl.text)?.round() ?? 0;
-      return count * 2.0;
+  void _commitFocusedCell() {
+    for (final type in _basicTypes) {
+      for (final tier in kSpeedupTimeTiers) {
+        final id = _cellId(type, tier.key);
+        if (_focusedCells.contains(id) && _dirtyCells.contains(id)) {
+          final rawText = _ctrls[type]![tier.key]!.text.trim();
+          if (rawText.isEmpty) {
+            _actualValues[type]![tier.key] = null;
+          } else {
+            final parsed = DecimalInputParser.parse(rawText);
+            final mult = _cellMultipliers[type]![tier.key] ?? 1;
+            if (parsed != null && parsed >= 0) {
+              _actualValues[type]![tier.key] = parsed * mult;
+            }
+          }
+        }
+      }
     }
-    if (type == 'march_glory') {
-      return 0.0;
-    }
-    return DetailedSpeedupStock.calculateHours(_readTierCounts(type));
   }
 
-  Future<void> _confirmResetCurrent() async {
-    final confirmed = await showDialog<bool>(
+  Future<void> _handleSave() async {
+    _commitFocusedCell();
+    final updatedCustom = _customHealingCategories.map((cat) {
+      final ctrl = _customHealingCtrls[cat.id];
+      final count = ctrl != null
+          ? (DecimalInputParser.parse(ctrl.text)?.round() ?? 0)
+          : cat.count;
+      return cat.copyWith(count: count < 0 ? 0 : count);
+    }).toList();
+
+    final gloryBase = DecimalInputParser.parse(_gloryCoinsCtrl.text)?.round() ?? 0;
+    final stock = DetailedSpeedupStock(
+      universal: _readTierCounts('universal'),
+      training: _readTierCounts('training'),
+      healing: _readTierCounts('healing'),
+      boxes2h: DecimalInputParser.parse(_boxes2hCtrl.text)?.round() ?? 0,
+      marchSpeedup25: widget.stock.marchSpeedup25,
+      marchSpeedup50: widget.stock.marchSpeedup50,
+      gloryCoins: gloryBase * _gloryCoinsMultiplier,
+      customHealingCategories: updatedCustom,
+    );
+    _customHealingCategories = updatedCustom;
+    await widget.onSave(stock);
+
+    await _prefs.addSpeedupHistoryEntry(
+      SpeedupHistoryEntry(
+        id: 'spd_hist_${DateTime.now().millisecondsSinceEpoch}',
+        recordedAtUtc: DateTime.now().toUtc(),
+        category: _selectedSection == 'basic' ? 'universal' : 'boxes2h',
+        totalHours: _selectedSection == 'basic'
+            ? _totalHoursForType('universal') +
+                _totalHoursForType('training') +
+                _totalHoursForType('healing')
+            : stock.boxes2h * 2.0,
+        countsByTier: _selectedSection == 'basic'
+            ? stock.universal
+            : {'boxes2h': stock.boxes2h, 'glory_coins': stock.gloryCoins},
+      ),
+    );
+    final updatedHist = await _prefs.getSpeedupHistory();
+    if (!mounted) return;
+    setState(() {
+      _history = updatedHist;
+      _dirtyCells.clear();
+      _isDirty = false;
+    });
+  }
+
+  Future<void> _confirmReset() async {
+    final ok = await UnifiedConfirmDialog.show(
+      context,
+      title: 'تأكيد التصفير',
+      message:
+          'سيتم مسح القيم الحالية من الحقول دون حذف السجل ودون الحفظ تلقائياً. هل تريد المتابعة؟',
+      confirmLabel: 'تصفير',
+      isDangerous: true,
+    );
+    if (!ok || !mounted) return;
+    setState(() {
+      if (_selectedSection == 'basic') {
+        for (final type in _basicTypes) {
+          for (final tier in kSpeedupTimeTiers) {
+            _actualValues[type]![tier.key] = null;
+            _ctrls[type]![tier.key]!.clear();
+          }
+        }
+      } else {
+        _boxes2hCtrl.clear();
+        _gloryCoinsCtrl.clear();
+        for (final c in _customHealingCtrls.values) {
+          c.clear();
+        }
+      }
+      _isDirty = true;
+    });
+  }
+
+  Future<void> _showSettingsDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: const Text('إعدادات التسريعات والمضاعفات'),
+          content: SizedBox(
+            width: 340,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'إظهار/إخفاء الأعمدة',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    children: _basicTypes.map((type) {
+                      final visible = !_hiddenTypes.contains(type);
+                      return FilterChip(
+                        key: Key('spd_toggle_type_$type'),
+                        label: Text(_basicTypeLabels[type]!),
+                        selected: visible,
+                        onSelected: (v) {
+                          setDlg(() {
+                            if (v) {
+                              _hiddenTypes.remove(type);
+                            } else {
+                              _hiddenTypes.add(type);
+                            }
+                          });
+                          setState(() {});
+                        },
+                      );
+                    }).toList(),
+                  ),
+                  const Divider(height: 20),
+                  const Text(
+                    'المضاعف وإظهار الفئات لكل نوع (تغيير المضاعف لا يغير المخزون)',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final type in _basicTypes) ...[
+                    Text(
+                      _basicTypeLabels[type]!,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.lightPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    for (final tier in kSpeedupTimeTiers)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Row(
+                          children: [
+                            Checkbox(
+                              visualDensity: VisualDensity.compact,
+                              value: !_hiddenByType[type]!.contains(tier.key),
+                              onChanged: (v) {
+                                setDlg(() {
+                                  if (v == true) {
+                                    _hiddenByType[type]!.remove(tier.key);
+                                  } else {
+                                    _hiddenByType[type]!.add(tier.key);
+                                  }
+                                });
+                                setState(() {});
+                              },
+                            ),
+                            Expanded(
+                              child: Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: Text(
+                                  _tierShortLtr[tier.key] ?? tier.key,
+                                  textAlign: TextAlign.left,
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              ),
+                            ),
+                            DropdownButton<int>(
+                              value: _cellMultipliers[type]![tier.key] ?? 1,
+                              isDense: true,
+                              items: _multiplierOptions
+                                  .map(
+                                    (o) => DropdownMenuItem(
+                                      value: o.mult,
+                                      child: Text(
+                                        o.label,
+                                        style: const TextStyle(fontSize: 11.5),
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (m) {
+                                if (m == null) return;
+                                setDlg(() {
+                                  _cellMultipliers[type]![tier.key] = m;
+                                });
+                                // تغيير المضاعف لا يغير القيمة الفعلية المحفوظة
+                                setState(() {});
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    const Divider(height: 16),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إغلاق'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showAddCustomHealingDialog() async {
+    final nameCtrl = TextEditingController();
+    final minsCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('تصفير التسريعات الحالية'),
-        content: Text(
-          'هل تريد تصفير حقول (${_typeLabels[_selectedType]}) الحالية؟ لن يتم حذف السجلات التاريخية.',
+        title: const Text('إضافة فئة علاج خاصة'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameCtrl,
+              decoration: const InputDecoration(
+                labelText: 'اسم الفئة',
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: minsCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'المدة بالدقائق لكل وحدة',
+                isDense: true,
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('إلغاء'),
           ),
-          FilledButton(
+          ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('تصفير'),
+            child: const Text('إضافة'),
           ),
         ],
       ),
     );
-    if (confirmed != true) return;
-    if (_selectedType == 'boxes2h') {
-      _boxes2hCtrl.clear();
-    } else if (_selectedType == 'march_glory') {
-      _march25Ctrl.clear();
-      _march50Ctrl.clear();
-      _gloryCoinsCtrl.clear();
-    } else {
-      for (final c in _tierCtrls[_selectedType]!.values) {
-        c.clear();
-      }
-    }
-    if (mounted) setState(() {});
+    if (ok != true || !mounted) return;
+    final name = nameCtrl.text.trim();
+    final mins = int.tryParse(minsCtrl.text.trim()) ?? 0;
+    if (name.isEmpty || mins <= 0) return;
+    final id = 'custom_heal_${DateTime.now().millisecondsSinceEpoch}';
+    setState(() {
+      _customHealingCategories.add(
+        CustomHealingSpeedupCategory(id: id, name: name, minutesPerUnit: mins),
+      );
+      _customHealingCtrls[id] = TextEditingController();
+      _isDirty = true;
+    });
   }
 
-  Future<void> _showDisplaySettingsDialog() async {
-    final draftHidden = Set<String>.from(_hiddenTierKeys);
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('إظهار وإخفاء فئات التسريعات'),
-          content: SingleChildScrollView(
+  Widget _buildSectionTab(String key, String label) {
+    final active = _selectedSection == key;
+    return Expanded(
+      child: InkWell(
+        key: Key('speedups_section_$key'),
+        onTap: () => setState(() => _selectedSection = key),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: active ? AppColors.lightPrimary : AppColors.lightBorder,
+                width: active ? 2.5 : 1.0,
+              ),
+            ),
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+              color: active ? AppColors.lightPrimary : AppColors.lightTextPrimary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInlineTotal(String label, double hours, {Key? key}) {
+    final parts = ArabicNumberFormatter.formatHoursParts(hours);
+    return Container(
+      key: key,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: AppColors.lightSurfaceSubtle,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.lightBorder),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppColors.lightTextPrimary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Text(
+                  parts.numberText,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.lightNumericText,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              if (parts.unitLabel.isNotEmpty) ...[
+                const SizedBox(width: 3),
+                Text(
+                  parts.unitLabel,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.lightNumericText,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBasicTable() {
+    final visibleTypes =
+        _basicTypes.where((t) => !_hiddenTypes.contains(t)).toList();
+    if (visibleTypes.isEmpty) {
+      return const Card(
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: Text(
+            'تم إخفاء جميع الأعمدة. يمكنك إظهارها من زر الإعدادات.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12.5),
+          ),
+        ),
+      );
+    }
+
+    final visibleTiers = kSpeedupTimeTiers.where((tier) {
+      // إخفاء الصف بالكامل إذا كان مخفياً في جميع الأعمدة الظاهرة
+      return visibleTypes.any((t) => !_hiddenByType[t]!.contains(tier.key));
+    }).toList();
+
+    final freeH = _totalHoursForType('universal');
+    final trainH = _totalHoursForType('training');
+    final healH = _totalHoursForType('healing');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              // رأس الجدول: الفئة | الحرة | التدريب | العلاج (من اليمين إلى اليسار)
+              Container(
+                color: AppColors.lightPrimary,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                child: Row(
+                  children: [
+                    const SizedBox(
+                      width: 56,
+                      child: Text(
+                        'الفئة',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    for (final type in visibleTypes)
+                      Expanded(
+                        child: Text(
+                          _basicTypeLabels[type]!,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              for (final tier in visibleTiers)
+                Container(
+                  decoration: const BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(color: AppColors.lightBorder, width: 0.7),
+                    ),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: Row(
+                    children: [
+                      // عمود الفئة أول عمود من اليمين مع رمز زمني LTR
+                      SizedBox(
+                        width: 56,
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Text(
+                            _tierShortLtr[tier.key] ?? tier.key,
+                            textAlign: TextAlign.left,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.lightNumericText,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ),
+                      for (final type in visibleTypes)
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 3),
+                            child: _hiddenByType[type]!.contains(tier.key)
+                                ? Container(
+                                    height: 36,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.lightSurfaceSubtle,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: const Text(
+                                      '—',
+                                      style: TextStyle(
+                                        color: AppColors.lightTextSecondary,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  )
+                                : _buildEditableCell(type, tier.key),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              // صف الإجمالي تحت كل عمود
+              Container(
+                color: AppColors.lightSurfaceSubtle,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                child: Row(
+                  children: [
+                    const SizedBox(
+                      width: 56,
+                      child: Text(
+                        'الإجمالي',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    for (final type in visibleTypes)
+                      Expanded(
+                        child: _buildColumnTotalCell(
+                          key: Key('spd_col_total_$type'),
+                          hours: _totalHoursForType(type),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        // الإجماليات المركبة (الحرة لا تُحسب مرتين)
+        _buildInlineTotal(
+          'إجمالي الحرة والتدريب',
+          freeH + trainH,
+          key: const Key('spd_total_free_train'),
+        ),
+        const SizedBox(height: 6),
+        _buildInlineTotal(
+          'إجمالي الحرة والعلاج',
+          freeH + healH,
+          key: const Key('spd_total_free_heal'),
+        ),
+        const SizedBox(height: 6),
+        _buildInlineTotal(
+          'إجمالي الحرة والتدريب والعلاج',
+          freeH + trainH + healH,
+          key: const Key('spd_total_all_basic'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildColumnTotalCell({Key? key, required double hours}) {
+    final parts = ArabicNumberFormatter.formatHoursParts(hours);
+    return FittedBox(
+      key: key,
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Text(
+              parts.numberText,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppColors.lightNumericText,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          if (parts.unitLabel.isNotEmpty) ...[
+            const SizedBox(width: 2),
+            Text(
+              parts.unitLabel,
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.lightNumericText,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEditableCell(String type, String tierKey) {
+    final id = _cellId(type, tierKey);
+    final isFocused = _focusedCells.contains(id);
+    final isDirty = _dirtyCells.contains(id);
+    final mult = _cellMultipliers[type]![tierKey] ?? 1;
+    final badgeText = (isFocused && mult > 1) ? _multLabel(mult) : '';
+
+    return Container(
+      height: 36,
+      decoration: BoxDecoration(
+        color: isDirty ? AppColors.lightPrimarySoft.withValues(alpha: 0.45) : AppColors.lightSurfaceSubtle,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: isFocused ? AppColors.lightPrimaryActive : AppColors.lightBorder,
+          width: isFocused ? 1.4 : 0.8,
+        ),
+      ),
+      child: Row(
+        children: [
+          if (badgeText.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Text(
+                badgeText,
+                style: const TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.lightPrimary,
+                ),
+              ),
+            ),
+          Expanded(
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: TextField(
+                key: Key('spd_cell_${type}_$tierKey'),
+                controller: _ctrls[type]![tierKey],
+                focusNode: _focusNodes[type]![tierKey],
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                textInputAction: TextInputAction.next,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: AppColors.lightNumericText,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                ),
+                onChanged: (raw) {
+                  _dirtyCells.add(id);
+                  _isDirty = true;
+                  final trimmed = raw.trim();
+                  if (trimmed.isEmpty) {
+                    _actualValues[type]![tierKey] = null;
+                  } else {
+                    final parsed = DecimalInputParser.parse(trimmed);
+                    if (parsed != null && parsed >= 0) {
+                      _actualValues[type]![tierKey] = parsed * mult;
+                    }
+                  }
+                  setState(() {});
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBoxesAndGlorySection() {
+    final boxesCount = DecimalInputParser.parse(_boxes2hCtrl.text)?.round() ?? 0;
+    final boxesHours = boxesCount * 2.0;
+    final gloryBase = DecimalInputParser.parse(_gloryCoinsCtrl.text)?.round() ?? 0;
+    final gloryTotal = gloryBase * _gloryCoinsMultiplier;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Card(
+          key: const Key('speedups_boxes2h_card'),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Text(
-                  'إخفاء أي فئة (مثل 24 ساعة / 1D) يخفيها من العرض فقط دون حذف أي بيانات تاريخية محفوظة.',
-                  style: TextStyle(fontSize: 12),
+                  'صناديق التسريعات (ساعتين لكل صندوق)',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
-                ...kSpeedupTimeTiers.map((tier) {
-                  final visible = !draftHidden.contains(tier.key);
-                  final displayLabel = tier.key == 'h24'
-                      ? '${tier.label} (1D)'
-                      : tier.label;
-                  return CheckboxListTile(
-                    key: Key('speedup_tier_toggle_${tier.key}'),
-                    value: visible,
-                    title: Text(displayLabel),
-                    onChanged: (val) {
-                      setDialogState(() {
-                        if (val == true) {
-                          draftHidden.remove(tier.key);
-                        } else {
-                          draftHidden.add(tier.key);
-                        }
-                      });
-                    },
-                  );
-                }),
+                Row(
+                  children: [
+                    Expanded(
+                      child: UnifiedDecimalField(
+                        key: const Key('speedup_boxes2h_field'),
+                        controller: _boxes2hCtrl,
+                        focusNode: _boxes2hFocus,
+                        allowDecimal: false,
+                        labelText: 'عدد الصناديق',
+                        onValidChanged: (_) => setState(() => _isDirty = true),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _buildInlineTotal('إجمالي الساعات', boxesHours),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('إلغاء'),
-            ),
-            FilledButton(
-              key: const Key('save_speedup_display_settings_btn'),
-              onPressed: () async {
-                await _prefs.saveHiddenSpeedupTierKeys(draftHidden);
-                if (!ctx.mounted) return;
-                Navigator.pop(ctx);
-                if (mounted) setState(() => _hiddenTierKeys = draftHidden);
-              },
-              child: const Text('حفظ'),
-            ),
-          ],
         ),
-      ),
-    );
-  }
-
-  Future<void> _showHistorySheet() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'سجل التسريعات الزمني',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 12),
-              if (_history.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 20),
-                  child: Text(
-                    'لا توجد سجلات تسريعات محفوظة بعد.',
-                    textAlign: TextAlign.center,
-                  ),
-                )
-              else
-                Flexible(
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: _history.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
-                    itemBuilder: (_, idx) {
-                      final entry = _history[idx];
-                      final dt = entry.recordedAtUtc.toLocal();
-                      final timeStr =
-                          '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} '
-                          '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
-                      final prevSame = _history
-                          .skip(idx + 1)
-                          .where((e) => e.category == entry.category)
-                          .firstOrNull;
-                      final prevStr = prevSame != null
-                          ? 'السابق: ${formatNumberReadable(prevSame.totalHours)} س • '
-                          : '';
-                      final delta = prevSame != null
-                          ? entry.totalHours - prevSame.totalHours
-                          : null;
-                      final deltaStr = delta != null
-                          ? ' (${delta >= 0 ? '+' : ''}${formatNumberReadable(delta)} س)'
-                          : '';
-                      return ListTile(
-                        key: Key('speedup_history_item_${entry.id}'),
-                        title: Text(
-                          '${_typeLabels[entry.category] ?? entry.category} • $timeStr',
-                        ),
-                        subtitle: Text(
-                          '$prevStrالإجمالي: ${formatNumberReadable(entry.totalHours)} ساعة$deltaStr',
-                        ),
-                        trailing: const Icon(Icons.table_chart_outlined),
-                        onTap: () => _showHistoryDetailTable(entry),
-                      );
-                    },
-                  ),
+        const SizedBox(height: 10),
+        Card(
+          key: const Key('speedups_glory_card'),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'أحجار المجد للعلاج (مستقلة — لا تُحوّل لساعات)',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
                 ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showHistoryDetailTable(SpeedupHistoryEntry entry) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          'تفاصيل ${_typeLabels[entry.category] ?? entry.category}',
-        ),
-        content: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: entry.category == 'boxes2h'
-              ? DataTable(
-                  columns: const [
-                    DataColumn(label: Text('الفئة')),
-                    DataColumn(label: Text('العدد')),
-                    DataColumn(label: Text('الساعات')),
-                  ],
-                  rows: [
-                    DataRow(
-                      cells: [
-                        const DataCell(Text('صناديق 2 ساعة')),
-                        DataCell(
-                          Text('${entry.countsByTier['boxes2h'] ?? 0}'),
-                        ),
-                        DataCell(Text(formatNumberReadable(entry.totalHours))),
-                      ],
-                    ),
-                  ],
-                )
-              : DataTable(
-                  columns: const [
-                    DataColumn(label: Text('الفئة')),
-                    DataColumn(label: Text('العدد')),
-                    DataColumn(label: Text('الساعات')),
-                  ],
-                  rows: kSpeedupTimeTiers.map((t) {
-                    final count = entry.countsByTier[t.key] ?? 0;
-                    final hours = (count * t.minutes) / 60.0;
-                    return DataRow(
-                      cells: [
-                        DataCell(Text(t.label)),
-                        DataCell(Text('$count')),
-                        DataCell(Text(formatNumberReadable(hours))),
-                      ],
+                const SizedBox(height: 8),
+                UnifiedDecimalField(
+                  key: const Key('speedup_glory_coins_field'),
+                  controller: _gloryCoinsCtrl,
+                  focusNode: _gloryCoinsFocus,
+                  allowDecimal: false,
+                  onValidChanged: (_) => setState(() => _isDirty = true),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: _multiplierOptions.map((m) {
+                    return ChoiceChip(
+                      key: Key('glory_mult_${m.mult}'),
+                      label: Text(m.label, style: const TextStyle(fontSize: 11)),
+                      selected: _gloryCoinsMultiplier == m.mult,
+                      onSelected: (_) => setState(() => _gloryCoinsMultiplier = m.mult),
                     );
                   }).toList(),
                 ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('إغلاق'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  int _effectiveGloryCoins() {
-    final base = DecimalInputParser.parse(_gloryCoinsCtrl.text)?.round() ?? 0;
-    return base * _gloryCoinsMultiplier;
-  }
-
-  Future<void> _handleSaveSpeedups() async {
-    final stock = DetailedSpeedupStock(
-      universal: _readTierCounts('universal'),
-      training: _readTierCounts('training'),
-      healing: _readTierCounts('healing'),
-      boxes2h: DecimalInputParser.parse(_boxes2hCtrl.text)?.round() ?? 0,
-      marchSpeedup25: DecimalInputParser.parse(_march25Ctrl.text)?.round() ?? 0,
-      marchSpeedup50: DecimalInputParser.parse(_march50Ctrl.text)?.round() ?? 0,
-      gloryCoins: _effectiveGloryCoins(),
-    );
-    await widget.onSave(stock);
-
-    final counts = _selectedType == 'boxes2h'
-        ? {'boxes2h': stock.boxes2h}
-        : _selectedType == 'march_glory'
-        ? {
-            'march25': stock.marchSpeedup25,
-            'march50': stock.marchSpeedup50,
-            'glory_coins': stock.gloryCoins,
-          }
-        : _readTierCounts(_selectedType);
-    await _prefs.addSpeedupHistoryEntry(
-      SpeedupHistoryEntry(
-        id: 'spd_hist_${DateTime.now().millisecondsSinceEpoch}',
-        recordedAtUtc: DateTime.now().toUtc(),
-        category: _selectedType,
-        totalHours: _currentTotalHoursFor(_selectedType),
-        countsByTier: counts,
-      ),
-    );
-    final updatedHist = await _prefs.getSpeedupHistory();
-    if (mounted) setState(() => _history = updatedHist);
-  }
-
-  Future<void> _showAddExtraMarchDialog() async {
-    var selectedType = _marchExtraTypes.first;
-    final qtyCtrl = TextEditingController();
-    var mult = 1;
-    final added = await showDialog<({String typeKey, String label, int count, int multiplier})>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          title: const Text('إضافة تسريع مسيرة من القائمة المرجعية'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<({String key, String label})>(
-                key: const Key('extra_march_type_dd'),
-                initialValue: selectedType,
-                decoration: const InputDecoration(
-                  labelText: 'نوع تسريع المسيرة',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                items: _marchExtraTypes
-                    .map(
-                      (t) => DropdownMenuItem(value: t, child: Text(t.label)),
-                    )
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) setDlg(() => selectedType = v);
-                },
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                key: const Key('extra_march_qty_field'),
-                controller: qtyCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'الكمية',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 6,
-                children: [
-                  for (final m in const [1, 10, 100, 1000])
-                    ChoiceChip(
-                      label: Text('×$m', style: const TextStyle(fontSize: 11)),
-                      selected: mult == m,
-                      onSelected: (_) => setDlg(() => mult = m),
-                    ),
-                ],
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('إلغاء'),
-            ),
-            FilledButton(
-              key: const Key('extra_march_confirm_btn'),
-              onPressed: () {
-                final q = int.tryParse(qtyCtrl.text.trim()) ?? 0;
-                if (q <= 0) return;
-                Navigator.pop(ctx, (
-                  typeKey: selectedType.key,
-                  label: selectedType.label,
-                  count: q,
-                  multiplier: mult,
-                ));
-              },
-              child: const Text('إضافة'),
-            ),
-          ],
-        ),
-      ),
-    );
-    WidgetsBinding.instance.addPostFrameCallback((_) => qtyCtrl.dispose());
-    if (added != null && mounted) {
-      setState(() {
-        _extraMarchSpeedups.removeWhere((e) => e.typeKey == added.typeKey);
-        _extraMarchSpeedups.add(added);
-      });
-    }
-  }
-
-  Widget _buildLiveSummaryBoxes(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final items = <({String key, String label, String value})>[
-      (
-        key: 'universal',
-        label: 'التسريعات الحرة',
-        value:
-            '${DecimalInputParser.formatWithSeparators(_currentTotalHoursFor('universal'))} س',
-      ),
-      (
-        key: 'training',
-        label: 'تسريعات التدريب',
-        value:
-            '${DecimalInputParser.formatWithSeparators(_currentTotalHoursFor('training'))} س',
-      ),
-      (
-        key: 'healing',
-        label: 'تسريعات العلاج',
-        value:
-            '${DecimalInputParser.formatWithSeparators(_currentTotalHoursFor('healing'))} س',
-      ),
-      (
-        key: 'boxes2h',
-        label: 'صناديق الساعتين',
-        value:
-            '${DecimalInputParser.formatWithSeparators(_currentTotalHoursFor('boxes2h'))} س',
-      ),
-      (
-        key: 'march',
-        label: 'عدد المسيرة',
-        value:
-            '${(int.tryParse(_march25Ctrl.text.trim()) ?? 0) + (int.tryParse(_march50Ctrl.text.trim()) ?? 0) + _extraMarchSpeedups.fold<int>(0, (s, e) => s + e.count * e.multiplier)} بطاقة',
-      ),
-    ];
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final cols = constraints.maxWidth >= 520 ? 3 : 2;
-        const spacing = 8.0;
-        final w = (constraints.maxWidth - spacing * (cols - 1)) / cols;
-        return Wrap(
-          key: const Key('speedups_summary_boxes'),
-          spacing: spacing,
-          runSpacing: spacing,
-          children: items.map((item) {
-            return Container(
-              width: w,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: isDark
-                          ? AppColors.darkTextSecondary
-                          : AppColors.lightTextSecondary,
-                    ),
+                const SizedBox(height: 6),
+                Text(
+                  'إجمالي أحجار المجد: ${formatNumberReadable(gloryTotal.toDouble())}',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.lightNumericText,
+                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
-                  const SizedBox(height: 2),
-                  Directionality(
-                    textDirection: TextDirection.ltr,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          key: const Key('speedups_custom_healing_card'),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'تسريعات العلاج الخاصة (معزولة عن العادي)',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    TextButton.icon(
+                      key: const Key('add_custom_healing_btn'),
+                      onPressed: _showAddCustomHealingDialog,
+                      icon: const Icon(Icons.add, size: 16),
+                      label: const Text('إضافة', style: TextStyle(fontSize: 11.5)),
+                    ),
+                  ],
+                ),
+                if (_customHealingCategories.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
                     child: Text(
-                      item.value,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w400,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                        color: Color(0xFF111827),
-                      ),
+                      'لا توجد فئات علاج خاصة مضافة حالياً.',
+                      style: TextStyle(fontSize: 12, color: AppColors.lightTextSecondary),
                     ),
-                  ),
-                ],
-              ),
-            );
-          }).toList(),
-        );
-      },
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    final visibleTiers = kSpeedupTimeTiers
-        .where((t) => !_hiddenTierKeys.contains(t.key))
-        .toList();
-
-    final fields = _selectedType == 'boxes2h'
-        ? [
-            KeyboardFieldEntry(
-              focusNode: _boxes2hFocus,
-              controller: _boxes2hCtrl,
-              onCleared: () => setState(() {}),
-            ),
-          ]
-        : _selectedType == 'march_glory'
-        ? [
-            KeyboardFieldEntry(
-              focusNode: _march25Focus,
-              controller: _march25Ctrl,
-              onCleared: () => setState(() {}),
-            ),
-            KeyboardFieldEntry(
-              focusNode: _march50Focus,
-              controller: _march50Ctrl,
-              onCleared: () => setState(() {}),
-            ),
-            KeyboardFieldEntry(
-              focusNode: _gloryCoinsFocus,
-              controller: _gloryCoinsCtrl,
-              onCleared: () => setState(() {}),
-            ),
-          ]
-        : visibleTiers
-              .map(
-                (t) => KeyboardFieldEntry(
-                  focusNode: _tierFocus[_selectedType]![t.key]!,
-                  controller: _tierCtrls[_selectedType]![t.key]!,
-                  onCleared: () => setState(() {}),
-                ),
-              )
-              .toList();
-
-    return Column(
-      children: [
-        // شريط أنواع التسريعات الخمسة أفقياً مع الإجمالي أسفل كل نوع
-        Padding(
-          padding: const EdgeInsets.fromLTRB(10, 10, 10, 4),
-          child: Row(
-            children: _typeLabels.entries.map((entry) {
-              final selected = _selectedType == entry.key;
-              final String totalText;
-              if (entry.key == 'boxes2h') {
-                final count =
-                    DecimalInputParser.parse(_boxes2hCtrl.text)?.round() ?? 0;
-                totalText = count > 0
-                    ? '${DecimalInputParser.formatWithSeparators(count)} صندوق'
-                    : '—';
-              } else if (entry.key == 'march_glory') {
-                final coins = _effectiveGloryCoins();
-                totalText = coins > 0
-                    ? DecimalInputParser.formatWithSeparators(coins)
-                    : '—';
-              } else {
-                final hrs = _currentTotalHoursFor(entry.key);
-                totalText = hrs > 0
-                    ? '${formatNumberReadable(hrs)} ساعة'
-                    : '—';
-              }
-              return Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: InkWell(
-                    key: Key('speedup_type_${entry.key}'),
-                    onTap: () => setState(() => _selectedType = entry.key),
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 3,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? AppColors.lightPrimarySoft
-                            : AppColors.lightSurface,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: selected
-                              ? AppColors.lightPrimary
-                              : AppColors.lightBorder,
-                          width: selected ? 1.5 : 1.0,
-                        ),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                  )
+                else
+                  for (final cat in _customHealingCategories)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
                         children: [
-                          Text(
-                            entry.value,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              color: selected
-                                  ? AppColors.lightPrimary
-                                  : AppColors.lightTextPrimary,
+                          Expanded(
+                            child: Text(
+                              '${cat.name} (${cat.minutesPerUnit} د)',
+                              style: const TextStyle(fontSize: 12.5),
                             ),
                           ),
-                          const SizedBox(height: 2),
-                          Directionality(
-                            textDirection: TextDirection.ltr,
-                            child: Text(
-                              totalText,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.lightNumericText,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
+                          SizedBox(
+                            width: 110,
+                            child: UnifiedDecimalField(
+                              controller: _customHealingCtrls[cat.id]!,
+                              allowDecimal: false,
+                              onValidChanged: (_) => setState(() => _isDirty = true),
                             ),
                           ),
                         ],
                       ),
                     ),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ),
-        Expanded(
-          child: KeyboardAwareFormScope(
-            fields: fields,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      if (_selectedType != 'boxes2h' &&
-                          _selectedType != 'march_glory')
-                        OutlinedButton.icon(
-                          key: const Key('speedups_display_settings_btn'),
-                          onPressed: _showDisplaySettingsDialog,
-                          icon: const Icon(Icons.settings_outlined, size: 16),
-                          label: const Text('إعدادات الإدخال', style: TextStyle(fontSize: 12)),
-                        ),
-                      OutlinedButton.icon(
-                        key: const Key('speedups_history_btn'),
-                        onPressed: () {
-                          setState(() {
-                            _historyExpanded = !_historyExpanded;
-                            if (!_historyExpanded) {
-                              _selectedHistoryEntry = null;
-                            }
-                          });
-                        },
-                        icon: Icon(
-                          _historyExpanded ? Icons.expand_less : Icons.history,
-                          size: 16,
-                        ),
-                        label: const Text('السجل', style: TextStyle(fontSize: 12)),
-                      ),
-                      OutlinedButton.icon(
-                        key: const Key('speedups_reset_btn'),
-                        onPressed: _confirmResetCurrent,
-                        icon: const Icon(
-                          Icons.cleaning_services_outlined,
-                          size: 16,
-                        ),
-                        label: const Text('التصفير', style: TextStyle(fontSize: 12)),
-                      ),
-                    ],
-                  ),
-                  if (_historyExpanded) _buildInlineHistoryPanel(),
-                  if (_historyExpanded && _selectedHistoryEntry != null)
-                    _buildHistoricalSummaryBanner(_selectedHistoryEntry!),
-                  const SizedBox(height: 10),
-
-                  if (_selectedType == 'boxes2h')
-                    // صناديق الساعتين: حقل واحد فقط دون جدول فئات التسريعات
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: UnifiedDecimalField(
-                          key: const Key('speedup_boxes2h_field'),
-                          controller: _boxes2hCtrl,
-                          focusNode: _boxes2hFocus,
-                          allowDecimal: false,
-                          labelText: 'عدد صناديق الساعتين',
-                          onValidChanged: (_) => setState(() {}),
-                        ),
-                      ),
-                    )
-                  else if (_selectedType == 'march_glory')
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            const Text(
-                              'أحجار المجد',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            UnifiedDecimalField(
-                              key: const Key('speedup_glory_coins_field'),
-                              controller: _gloryCoinsCtrl,
-                              focusNode: _gloryCoinsFocus,
-                              allowDecimal: false,
-                              onValidChanged: (_) => setState(() {}),
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                for (final m in const [
-                                  (label: '×1', mult: 1),
-                                  (label: 'ألف', mult: 1000),
-                                  (label: '10 آلاف', mult: 10000),
-                                  (label: '100 ألف', mult: 100000),
-                                  (label: 'مليون', mult: 1000000),
-                                ])
-                                  ChoiceChip(
-                                    key: Key('glory_mult_${m.mult}'),
-                                    label: Text(
-                                      m.label,
-                                      style: const TextStyle(fontSize: 11),
-                                    ),
-                                    selected: _gloryCoinsMultiplier == m.mult,
-                                    onSelected: (_) => setState(
-                                      () => _gloryCoinsMultiplier = m.mult,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'الإجمالي: ${formatNumberReadable(_effectiveGloryCoins().toDouble())}',
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                                color: Color(0xFF111827),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
-                  else
-                    // مكون جدول واحد قابل لإعادة الاستخدام للأنواع الثلاثة (حرة / تدريب / علاج)
-                    _buildReusableTierGrid(visibleTiers),
-
-                  const SizedBox(height: 16),
-                  FilledButton.icon(
-                    key: const Key('save_speedups_btn'),
-                    onPressed: widget.isSaving ? null : _handleSaveSpeedups,
-                    icon: widget.isSaving
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.check),
-                    label: const Text('حفظ'),
-                  ),
-                  if (widget.footer != null) ...[
-                    const SizedBox(height: 12),
-                    widget.footer!,
-                  ],
-                ],
-              ),
+              ],
             ),
           ),
         ),
@@ -927,142 +1091,123 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
   }
 
   Widget _buildInlineHistoryPanel() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final border = isDark ? AppColors.darkBorder : AppColors.lightBorder;
-    return Container(
-      key: const Key('speedups_inline_history_panel'),
+    if (_history.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Text(
+          'لا توجد سجلات محفوظة للتسريعات بعد.',
+          style: TextStyle(fontSize: 12, color: AppColors.lightTextSecondary),
+        ),
+      );
+    }
+    return Card(
       margin: const EdgeInsets.only(top: 8),
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: border),
-      ),
-      child: _history.isEmpty
-          ? const Padding(
-              padding: EdgeInsets.all(12),
-              child: Text(
-                'لا توجد سجلات تسريعات محفوظة بعد.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12),
-              ),
-            )
-          : ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 200),
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: _history.length,
-                separatorBuilder: (_, _) => Divider(height: 1, color: border),
-                itemBuilder: (_, idx) {
-                  final entry = _history[idx];
-                  final dt = entry.recordedAtUtc.toLocal();
-                  final dateLabel =
-                      '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} '
-                      '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
-                  return ListTile(
-                    dense: true,
-                    selected: _selectedHistoryEntry?.id == entry.id,
-                    leading: const Icon(Icons.history, size: 16),
-                    title: Text(
-                      dateLabel,
-                      textDirection: TextDirection.ltr,
-                      style: AppTheme.numericStyle(context, fontSize: 12),
-                    ),
-                    trailing: const Icon(Icons.visibility_outlined, size: 16),
-                    onTap: () => setState(() => _selectedHistoryEntry = entry),
-                  );
-                },
+      child: Column(
+        children: _history.take(8).map((entry) {
+          final d = entry.recordedAtUtc.toLocal();
+          final dateStr =
+              '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+          return ListTile(
+            dense: true,
+            title: Text(dateStr, style: const TextStyle(fontSize: 12)),
+            trailing: Text(
+              '${formatNumberReadable(entry.totalHours)} ساعة',
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.lightNumericText,
+                fontFeatures: [FontFeature.tabularFigures()],
               ),
             ),
+          );
+        }).toList(),
+      ),
     );
   }
 
-  Widget _buildHistoricalSummaryBanner(SpeedupHistoryEntry entry) {
-    final dt = entry.recordedAtUtc.toLocal();
-    final dateLabel =
-        '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
-    final catLabel = _typeLabels[entry.category] ?? entry.category;
-    final rows = [
-      [catLabel, '${DecimalInputParser.formatWithSeparators(entry.totalHours)} س'],
-    ];
-    return Container(
-      key: const Key('speedups_historical_summary_banner'),
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: AppColors.lightPrimarySoft.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.lightPrimary.withValues(alpha: 0.3)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    return Column(
+      children: [
+        // قسمان فقط بمؤشر سفلي أزرق ملكي بدون سحب جانبي
+        Container(
+          color: AppColors.lightSurface,
+          child: Row(
             children: [
-              Expanded(
-                child: Text(
-                  'ملخص تاريخي ($dateLabel) — عرض فقط دون تعديل الحالي',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.close, size: 16),
-                onPressed: () => setState(() => _selectedHistoryEntry = null),
-              ),
+              _buildSectionTab('basic', 'التسريعات الأساسية'),
+              _buildSectionTab('boxes_glory', 'الصناديق وأحجار المجد'),
             ],
           ),
-          CompactSummaryTable(
-            headers: const ['الفئة', 'الإجمالي'],
-            rows: rows,
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// مكون واحد يستقبل نوع التسريع المحدد ويعرض الفئات بشكل مرن متجاور دون قص
-  Widget _buildReusableTierGrid(List<SpeedupTimeTier> visibleTiers) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final columns = width >= 540
-            ? 3
-            : (width >= 320 ? 3 : 2);
-        const spacing = 8.0;
-        final itemWidth = (width - spacing * (columns - 1)) / columns;
-
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: visibleTiers.map((tier) {
-            return SizedBox(
-              width: itemWidth,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    tier.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // شريط إجراءات واحد موحد: إعدادات | تصفير | سجل
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (_selectedSection == 'basic')
+                      OutlinedButton.icon(
+                        key: const Key('speedups_display_settings_btn'),
+                        onPressed: _showSettingsDialog,
+                        icon: const Icon(Icons.settings_outlined, size: 16),
+                        label: const Text('إعدادات', style: TextStyle(fontSize: 12)),
+                      ),
+                    OutlinedButton.icon(
+                      key: const Key('speedups_reset_btn'),
+                      onPressed: _confirmReset,
+                      icon: const Icon(Icons.cleaning_services_outlined, size: 16),
+                      label: const Text('تصفير', style: TextStyle(fontSize: 12)),
                     ),
-                  ),
-                  const SizedBox(height: 3),
-                  UnifiedDecimalField(
-                    key: Key('speedup_tier_${_selectedType}_${tier.key}'),
-                    controller: _tierCtrls[_selectedType]![tier.key]!,
-                    focusNode: _tierFocus[_selectedType]![tier.key],
-                    allowDecimal: false,
-                    onValidChanged: (_) => setState(() {}),
-                  ),
+                    OutlinedButton.icon(
+                      key: const Key('speedups_history_btn'),
+                      onPressed: () =>
+                          setState(() => _historyExpanded = !_historyExpanded),
+                      icon: Icon(
+                        _historyExpanded ? Icons.expand_less : Icons.history,
+                        size: 16,
+                      ),
+                      label: const Text('السجل', style: TextStyle(fontSize: 12)),
+                    ),
+                    if (_isDirty)
+                      const Chip(
+                        label: Text(
+                          'تعديلات غير محفوظة',
+                          style: TextStyle(fontSize: 10.5),
+                        ),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                  ],
+                ),
+                if (_historyExpanded) _buildInlineHistoryPanel(),
+                const SizedBox(height: 8),
+                if (_selectedSection == 'basic')
+                  _buildBasicTable()
+                else
+                  _buildBoxesAndGlorySection(),
+                const SizedBox(height: 12),
+                UnifiedSaveConfirmButton(
+                  key: const Key('save_speedups_btn'),
+                  label: 'حفظ',
+                  isLoading: widget.isSaving,
+                  fullWidth: true,
+                  onPressed: widget.isSaving ? null : _handleSave,
+                ),
+                if (widget.footer != null) ...[
+                  const SizedBox(height: 10),
+                  widget.footer!,
                 ],
-              ),
-            );
-          }).toList(),
-        );
-      },
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
