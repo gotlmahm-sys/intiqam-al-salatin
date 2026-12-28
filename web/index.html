@@ -17,7 +17,12 @@
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <meta name="app-build-id" content="BUILD-20261228-DEMO-V2">
   <meta name="description" content="إدارة المملكة والحروب وبيانات القلعة وحاسبات التدريب والعلاج.">
 
   <!-- iOS meta tags & icons -->
@@ -31,9 +36,37 @@
 
   <title>انتقام السلاطين</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden;
+      touch-action: manipulation;
+      -webkit-text-size-adjust: 100%;
+      background-color: #F5F6F9;
+    }
+    /* منع التكبير التلقائي في Safari iOS عند التركيز على الحقول دون تعطيل التكبير اليدوي */
+    input, textarea, select, .flt-text-editing {
+      font-size: 16px !important;
+    }
+  </style>
 </head>
 <body>
   <script>
+    console.info('[Intiqam] Build ID: BUILD-20261228-DEMO-V2');
+    // إزالة أي Service Worker قديم أو كاش متصفح يمنع ظهور النسخة الجديدة
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(function(regs) {
+        for (var r of regs) { r.unregister(); }
+      });
+    }
+    if ('caches' in window) {
+      caches.keys().then(function(names) {
+        for (var n of names) { caches.delete(n); }
+      });
+    }
     // OCR deferred in current MVP scope (D-108); safe stub prevents runtime errors
     window.performOcrOnImage = async function() {
       return JSON.stringify({

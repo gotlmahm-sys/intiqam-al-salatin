@@ -157,7 +157,9 @@ class _AuthGateState extends State<AuthGate> {
         }
 
         // إذا حدث خطأ استثنائي أثناء بدء التشغيل (الحالة الخامسة)
-        if (_initError != null && !session.isAuthenticated && !_isLocalDevPreview) {
+        if (_initError != null &&
+            !session.isAuthenticated &&
+            !_isLocalDevPreview) {
           return _buildStartupErrorScreen(context);
         }
 
@@ -223,15 +225,20 @@ class _AuthGateState extends State<AuthGate> {
     }
   }
 
-  Future<void> _selectDemoRole(AppRole role) async {
+  Future<void> _selectDemoRole(AppRole role, [int? number]) async {
     SessionLifecycleService.instance.cancelTimer();
     await DemoDataSeedService.ensureSeeded();
     final acc = DemoModeConfig.accountForRole(role);
+    final player = role == AppRole.player
+        ? await DemoDataSeedService.openPlayer(number ?? 1)
+        : null;
+    if (!mounted) return;
+    setState(() => _demoSelectedRole = null);
     await SupabaseAuthService().applyDemoSession(
       UserSessionState(
-        userId: acc.userId,
+        userId: player?.id ?? acc.userId,
         email: acc.email,
-        displayName: acc.displayName,
+        displayName: player?.playerName ?? acc.displayName,
         primaryRole: role,
         isOwner: role == AppRole.owner,
         accountStatus: AccountStatus.active,
@@ -268,12 +275,22 @@ class _AuthGateState extends State<AuthGate> {
     return ValueListenableBuilder<UserSessionState>(
       valueListenable: SupabaseAuthService.instance.sessionNotifier,
       builder: (context, session, _) {
-        final selected = _demoSelectedRole;
+        final selected = _demoSelectedRole ??
+            (session.isAuthenticated ? session.primaryRole : null);
         if (selected == null || !session.isAuthenticated) {
-          return DemoRoleSelectorScreen(
-            onSelectRole: _selectDemoRole,
+          return SupabaseAuthScreen(
             onToggleTheme: widget.onToggleTheme,
             isDarkMode: widget.isDarkMode,
+            onDemoRoleSelected: (role) => _selectDemoRole(role),
+          );
+        }
+
+        // واجهة اللاعب نظيفة تماماً من الشريط الأزرق العلوي وفق القرارات المعتمدة؛
+        // تبديل الأدوار متاح من شاشة الإعدادات أو مسار المعاينة المستقل.
+        if (selected == AppRole.player) {
+          return KeyedSubtree(
+            key: ValueKey(session.userId),
+            child: _buildScreenForRole(context, selected, session),
           );
         }
 
@@ -291,16 +308,110 @@ class _AuthGateState extends State<AuthGate> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(
-                        Icons.visibility_outlined,
-                        size: 16,
-                        color: Colors.white,
+                      if (selected == AppRole.player)
+                        IconButton(
+                          tooltip: 'مشاركة البيانات',
+                          constraints: const BoxConstraints.tightFor(
+                            width: 30,
+                            height: 30,
+                          ),
+                          padding: EdgeInsets.zero,
+                          icon: const Icon(
+                            Icons.share_outlined,
+                            color: Colors.white,
+                            size: 16,
+                          ),
+                          onPressed: () async {
+                            final fields =
+                                await DemoDataSeedService.sharedFields(
+                                  session.userId,
+                                );
+                            if (!context.mounted) return;
+                            final ok = await showModalBottomSheet<bool>(
+                              context: context,
+                              isScrollControlled: true,
+                              useSafeArea: true,
+                              builder: (ctx) => StatefulBuilder(
+                                builder: (ctx, refresh) => FractionallySizedBox(
+                                  heightFactor: .85,
+                                  child: Column(
+                                    children: [
+                                      const ListTile(
+                                        title: Text(
+                                          'مشاركة البيانات مع المنسق',
+                                        ),
+                                        subtitle: Text(
+                                          'قراءة فقط • أزل التحديد واسحب الإذن بالحفظ',
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: ListView(
+                                          children: [
+                                            for (final f
+                                                in DemoDataSeedService
+                                                    .shareLabels
+                                                    .entries)
+                                              CheckboxListTile(
+                                                dense: true,
+                                                title: Text(f.value),
+                                                value: fields.contains(f.key),
+                                                onChanged: (v) => refresh(() {
+                                                  if (v == true) {
+                                                    fields.add(f.key);
+                                                  } else {
+                                                    fields.remove(f.key);
+                                                  }
+                                                }),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                      SafeArea(
+                                        child: FilledButton.icon(
+                                          onPressed: () =>
+                                              Navigator.pop(ctx, true),
+                                          icon: const Icon(Icons.check),
+                                          label: const Text('حفظ الصلاحيات'),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                            if (ok == true && context.mounted) {
+                              await DemoDataSeedService.saveFields(
+                                session.userId,
+                                fields,
+                              );
+                            }
+                          },
+                        ),
+                      IconButton(
+                        tooltip: 'اختيار لاعب',
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 30,
+                          height: 30,
+                        ),
+                        icon: const Icon(
+                          Icons.people_outline,
+                          size: 18,
+                          color: Colors.white,
+                        ),
+                        onPressed: () async {
+                          final number = await chooseDemoPlayer(context);
+                          if (number != null && mounted) {
+                            await _selectDemoRole(AppRole.player, number);
+                          }
+                        },
                       ),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          'Demo Mode (${selected.titleArabic}) • محلي بدون Live',
-                          overflow: TextOverflow.ellipsis,
+                          selected == AppRole.player
+                              ? (session.displayName ?? selected.titleArabic)
+                              : 'محلي • ${selected.titleArabic}',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 12,
@@ -400,7 +511,10 @@ class _AuthGateState extends State<AuthGate> {
               ),
             ),
             Expanded(
-              child: _buildScreenForRole(context, selected, session),
+              child: KeyedSubtree(
+                key: ValueKey(session.userId),
+                child: _buildScreenForRole(context, selected, session),
+              ),
             ),
           ],
         );
@@ -486,9 +600,7 @@ class _AuthGateState extends State<AuthGate> {
             ),
           ),
         ),
-        Expanded(
-          child: _buildScreenForRole(context, _previewRole, session),
-        ),
+        Expanded(child: _buildScreenForRole(context, _previewRole, session)),
       ],
     );
   }
@@ -697,9 +809,10 @@ class _AuthGateState extends State<AuthGate> {
             body: Center(child: CircularProgressIndicator()),
           );
         }
-        final fetchedPerms = (snapshot.data ?? const <GrantedAssistantPermission>[])
-            .where((p) => !p.isExpired)
-            .toList();
+        final fetchedPerms =
+            (snapshot.data ?? const <GrantedAssistantPermission>[])
+                .where((p) => !p.isExpired)
+                .toList();
         final activePerms = fetchedPerms.isNotEmpty
             ? fetchedPerms
             : ((_isLocalDevPreview || _isDemoMode)
@@ -735,7 +848,9 @@ class _AuthGateState extends State<AuthGate> {
         }
 
         final isDark = widget.isDarkMode;
-        final bg = isDark ? AppColors.darkBackground : AppColors.lightBackground;
+        final bg = isDark
+            ? AppColors.darkBackground
+            : AppColors.lightBackground;
         final cardBg = isDark ? AppColors.darkSurface : AppColors.lightSurface;
         return Scaffold(
           backgroundColor: bg,
@@ -757,7 +872,9 @@ class _AuthGateState extends State<AuthGate> {
                         width: 64,
                         height: 64,
                         decoration: BoxDecoration(
-                          color: AppColors.primaryBronze.withValues(alpha: 0.15),
+                          color: AppColors.primaryBronze.withValues(
+                            alpha: 0.15,
+                          ),
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(

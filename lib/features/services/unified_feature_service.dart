@@ -83,6 +83,21 @@ class UnifiedFeatureService extends ChangeNotifier {
   UnifiedFeatureService._();
 
   static const List<UnifiedFeatureSpec> defaultSpecs = [
+UnifiedFeatureSpec(featureKey:'wheat_direct',displayName:'القمح • مباشر',displayNameEn:'wheat direct',category:'resources',dataType:FeatureDataType.numeric,canonicalUnit:'resource',usageModes:['table_column','analytics_metric'],minValue:0),
+UnifiedFeatureSpec(featureKey:'wheat_bag',displayName:'القمح • الحقيبة',displayNameEn:'wheat bag',category:'resources',dataType:FeatureDataType.numeric,canonicalUnit:'resource',usageModes:['table_column','analytics_metric'],minValue:0),
+UnifiedFeatureSpec(featureKey:'wood_direct',displayName:'الخشب • مباشر',displayNameEn:'wood direct',category:'resources',dataType:FeatureDataType.numeric,canonicalUnit:'resource',usageModes:['table_column','analytics_metric'],minValue:0),
+UnifiedFeatureSpec(featureKey:'wood_bag',displayName:'الخشب • الحقيبة',displayNameEn:'wood bag',category:'resources',dataType:FeatureDataType.numeric,canonicalUnit:'resource',usageModes:['table_column','analytics_metric'],minValue:0),
+UnifiedFeatureSpec(featureKey:'iron_direct',displayName:'الحديد • مباشر',displayNameEn:'iron direct',category:'resources',dataType:FeatureDataType.numeric,canonicalUnit:'resource',usageModes:['table_column','analytics_metric'],minValue:0),
+UnifiedFeatureSpec(featureKey:'iron_bag',displayName:'الحديد • الحقيبة',displayNameEn:'iron bag',category:'resources',dataType:FeatureDataType.numeric,canonicalUnit:'resource',usageModes:['table_column','analytics_metric'],minValue:0),
+UnifiedFeatureSpec(featureKey:'silver_direct',displayName:'الفضة • مباشر',displayNameEn:'silver direct',category:'resources',dataType:FeatureDataType.numeric,canonicalUnit:'resource',usageModes:['table_column','analytics_metric'],minValue:0),
+UnifiedFeatureSpec(featureKey:'silver_bag',displayName:'الفضة • الحقيبة',displayNameEn:'silver bag',category:'resources',dataType:FeatureDataType.numeric,canonicalUnit:'resource',usageModes:['table_column','analytics_metric'],minValue:0),
+UnifiedFeatureSpec(featureKey:'crystal_direct',displayName:'البلور • مباشر',displayNameEn:'crystal direct',category:'resources',dataType:FeatureDataType.numeric,canonicalUnit:'resource',usageModes:['table_column','analytics_metric'],minValue:0),
+UnifiedFeatureSpec(featureKey:'crystal_bag',displayName:'البلور • الحقيبة',displayNameEn:'crystal bag',category:'resources',dataType:FeatureDataType.numeric,canonicalUnit:'resource',usageModes:['table_column','analytics_metric'],minValue:0),
+UnifiedFeatureSpec(featureKey:'meteor_direct',displayName:'النيزك • مباشر',displayNameEn:'meteor direct',category:'resources',dataType:FeatureDataType.numeric,canonicalUnit:'resource',usageModes:['table_column','analytics_metric'],minValue:0),
+UnifiedFeatureSpec(featureKey:'meteor_bag',displayName:'النيزك • الحقيبة',displayNameEn:'meteor bag',category:'resources',dataType:FeatureDataType.numeric,canonicalUnit:'resource',usageModes:['table_column','analytics_metric'],minValue:0),
+UnifiedFeatureSpec(featureKey:'antidote_direct',displayName:'الترياق • مباشر',displayNameEn:'antidote direct',category:'resources',dataType:FeatureDataType.numeric,canonicalUnit:'resource',usageModes:['table_column','analytics_metric'],minValue:0),
+UnifiedFeatureSpec(featureKey:'antidote_bag',displayName:'الترياق • الحقيبة',displayNameEn:'antidote bag',category:'resources',dataType:FeatureDataType.numeric,canonicalUnit:'resource',usageModes:['table_column','analytics_metric'],minValue:0),
+    UnifiedFeatureSpec(featureKey:'combat_power',displayName:'القوة القتالية',displayNameEn:'Combat power',category:'castle',dataType:FeatureDataType.integer,canonicalUnit:'power',usageModes:['table_column','analytics_metric'],minValue:0),
     UnifiedFeatureSpec(
       featureKey: 'gold_count',
       displayName: 'عدد الذهب',
@@ -995,6 +1010,13 @@ class UnifiedFeatureService extends ChangeNotifier {
   }
 
   UnifiedFeatureSpec? getSpec(String featureKey) => _specs[featureKey];
+
+  List<UnifiedFeatureSpec> get allSpecs => _specs.values.toList();
+
+  void registerDynamicSpec(UnifiedFeatureSpec spec) {
+    _specs[spec.featureKey] = spec;
+    notifyListeners();
+  }
 
   List<UnifiedFeatureSpec> tableColumnFeaturesForWar(String warType) => _specs
       .values

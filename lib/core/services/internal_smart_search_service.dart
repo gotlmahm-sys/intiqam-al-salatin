@@ -7,6 +7,8 @@ import '../../evolution/services/hero_catalog_repository.dart';
 import '../../evolution/models/unified_reference_catalog.dart';
 
 import '../../evolution/services/evolution_table_repository.dart';
+import '../../evolution/services/owner_dynamic_tables_service.dart';
+import '../../profile/services/dynamic_inventory_repository.dart';
 import '../../rbac/models/rbac_models.dart';
 
 enum SmartSearchDestinationType {
@@ -156,13 +158,27 @@ class InternalSmartSearchService {
 
     // الحاسبات والتطوير
     SmartSearchItem(
+      id: 'rate_training',
+      title: 'معدلات التدريب',
+      category: 'المعدلات',
+      keywords: [
+        'معدلات التدريب',
+        'معدل التدريب',
+        'تدريب',
+        'قوالب التدريب',
+      ],
+      destinationType: SmartSearchDestinationType.calculator,
+      tabIndex: 1,
+      targetKey: 'training_rates',
+      icon: Icons.tune_outlined,
+    ),
+    SmartSearchItem(
       id: 'calc_training',
       title: 'حاسبة التدريب',
       category: 'الحاسبات',
       keywords: [
         'حاسبة التدريب',
         'تدريب',
-        'معدل التدريب',
         'جنود',
         'قوة مكتسبة',
       ],
@@ -172,6 +188,21 @@ class InternalSmartSearchService {
       icon: Icons.groups_outlined,
     ),
     SmartSearchItem(
+      id: 'rate_healing',
+      title: 'معدلات العلاج',
+      category: 'المعدلات',
+      keywords: [
+        'معدلات العلاج',
+        'معدل العلاج',
+        'علاج',
+        'قوالب العلاج',
+      ],
+      destinationType: SmartSearchDestinationType.calculator,
+      tabIndex: 1,
+      targetKey: 'healing_rates',
+      icon: Icons.medical_information_outlined,
+    ),
+    SmartSearchItem(
       id: 'calc_healing',
       title: 'حاسبة العلاج',
       category: 'الحاسبات',
@@ -179,7 +210,6 @@ class InternalSmartSearchService {
         'حاسبة العلاج',
         'علاج',
         'مصابين',
-        'معدل العلاج',
         'عملات العلاج',
       ],
       destinationType: SmartSearchDestinationType.calculator,
@@ -390,7 +420,37 @@ class InternalSmartSearchService {
       final references = await UnifiedReferenceCatalogRepository.instance
           .getItems();
       final tables = await LocalEvolutionTableRepository().getPublishedTables();
+      final invItems = await DynamicInventoryRepository().getPublishedItems();
+      await OwnerDynamicTablesService.instance.ensureLoaded(forceReload: true);
+      final ownerTables = OwnerDynamicTablesService.instance.publishedTables;
       return [
+        for (final ot in ownerTables)
+          SmartSearchItem(
+            id: 'owner_pub_${ot.id}',
+            title: ot.name,
+            category: ot.category,
+            keywords: [
+              ot.name,
+              ot.description,
+              ot.tableType.labelArabic,
+              ot.ownerOrExpertName,
+              'جدول',
+            ],
+            destinationType: SmartSearchDestinationType.utilityScreen,
+            targetKey: 'owner_pub_tbl',
+            icon: Icons.table_view_outlined,
+          ),
+        for (final inv in invItems)
+          SmartSearchItem(
+            id: 'dyn_inv_${inv.itemKey}',
+            title: inv.titleArabic,
+            category: 'الحقيبة الديناميكية',
+            keywords: [inv.titleArabic, inv.groupArabic, inv.unitArabic, 'حقيبة'],
+            destinationType: SmartSearchDestinationType.profileSection,
+            tabIndex: 3,
+            targetKey: 'directory',
+            icon: Icons.inventory_2_outlined,
+          ),
         for (final h in heroes)
           SmartSearchItem(
             id: 'hero_${h.heroId}',

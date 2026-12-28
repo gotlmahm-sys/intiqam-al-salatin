@@ -109,6 +109,7 @@ void main() {
         wrapRtl(
           PlayerArmySection(
             troops: troops,
+            initialMeteorSafe: 100000000,
             onSave: (_) async {},
           ),
         ),
@@ -148,7 +149,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('chests_distribution_card')), findsOneWidget);
-      expect(find.text('المجموع: 100%'), findsOneWidget);
+      expect(find.text('المخصص: 100%'), findsOneWidget);
     });
   });
 

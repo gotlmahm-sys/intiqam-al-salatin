@@ -9,6 +9,8 @@ import '../../evolution/models/knowledge_base_models.dart';
 import '../../evolution/services/evolution_calculation_service.dart';
 import '../../evolution/services/evolution_icon_tracker_and_planner.dart';
 import '../../evolution/services/evolution_table_repository.dart';
+import '../../profile/services/dynamic_inventory_repository.dart';
+import '../../profile/services/player_profile_repository.dart';
 import '../../theme.dart';
 
 /// شاشة حاسبة التطور وحساب تكاليف الترقية التراكمية للاعبين
@@ -855,15 +857,7 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                   ),
               ],
             ),
-            if (_experts.isEmpty)
-              const Padding(
-                padding: EdgeInsets.only(top: 4),
-                child: Text(
-                  'لا يوجد مشاهير معتمدون منشورون حالياً (تتم إضافتهم من لوحة المالك دون اختلاق بيانات).',
-                  style: TextStyle(fontSize: 11, color: AppColors.lightTextSecondary),
-                ),
-              )
-            else
+            if (_experts.isNotEmpty) ...[
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
@@ -892,6 +886,7 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                   );
                 }).toList(),
               ),
+            ],
           ],
         ),
       ),
@@ -1741,9 +1736,12 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                 runSpacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  const Text(
+                  Text(
                     'نطاقات سريعة: ',
-                    style: TextStyle(fontSize: 12, color: Colors.white70),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: context.appColors.textSecondary,
+                    ),
                   ),
                   _buildQuickRangeChip(1, 10),
                   _buildQuickRangeChip(10, 20),
@@ -1757,13 +1755,75 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
             ],
 
             // خيارات الموارد والرصيد الحالي
-            const Text(
-              'الموارد المطلوبة والرصيد الحالي (اختياري لكشف العجز):',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 12,
-                color: Colors.white70,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'الموارد المطلوبة والرصيد الحالي (اختياري لكشف العجز):',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                      color: context.appColors.textSecondary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TextButton.icon(
+                  key: const Key('evo_pull_castle_inventory_btn'),
+                  onPressed: () async {
+                    final uid = SupabaseAuthService.instance.currentSession.userId;
+                    final actorId = uid.isNotEmpty ? uid : 'local_player';
+                    final profile = await LocalPlayerProfileRepository()
+                        .getProfile(userId: actorId);
+                    final dynRepo = DynamicInventoryRepository();
+                    final dynDefs = await dynRepo.getPublishedItems();
+                    final dynRecs = await dynRepo.getAllRecords(
+                      userId: actorId,
+                      kingdomNumber: profile.kingdomNumber,
+                    );
+                    if (!mounted) return;
+                    setState(() {
+                      for (final res in _selectedTable!.resources) {
+                        final ctrl = _balanceControllers[res];
+                        if (ctrl == null) continue;
+                        double? pulled;
+                        switch (res) {
+                          case 'wheat':
+                            pulled = profile.resources.wheat.availableTotal;
+                          case 'wood':
+                            pulled = profile.resources.wood.availableTotal;
+                          case 'iron':
+                            pulled = profile.resources.iron.availableTotal;
+                          case 'silver':
+                            pulled = profile.resources.silver.availableTotal;
+                          case 'crystal':
+                            pulled = profile.resources.crystal.availableTotal;
+                          case 'meteor':
+                            pulled = profile.resources.meteor.availableTotal;
+                          case 'antidote':
+                            pulled = profile.resources.antidote.availableTotal;
+                          default:
+                            for (final def in dynDefs) {
+                              if (def.itemKey == res ||
+                                  def.titleArabic == res) {
+                                pulled = dynRecs[def.itemKey]
+                                    ?.computeTotalValue(def);
+                                break;
+                              }
+                            }
+                        }
+                        if (pulled != null) {
+                          ctrl.text = pulled.toStringAsFixed(0);
+                        }
+                      }
+                    });
+                    _calculate();
+                  },
+                  icon: const Icon(Icons.download_outlined, size: 16),
+                  label: const Text('سحب من القلعة والحقيبة',
+                      style: TextStyle(fontSize: 11.5)),
+                ),
+              ],
             ),
             const SizedBox(height: 8),
             for (final res in _selectedTable!.resources) ...[
@@ -1804,7 +1864,6 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                             keyboardType: TextInputType.number,
                             decoration: InputDecoration(
                               labelText: 'رصيدك الحالي من ($displayName)',
-                              hintText: 'مثال: 5000',
                               isDense: true,
                               contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 10,
@@ -1839,11 +1898,11 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                   key: const Key('discount_mode_no_discount_chip'),
                   label: const Text('بدون خصم'),
                   selected: _discountMode == 'noDiscount',
-                  selectedColor: AppColors.primaryGold,
+                  selectedColor: context.appColors.primarySoft,
                   labelStyle: TextStyle(
                     color: _discountMode == 'noDiscount'
-                        ? Colors.black
-                        : Colors.white,
+                        ? context.appColors.primary
+                        : context.appColors.textPrimary,
                     fontWeight: _discountMode == 'noDiscount'
                         ? FontWeight.bold
                         : FontWeight.normal,
@@ -1857,11 +1916,11 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                   key: const Key('discount_mode_table_rate_chip'),
                   label: const Text('خصم الجدول الجاهز'),
                   selected: _discountMode == 'tableRate',
-                  selectedColor: AppColors.primaryGold,
+                  selectedColor: context.appColors.primarySoft,
                   labelStyle: TextStyle(
                     color: _discountMode == 'tableRate'
-                        ? Colors.black
-                        : Colors.white,
+                        ? context.appColors.primary
+                        : context.appColors.textPrimary,
                     fontWeight: _discountMode == 'tableRate'
                         ? FontWeight.bold
                         : FontWeight.normal,
@@ -1875,11 +1934,11 @@ class _EvolutionCalculatorScreenState extends State<EvolutionCalculatorScreen> {
                   key: const Key('discount_mode_custom_chip'),
                   label: const Text('خصم مخصص (1% - 100%)'),
                   selected: _discountMode == 'custom',
-                  selectedColor: AppColors.primaryGold,
+                  selectedColor: context.appColors.primarySoft,
                   labelStyle: TextStyle(
                     color: _discountMode == 'custom'
-                        ? Colors.black
-                        : Colors.white,
+                        ? context.appColors.primary
+                        : context.appColors.textPrimary,
                     fontWeight: _discountMode == 'custom'
                         ? FontWeight.bold
                         : FontWeight.normal,

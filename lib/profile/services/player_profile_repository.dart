@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/services/storage_scope_resolver.dart';
@@ -86,6 +87,7 @@ abstract class PlayerProfileRepository {
 
 /// التنفيذ المحلي الدائم لمستودع ملف اللاعب عبر SharedPreferences المقسم بالمستخدم وسياق المملكة
 class LocalPlayerProfileRepository implements PlayerProfileRepository {
+  static final ValueNotifier<int> profileVersion = ValueNotifier<int>(0);
   static const String _profileBaseKey = 'player_profile_v1';
   static const String _boundsBaseKey = 'coordinator_bounds_v1';
   static const String _boxesBaseKey = 'detailed_boxes_v1';
@@ -187,6 +189,7 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
       kingdomNumber: effectiveKingdom,
       overrideUserId: userId,
     );
+    profileVersion.value++;
   }
 
   @override
@@ -276,10 +279,22 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
       kingdomNumber: effectiveKingdom,
     );
     final nowUtc = DateTime.now().toUtc();
+    final inventoryChanged =
+        jsonEncode(previous.resources.toMap()) !=
+            jsonEncode(profile.resources.toMap()) ||
+        jsonEncode(previous.speedups.toMap()) !=
+            jsonEncode(profile.speedups.toMap()) ||
+        jsonEncode(previous.troops.toMap()) !=
+            jsonEncode(profile.troops.toMap()) ||
+        previous.gloryCoins != profile.gloryCoins;
+    final nextRevision = inventoryChanged
+        ? previous.inventoryRevision + 1
+        : profile.inventoryRevision;
     final toSave = profile.copyWith(
       isInitialized: true,
       kingdomNumber: effectiveKingdom,
       updatedAt: nowUtc,
+      inventoryRevision: nextRevision,
     );
     await _scopeResolver.writeScopedKingdomString(
       prefs,
@@ -288,6 +303,7 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
       kingdomNumber: effectiveKingdom,
       overrideUserId: userId,
     );
+    profileVersion.value++;
 
     // تسجيل التغييرات الفعلية في سجل التدقيق الموحد (لا تُسجّل القيم غير المتغيرة)
     final actorId =
@@ -325,6 +341,8 @@ class LocalPlayerProfileRepository implements PlayerProfileRepository {
         previous.prestigeLevel,
         toSave.prestigeLevel,
       );
+      await diffNum('glory_level', previous.gloryLevel, toSave.gloryLevel);
+      await diffNum('prince_level', previous.princeLevel, toSave.princeLevel);
       await diffNum(
         'wheat',
         previous.resources.wheat.total,

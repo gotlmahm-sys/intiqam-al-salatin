@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../core/services/dynamic_definition_service.dart';
 import '../../core/services/supabase_auth_service.dart';
 import '../../core/widgets/unified_arabic_number.dart';
 import '../../core/widgets/unified_data_table.dart';
+import '../../features/models/unified_feature_models.dart';
 import '../../features/services/dynamic_war_tables_service.dart';
+import '../../features/services/unified_feature_service.dart';
 import '../../features/services/kingdom_statistics_engine.dart';
 import '../../kingdom/services/active_kingdom_service.dart';
 import '../../profile/services/player_profile_repository.dart';
@@ -59,6 +62,7 @@ class _KingdomStatsTablesScreenState extends State<KingdomStatsTablesScreen> {
 
   Future<void> _loadData() async {
     setState(() => _loading = true);
+    await DynamicDefinitionService.instance.ensureLoaded();
     final templates = await _statsEngine.loadTemplates(
       kingdomNumber: _kingdomNumber,
     );
@@ -67,9 +71,32 @@ class _KingdomStatsTablesScreenState extends State<KingdomStatsTablesScreen> {
     if (widget.overrideRecords != null) {
       recs = widget.overrideRecords!;
     } else {
+      final session = SupabaseAuthService.instance.currentSession;
+      final coordId = session.userId.isNotEmpty ? session.userId : 'coordinator';
+      final coordRole = ActiveKingdomService.instance.activeRole ?? session.primaryRole;
       final profile = await LocalPlayerProfileRepository().getProfile(
         kingdomNumber: _kingdomNumber,
       );
+      final dynFields = DynamicDefinitionService.instance.fields
+          .where((f) => f.isEnabled && f.usableInTables)
+          .toList();
+      final dynAuthValues = <String, double?>{};
+      final dynHidden = <String>{};
+      for (final f in dynFields) {
+        final stList = UnifiedFeatureService.instance.getCoordinatorOverviewForFeature(
+          coordinatorUserId: coordId,
+          coordinatorRole: coordRole,
+          kingdomNumber: _kingdomNumber,
+          featureKey: f.fieldKey,
+          kingdomPlayers: [(userId: profile.id, name: profile.playerName)],
+        );
+        final st = stList.firstOrNull;
+        if (st == null || st.state != CoordinatorAccessState.allowed) {
+          dynHidden.add(f.fieldKey);
+        } else {
+          dynAuthValues[f.fieldKey] = st.canonicalValue;
+        }
+      }
       recs = [
         KingdomPlayerStatRecord(
           playerId: profile.id,
@@ -79,6 +106,7 @@ class _KingdomStatsTablesScreenState extends State<KingdomStatsTablesScreen> {
           playerUid: profile.playerUid,
           allianceName: profile.allianceTag,
           lastUpdatedUtc: profile.updatedAt.toUtc(),
+          hiddenFieldKeys: dynHidden,
           authorizedValues: {
             'combat_power': profile.combatPower > 0 ? profile.combatPower : null,
             'total_troops': profile.troops.totalTroops > 0
@@ -91,6 +119,7 @@ class _KingdomStatsTablesScreenState extends State<KingdomStatsTablesScreen> {
             'universal_speedup_hours': profile.speedups.totalHours,
             'training_speedup_hours': 0.0,
             'healing_speedup_hours': 0.0,
+            ...dynAuthValues,
           },
         ),
       ];
@@ -295,25 +324,48 @@ class _KingdomStatsTablesScreenState extends State<KingdomStatsTablesScreen> {
                     Wrap(
                       spacing: 6,
                       runSpacing: 4,
-                      children: KingdomStatisticsEngine.availableColumns.entries.map((e) {
-                        final selected = _selectedFieldKeys.contains(e.key);
-                        return FilterChip(
-                          key: Key('kingdom_col_chip_${e.key}'),
-                          label: Text(e.value.label, style: const TextStyle(fontSize: 11)),
-                          selected: selected,
-                          onSelected: (val) {
-                            setState(() {
-                              if (val) {
-                                if (!_selectedFieldKeys.contains(e.key)) {
-                                  _selectedFieldKeys.add(e.key);
+                      children: [
+                        ...KingdomStatisticsEngine.availableColumns.entries.map((e) {
+                          final selected = _selectedFieldKeys.contains(e.key);
+                          return FilterChip(
+                            key: Key('kingdom_col_chip_${e.key}'),
+                            label: Text(e.value.label, style: const TextStyle(fontSize: 11)),
+                            selected: selected,
+                            onSelected: (val) {
+                              setState(() {
+                                if (val) {
+                                  if (!_selectedFieldKeys.contains(e.key)) {
+                                    _selectedFieldKeys.add(e.key);
+                                  }
+                                } else if (_selectedFieldKeys.length > 1) {
+                                  _selectedFieldKeys.remove(e.key);
                                 }
-                              } else if (_selectedFieldKeys.length > 1) {
-                                _selectedFieldKeys.remove(e.key);
-                              }
-                            });
-                          },
-                        );
-                      }).toList(),
+                              });
+                            },
+                          );
+                        }),
+                        ...DynamicDefinitionService.instance.fields
+                            .where((f) => f.isEnabled && f.usableInTables)
+                            .map((f) {
+                          final selected = _selectedFieldKeys.contains(f.fieldKey);
+                          return FilterChip(
+                            key: Key('kingdom_col_chip_${f.fieldKey}'),
+                            label: Text(f.name, style: const TextStyle(fontSize: 11)),
+                            selected: selected,
+                            onSelected: (val) {
+                              setState(() {
+                                if (val) {
+                                  if (!_selectedFieldKeys.contains(f.fieldKey)) {
+                                    _selectedFieldKeys.add(f.fieldKey);
+                                  }
+                                } else if (_selectedFieldKeys.length > 1) {
+                                  _selectedFieldKeys.remove(f.fieldKey);
+                                }
+                              });
+                            },
+                          );
+                        }),
+                      ],
                     ),
                     const SizedBox(height: 10),
                     UnifiedDataTable<KingdomPlayerStatRecord>(
@@ -356,31 +408,66 @@ class _KingdomStatsTablesScreenState extends State<KingdomStatsTablesScreen> {
                         ),
                         ..._selectedFieldKeys.map((fk) {
                           final meta = KingdomStatisticsEngine.availableColumns[fk];
+                          final spec = UnifiedFeatureService.instance.getSpec(fk);
+                          final isNonNumeric = spec != null &&
+                              (spec.dataType == FeatureDataType.text ||
+                                  spec.dataType == FeatureDataType.boolean ||
+                                  spec.dataType == FeatureDataType.enumType ||
+                                  spec.dataType == FeatureDataType.timer);
                           final stats = _statsEngine.computeFeatureStats(
                             fieldKey: fk,
                             records: filteredRecords,
                           );
-                          final footerParts = stats.sum != null
-                              ? ArabicNumberFormatter.formatParts(stats.sum)
-                              : (numberText: '—', unitLabel: '');
+                          final validCount = filteredRecords
+                              .where((r) =>
+                                  !r.hiddenFieldKeys.contains(fk) &&
+                                  r.authorizedValues[fk] != null)
+                              .length;
+                          final footerText = isNonNumeric
+                              ? 'متاح: $validCount'
+                              : () {
+                                  final footerParts = stats.sum != null
+                                      ? ArabicNumberFormatter.formatParts(stats.sum)
+                                      : (numberText: '—', unitLabel: '');
+                                  return '${footerParts.numberText} ${footerParts.unitLabel}'.trim();
+                                }();
                           return UnifiedTableColumn<KingdomPlayerStatRecord>(
                             id: fk,
-                            label: meta?.label ?? fk,
-                            groupLabel: meta?.group,
+                            label: meta?.label ?? spec?.displayName ?? fk,
+                            groupLabel: meta?.group ?? spec?.category,
                             width: 115,
-                            isNumeric: true,
+                            isNumeric: !isNonNumeric,
                             sortValue: (r) =>
                                 r.hiddenFieldKeys.contains(fk) ? null : r.authorizedValues[fk],
                             cellBuilder: (_, r) {
                               if (r.hiddenFieldKeys.contains(fk)) {
                                 return const Text('محجوب', style: TextStyle(fontSize: 11.5));
                               }
+                              final val = r.authorizedValues[fk];
+                              if (isNonNumeric) {
+                                if (val == null) {
+                                  return const Text('—', style: TextStyle(fontSize: 12));
+                                }
+                                if (spec.dataType == FeatureDataType.boolean) {
+                                  return Text(
+                                    val > 0 ? 'مفعل' : 'غير مفعل',
+                                    style: const TextStyle(fontSize: 12),
+                                  );
+                                }
+                                return Text(
+                                  '${val.toStringAsFixed(0)} ${spec.canonicalUnit}'.trim(),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.lightNumericText,
+                                  ),
+                                );
+                              }
                               return UnifiedQuantityDisplay(
-                                value: r.authorizedValues[fk],
+                                value: val,
                                 numberFontSize: 12.5,
                               );
                             },
-                            footerText: '${footerParts.numberText} ${footerParts.unitLabel}'.trim(),
+                            footerText: footerText,
                           );
                         }),
                       ],

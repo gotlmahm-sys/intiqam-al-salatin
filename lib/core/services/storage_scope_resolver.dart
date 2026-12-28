@@ -136,7 +136,10 @@ class StorageScopeResolver {
       overrideUserId: overrideUserId,
       castleId: castleId,
     );
-    await prefs.setString(scopedKey, value);
+    if (!await prefs.setString(scopedKey, value)) {
+      await prefs.reload();
+      throw StateError('تعذر حفظ البيانات المحلية');
+    }
   }
 
   /// كتابة نص مقسم ضمن نطاق المستخدم النشط حصراً

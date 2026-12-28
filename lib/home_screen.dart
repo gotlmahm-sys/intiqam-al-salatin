@@ -10,7 +10,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'auth/widgets/account_switcher_dialog.dart';
 import 'calculators/screens/evolution_calculator_screen.dart';
 import 'calculators/screens/healing_calculator_screen.dart';
 import 'calculators/screens/march_speedup_screen.dart';
@@ -22,7 +21,6 @@ import 'core/services/internal_smart_search_service.dart';
 import 'core/services/supabase_auth_service.dart';
 import 'core/widgets/app_state_view.dart';
 import 'core/widgets/keyboard_accessory_bar.dart';
-import 'core/widgets/platform_top_header.dart';
 import 'features/screens/permission_center_screen.dart';
 import 'features/screens/unified_leaderboard_screen.dart';
 import 'kingdom/screens/kingdom_owner_dashboard_screen.dart';
@@ -574,14 +572,26 @@ class _HomeScreenState extends State<HomeScreen> {
         : AppColors.lightTextSecondary;
 
     return Scaffold(
-      appBar: PlatformTopHeader(
-        title: 'الرئيسية',
-        onToggleTheme: widget.onToggleTheme,
-        isDarkMode: widget.isDarkMode,
-        showKingdomSelector: false,
-        showLogout: false,
-        onGlobalHome: () => widget.onNavigateTab?.call(2),
-        extraActions: [
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        title: const Text(
+          'الرئيسية',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        ),
+        actions: [
+          IconButton(
+            key: const Key('home_theme_toggle_btn'),
+            tooltip: widget.isDarkMode ? 'الوضع النهاري' : 'الوضع الليلي',
+            icon: Icon(
+              widget.isDarkMode
+                  ? Icons.light_mode_outlined
+                  : Icons.dark_mode_outlined,
+              size: 21,
+            ),
+            onPressed: widget.onToggleTheme,
+          ),
           Stack(
             alignment: Alignment.center,
             children: [
@@ -626,20 +636,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
             ],
           ),
-          IconButton(
-            key: const Key('account_switcher_btn'),
-            tooltip: 'إعدادات الحساب',
-            icon: const Icon(Icons.manage_accounts_outlined, size: 20),
-            onPressed: () {
-              showDialog(
-                context: context,
-                builder: (_) => AccountSwitcherDialog(
-                  onToggleTheme: widget.onToggleTheme,
-                  isDarkMode: widget.isDarkMode,
-                ),
-              );
-            },
-          ),
+          const SizedBox(width: 4),
         ],
       ),
       body: SafeArea(
@@ -758,11 +755,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(44, 40),
                   backgroundColor: isRecentOpen
-                      ? AppColors.lightPrimarySoft
+                      ? AppColors.lightPrimary
                       : cardBg,
+                  foregroundColor: isRecentOpen
+                      ? Colors.white
+                      : (Theme.of(context).brightness == Brightness.dark
+                          ? AppColors.darkTextPrimary
+                          : AppColors.lightTextPrimary),
                   side: BorderSide(
                     color: isRecentOpen
-                        ? AppColors.lightPrimaryActive
+                        ? AppColors.lightPrimary
                         : borderColor,
                   ),
                 ),
@@ -786,11 +788,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(44, 40),
                   backgroundColor: isFrequentOpen
-                      ? AppColors.lightPrimarySoft
+                      ? AppColors.lightPrimary
                       : cardBg,
+                  foregroundColor: isFrequentOpen
+                      ? Colors.white
+                      : (Theme.of(context).brightness == Brightness.dark
+                          ? AppColors.darkTextPrimary
+                          : AppColors.lightTextPrimary),
                   side: BorderSide(
                     color: isFrequentOpen
-                        ? AppColors.lightPrimaryActive
+                        ? AppColors.lightPrimary
                         : borderColor,
                   ),
                 ),
@@ -942,18 +949,28 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
-          const Divider(height: 16),
+          const Divider(height: 14),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
+                flex: 3,
                 child: _buildStatPair(
                   context,
                   label: 'رقم المملكة',
-                  value: p.kingdomNumber > 0 ? '#${p.kingdomNumber}' : '—',
+                  value: p.kingdomNumber > 0 ? '${p.kingdomNumber}' : '—',
                   textMuted: textMuted,
+                  valueFontSize: 15,
                 ),
               ),
+              Container(
+                width: 1,
+                height: 36,
+                margin: const EdgeInsets.symmetric(horizontal: 10),
+                color: borderColor,
+              ),
               Expanded(
+                flex: 6,
                 child: GestureDetector(
                   key: const Key('home_combat_power_double_tap'),
                   onDoubleTap: () => _showPowerQuickMenu(p),
@@ -962,6 +979,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     label: 'قوة القتال',
                     value: powerText,
                     textMuted: textMuted,
+                    valueColor: Theme.of(context).brightness == Brightness.dark
+                        ? AppColors.darkNumericText
+                        : AppColors.lightNumericText,
+                    valueFontSize: 22,
                   ),
                 ),
               ),
@@ -1258,7 +1279,14 @@ class _HomeScreenState extends State<HomeScreen> {
     required String label,
     required String value,
     required Color textMuted,
+    Color? valueColor,
+    double valueFontSize = 14,
   }) {
+    final baseStyle = AppTheme.numericStyle(
+      context,
+      fontSize: valueFontSize,
+      fontWeight: valueColor != null ? FontWeight.w800 : FontWeight.w600,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1266,12 +1294,15 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 2),
         Directionality(
           textDirection: TextDirection.ltr,
-          child: Text(
-            value,
-            style: AppTheme.numericStyle(
-              context,
-              fontSize: 14,
-              fontWeight: FontWeight.w400,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: valueColor != null
+                  ? baseStyle.copyWith(color: valueColor)
+                  : baseStyle,
             ),
           ),
         ),

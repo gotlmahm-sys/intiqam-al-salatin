@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/errors/unauthorized_operation_exception.dart';
+import '../../features/services/dynamic_war_tables_service.dart';
 import '../../rbac/models/rbac_models.dart';
 import '../../theme.dart';
 import '../../war/services/kingdom_protection_ranking_service.dart';
@@ -37,12 +40,28 @@ class _KingdomProtectionRankingPanelState
   bool _isLoading = true;
   String? _error;
   List<KingdomProtectionRankEntry> _entries = const [];
+  Timer? _countdownTimer;
+  final TextEditingController _searchCtrl = TextEditingController();
+  String? _selectedGroupId;
 
   @override
   void initState() {
     super.initState();
     _service = widget.service ?? KingdomProtectionRankingService();
     _load();
+    // تحديث العد التنازلي في الواجهة فقط كل ثانية دون أي كتابة في قاعدة البيانات
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _entries.isNotEmpty) {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    _searchCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -92,9 +111,11 @@ class _KingdomProtectionRankingPanelState
   }
 
   String _formatRemaining(Duration d) {
-    final h = d.inHours;
-    final m = d.inMinutes % 60;
-    return '$hس ${m.toString().padLeft(2, '0')}د';
+    final totalSec = d.inSeconds.clamp(0, 99999999);
+    final h = totalSec ~/ 3600;
+    final m = (totalSec % 3600) ~/ 60;
+    final s = totalSec % 60;
+    return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
   @override
@@ -204,11 +225,83 @@ class _KingdomProtectionRankingPanelState
                 style: TextStyle(fontSize: 12, color: Colors.grey),
               ),
             )
-          else
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _entries.length,
+          else ...[
+            Builder(
+              builder: (context) {
+                final groups = DynamicWarTablesService.instance.groups;
+                final q = _searchCtrl.text.trim().toLowerCase();
+                final selectedGrp = _selectedGroupId == null
+                    ? null
+                    : groups.where((g) => g.id == _selectedGroupId).firstOrNull;
+                final filtered = _entries.where((e) {
+                  if (q.isNotEmpty &&
+                      !e.displayName.toLowerCase().contains(q) &&
+                      !e.userId.toLowerCase().contains(q)) {
+                    return false;
+                  }
+                  if (selectedGrp != null &&
+                      !selectedGrp.memberNames.contains(e.displayName) &&
+                      !selectedGrp.memberNames.contains(e.userId)) {
+                    return false;
+                  }
+                  return true;
+                }).toList();
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: TextField(
+                            key: const Key('protection_search_field'),
+                            controller: _searchCtrl,
+                            onChanged: (_) => setState(() {}),
+                            decoration: const InputDecoration(
+                              hintText: 'بحث بالاسم أو المعرف...',
+                              prefixIcon: Icon(Icons.search, size: 18),
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        if (groups.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 2,
+                            child: DropdownButtonFormField<String?>(
+                              key: const Key('protection_group_filter_dd'),
+                              initialValue: _selectedGroupId,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'المجموعة',
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                              ),
+                              items: [
+                                const DropdownMenuItem<String?>(
+                                  value: null,
+                                  child: Text('الكل'),
+                                ),
+                                ...groups.map(
+                                  (g) => DropdownMenuItem<String?>(
+                                    value: g.id,
+                                    child: Text(g.name),
+                                  ),
+                                ),
+                              ],
+                              onChanged: (v) =>
+                                  setState(() => _selectedGroupId = v),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ListView.separated(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: filtered.length,
               separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (context, index) {
                 final item = _entries[index];
@@ -237,7 +330,8 @@ class _KingdomProtectionRankingPanelState
                           '${index + 1}',
                           style: const TextStyle(
                             fontSize: 12,
-                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF111827),
+                            fontWeight: FontWeight.w400,
                             fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         ),
@@ -261,6 +355,8 @@ class _KingdomProtectionRankingPanelState
                             '${_formatRemaining(rem)} • ${_formatUtcGmt24(item.expiresAtUtc!)}',
                             style: const TextStyle(
                               fontSize: 12,
+                              color: Color(0xFF111827),
+                              fontWeight: FontWeight.w400,
                               fontFeatures: [FontFeature.tabularFigures()],
                             ),
                           ),
@@ -289,6 +385,11 @@ class _KingdomProtectionRankingPanelState
                 );
               },
             ),
+                  ],
+                );
+              },
+            ),
+          ],
         ],
       ),
     );

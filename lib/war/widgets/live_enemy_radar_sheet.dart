@@ -1,7 +1,12 @@
+import '../../core/widgets/unified_arabic_number.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/services/supabase_auth_service.dart';
+import '../../kingdom/services/active_kingdom_service.dart';
+import '../../rbac/models/rbac_models.dart';
 import '../../theme.dart';
 import '../models/war_models.dart';
 import '../services/unified_war_service.dart';
@@ -17,7 +22,7 @@ class LiveEnemyRadarSheet extends StatefulWidget {
   final List<WarOpponentKingdom> opponents;
   final String actorUserId;
   final String actorName;
-  final ValueChanged<WarOpponentKingdom>? onOpponentUpdated;
+  final FutureOr<void> Function(WarOpponentKingdom)? onOpponentUpdated;
 
   const LiveEnemyRadarSheet({
     super.key,
@@ -68,28 +73,197 @@ class _LiveEnemyRadarSheetState extends State<LiveEnemyRadarSheet> {
     return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
-  Future<void> _launchOrRenewMarch(WarOpponentKingdom opp, {int? minutes}) async {
-    final durMin = minutes ?? widget.war.marchDefaultMinutes;
-    final name = opp.leaderName.trim().isNotEmpty
-        ? opp.leaderName.trim()
-        : 'مملكة #${opp.kingdomNumber}';
-    await _warSvc.launchMarch(
-      warId: widget.war.id,
-      kingdomNumber: widget.kingdomNumber,
-      senderUserId: widget.actorUserId,
-      senderName: widget.actorName,
-      targetName: name,
-      marchType: WarMarchType.rally,
-      duration: Duration(minutes: durMin),
-      isOpponentRally: true,
+  static const labels = {
+    'power': 'القوة',
+    'army': 'الجيش',
+    'resources': 'الموارد',
+    'speedups': 'التسريعات بالساعات',
+  };
+  bool get _hasMarchPermission {
+    final role = ActiveKingdomService.instance.activeRole ??
+        SupabaseAuthService.instance.currentSession.primaryRole;
+    if (role == AppRole.kingdomOwner || role == AppRole.coordinator) {
+      return true;
+    }
+    if (role == AppRole.assistantCoordinator) {
+      return widget.war.marchAllowedRoles.contains('assistant');
+    }
+    if (role == AppRole.player) {
+      return widget.war.marchAllowedRoles.contains('player');
+    }
+    return false;
+  }
+
+  Future<void> _estimate(WarOpponentKingdom opp) async {
+    if (!_hasMarchPermission) return;
+    final last = opp.estimates.lastOrNull;
+    final values = {
+      for (final k in labels.keys) k: (last?[k] as num?)?.toDouble(),
+    };
+    String name = opp.leaderName, source = '', group = opp.opponentGroup;
+    bool confirmed = false;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, refresh) => AlertDialog(
+          title: const Text('بيانات الخصم'),
+          content: SizedBox(
+            width: 370,
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  TextFormField(
+                    initialValue: name,
+                    decoration: const InputDecoration(labelText: 'اسم الخصم'),
+                    onChanged: (v) => refresh(() => name = v.trim()),
+                  ),
+                  TextFormField(
+                    initialValue: group,
+                    decoration: const InputDecoration(labelText: 'المجموعة'),
+                    onChanged: (v) => group = v.trim(),
+                  ),
+                  for (final e in labels.entries)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: UnifiedQuantityField(
+                        label: e.value,
+                        value: values[e.key],
+                        onChanged: (v) => refresh(() => values[e.key] = v),
+                      ),
+                    ),
+                  TextField(
+                    decoration: const InputDecoration(
+                      labelText: 'مصدر البيانات',
+                    ),
+                    onChanged: (v) => refresh(() => source = v.trim()),
+                  ),
+                  CheckboxListTile(
+                    title: const Text('القيم مؤكدة'),
+                    value: confirmed,
+                    onChanged: (v) => refresh(() => confirmed = v == true),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed:
+                  source.isEmpty ||
+                      name.isEmpty ||
+                      values['army'] != values['army']?.roundToDouble()
+                  ? null
+                  : () => Navigator.pop(ctx, true),
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
     );
-    if (mounted) setState(() {});
+    if (!mounted || ok != true) return;
+    await _save(
+      WarOpponentKingdom.fromMap({
+        ...opp.toMap(),
+        'leader_name': name,
+        'estimates': [
+          ...opp.estimates,
+          {
+            ...values,
+            'group': group,
+            'source': source,
+            'confirmed': confirmed,
+            'actor': widget.actorUserId,
+            'at': DateTime.now().toUtc().toIso8601String(),
+          },
+        ],
+      }),
+    );
+  }
+
+  String _query = '';
+  Future<void> _launchOrRenewMarch(WarOpponentKingdom opp) async {
+    final running = opp.marchStatus == MarchStatus.marching;
+    int? seconds;
+    final delta = await showDialog<int>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, refresh) => AlertDialog(
+          title: Text(running ? 'تعديل الوقت المتبقي' : 'بدء المسيرة'),
+          content: TextField(
+            autofocus: true,
+            textDirection: TextDirection.ltr,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'المدة بالثواني'),
+            onChanged: (v) => refresh(() => seconds = int.tryParse(v)),
+          ),
+          actions: [
+            if (!running)
+              TextButton(
+                onPressed: () =>
+                    Navigator.pop(ctx, widget.war.marchDefaultMinutes * 60),
+                child: Text('${widget.war.marchDefaultMinutes} دقائق'),
+              ),
+            if (running)
+              TextButton(
+                onPressed: (seconds ?? 0) > 0
+                    ? () => Navigator.pop(ctx, -seconds!)
+                    : null,
+                child: const Text('طرح'),
+              ),
+            FilledButton(
+              onPressed: (seconds ?? 0) > 0
+                  ? () => Navigator.pop(ctx, seconds)
+                  : null,
+              child: Text(running ? 'إضافة' : 'بدء'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || delta == null) return;
+    try {
+      final updated = opp.changeMarch(
+        now: _warSvc.currentServerUtc,
+        actor: widget.actorUserId,
+        seconds: delta,
+      );
+      await _save(updated);
+    } on ArgumentError {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تحقق من المدة ووقت الانتهاء')),
+        );
+      }
+    }
+  }
+
+  Future<void> _save(WarOpponentKingdom updated) async {
+    try {
+      await widget.onOpponentUpdated?.call(updated);
+      if (mounted) {
+        setState(() {
+          final idx = _opponents.indexWhere((o) => o.id == updated.id);
+          if (idx >= 0) _opponents[idx] = updated;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('تعذر حفظ التعديل')));
+      }
+    }
   }
 
   void _activateSuper(WarOpponentKingdom opp, int minutes) {
     final now = _warSvc.currentServerUtc;
     final currentEnd = _superEndsAt[opp.id];
-    final base = (currentEnd != null && currentEnd.isAfter(now)) ? currentEnd : now;
+    final base = (currentEnd != null && currentEnd.isAfter(now))
+        ? currentEnd
+        : now;
     final nextEnd = base.add(Duration(minutes: minutes));
     setState(() => _superEndsAt[opp.id] = nextEnd);
   }
@@ -104,23 +278,32 @@ class _LiveEnemyRadarSheetState extends State<LiveEnemyRadarSheet> {
       allianceTag: opp.allianceTag,
       initialTraits: opp.initialTraits,
       currentTraits: opp.currentTraits.copyWith(infantry: clamped),
+      estimates: opp.estimates,
+      marchHistory: opp.marchHistory,
       marchStatus: opp.marchStatus,
       marchDurationSeconds: opp.marchDurationSeconds,
       marchStartTime: opp.marchStartTime,
       marchArrivalTime: opp.marchArrivalTime,
       coordinatorNotes: opp.coordinatorNotes,
     );
-    setState(() {
-      final idx = _opponents.indexWhere((o) => o.id == opp.id);
-      if (idx >= 0) _opponents[idx] = updated;
-    });
-    widget.onOpponentUpdated?.call(updated);
+    _save(updated);
   }
 
   @override
   Widget build(BuildContext context) {
     final now = _warSvc.currentServerUtc;
-    final allMarches = _warSvc.getMarchesForWar(warId: widget.war.id);
+    final filtered = _opponents
+        .where(
+          (o) =>
+              o.opponentGroup.contains(_query) ||
+              o.leaderName.contains(_query) ||
+              o.kingdomNumber.toString().contains(_query),
+        )
+        .toList();
+    int order(WarOpponentKingdom o) => o.marchStatus == MarchStatus.marching
+        ? o.marchArrivalTime?.millisecondsSinceEpoch ?? 9007199254740991
+        : 9007199254740991;
+    filtered.sort((a, b) => order(a).compareTo(order(b)));
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -147,6 +330,15 @@ class _LiveEnemyRadarSheetState extends State<LiveEnemyRadarSheet> {
               ],
             ),
             const SizedBox(height: 8),
+            TextField(
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                labelText: 'الخصم أو المملكة أو المجموعة',
+              ),
+              onChanged: (v) => setState(() => _query = v.trim()),
+            ),
+            if (filtered.isEmpty && _opponents.isNotEmpty)
+              const Text('لا توجد نتائج'),
             if (_opponents.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 20),
@@ -160,31 +352,34 @@ class _LiveEnemyRadarSheetState extends State<LiveEnemyRadarSheet> {
               Flexible(
                 child: ListView.separated(
                   shrinkWrap: true,
-                  itemCount: _opponents.length,
+                  itemCount: filtered.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (_, idx) {
-                    final opp = _opponents[idx];
+                    final opp = filtered[idx];
                     final oppName = opp.leaderName.trim().isNotEmpty
                         ? opp.leaderName.trim()
                         : 'مملكة #${opp.kingdomNumber}';
 
                     // آخر مسيرة للخصم (تظل ظاهرة حتى عند 00:00:00 لإمكانية التجديد الفوري)
-                    final matchingMarches = allMarches
-                        .where((m) => m.isOpponentRally && m.targetName == oppName)
-                        .toList();
-                    final latestMarch =
-                        matchingMarches.isNotEmpty ? matchingMarches.first : null;
-                    final remainingSec = latestMarch != null
-                        ? latestMarch.expectedArrivalUtc.difference(now).inSeconds
-                        : -1;
+                    final latestMarch = opp.marchStatus == MarchStatus.marching
+                        ? opp.marchArrivalTime
+                        : null;
+                    final remainingSec = latestMarch == null
+                        ? -1
+                        : (latestMarch.difference(now).inMilliseconds / 1000)
+                              .ceil();
 
                     final String marchLabel;
                     final Color marchColor;
                     if (latestMarch == null) {
-                      marchLabel = 'لم يطلع';
+                      marchLabel = opp.marchStatus == MarchStatus.arrived
+                          ? 'وصول مؤكد'
+                          : opp.marchStatus == MarchStatus.recalled
+                          ? 'تم الاستدعاء'
+                          : 'لم ينطلق';
                       marchColor = Colors.grey;
                     } else if (remainingSec <= 0) {
-                      marchLabel = '00:00:00 • وصل';
+                      marchLabel = 'انتهى الوقت • بانتظار التأكيد';
                       marchColor = AppColors.statusWarning;
                     } else if (remainingSec <= 60) {
                       marchLabel = 'قرب يوصل (${_formatHms(remainingSec)})';
@@ -208,9 +403,11 @@ class _LiveEnemyRadarSheetState extends State<LiveEnemyRadarSheet> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
+                            Wrap(
+                              spacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                Expanded(
+                                SizedBox(
                                   child: Text(
                                     '$oppName (#${opp.kingdomNumber})',
                                     style: const TextStyle(
@@ -252,15 +449,58 @@ class _LiveEnemyRadarSheetState extends State<LiveEnemyRadarSheet> {
                                   ),
                                   onPressed: () => _launchOrRenewMarch(opp),
                                   child: Text(
-                                    latestMarch != null && remainingSec <= 0
-                                        ? 'تجديد'
-                                        : 'انطلاق',
+                                    latestMarch != null ? 'تعديل' : 'انطلاق',
                                     style: const TextStyle(fontSize: 11),
                                   ),
                                 ),
                               ],
                             ),
                             const SizedBox(height: 8),
+                            if (widget.onOpponentUpdated != null)
+                              TextButton.icon(
+                                onPressed: () => _estimate(opp),
+                                icon: const Icon(Icons.edit_outlined, size: 16),
+                                label: Text(
+                                  opp.opponentGroup.isEmpty
+                                      ? 'بيانات الخصم وتقديراته'
+                                      : 'تعديل • ${opp.opponentGroup}',
+                                ),
+                              ),
+                            if (opp.estimates.isNotEmpty)
+                              ExpansionTile(
+                                title: Text(
+                                  'سجل البيانات • ${opp.estimates.length}',
+                                ),
+                                children: [
+                                  for (final row in opp.estimates.reversed)
+                                    ListTile(
+                                      dense: true,
+                                      title: Text(
+                                        '${row["confirmed"] == true ? "مؤكد" : "تقديري"} • ${row["source"]}',
+                                      ),
+                                      subtitle: Text(
+                                        [
+                                          for (final e in labels.entries)
+                                            if (row[e.key] != null)
+                                              '${e.value} ${row[e.key]}',
+                                          row['actor'],
+                                          row['at'],
+                                        ].join(' • '),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            if (opp.marchHistory.isNotEmpty)
+                              ExpansionTile(
+                                title: const Text('سجل المسيرة UTC'),
+                                children: [
+                                  for (final line in opp.marchHistory.reversed)
+                                    Text(
+                                      line,
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                ],
+                              ),
                             Wrap(
                               spacing: 8,
                               runSpacing: 6,
@@ -284,14 +524,20 @@ class _LiveEnemyRadarSheetState extends State<LiveEnemyRadarSheet> {
                                     const SizedBox(width: 6),
                                     ActionChip(
                                       key: Key('radar_super_5m_${opp.id}'),
-                                      label: const Text('+5د', style: TextStyle(fontSize: 10)),
+                                      label: const Text(
+                                        '+5د',
+                                        style: TextStyle(fontSize: 10),
+                                      ),
                                       visualDensity: VisualDensity.compact,
                                       onPressed: () => _activateSuper(opp, 5),
                                     ),
                                     const SizedBox(width: 4),
                                     ActionChip(
                                       key: Key('radar_super_15m_${opp.id}'),
-                                      label: const Text('+15د', style: TextStyle(fontSize: 10)),
+                                      label: const Text(
+                                        '+15د',
+                                        style: TextStyle(fontSize: 10),
+                                      ),
                                       visualDensity: VisualDensity.compact,
                                       onPressed: () => _activateSuper(opp, 15),
                                     ),
@@ -315,21 +561,29 @@ class _LiveEnemyRadarSheetState extends State<LiveEnemyRadarSheet> {
                                     ),
                                     IconButton(
                                       key: Key('radar_trait_dec_${opp.id}'),
-                                      icon: const Icon(Icons.remove_circle_outline, size: 16),
+                                      icon: const Icon(
+                                        Icons.remove_circle_outline,
+                                        size: 16,
+                                      ),
                                       padding: EdgeInsets.zero,
                                       constraints: const BoxConstraints(),
                                       onPressed: traitVal > 0
-                                          ? () => _updateTraits(opp, traitVal - 1)
+                                          ? () =>
+                                                _updateTraits(opp, traitVal - 1)
                                           : null,
                                     ),
                                     const SizedBox(width: 4),
                                     IconButton(
                                       key: Key('radar_trait_inc_${opp.id}'),
-                                      icon: const Icon(Icons.add_circle_outline, size: 16),
+                                      icon: const Icon(
+                                        Icons.add_circle_outline,
+                                        size: 16,
+                                      ),
                                       padding: EdgeInsets.zero,
                                       constraints: const BoxConstraints(),
                                       onPressed: traitVal < 5
-                                          ? () => _updateTraits(opp, traitVal + 1)
+                                          ? () =>
+                                                _updateTraits(opp, traitVal + 1)
                                           : null,
                                     ),
                                   ],

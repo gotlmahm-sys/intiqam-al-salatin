@@ -1,5 +1,12 @@
+import '../../core/config/demo_mode_config.dart';
+import '../../core/services/demo_data_seed_service.dart';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../core/services/storage_scope_resolver.dart';
 
 import '../../auth/services/kingdom_approval_service.dart';
 import '../../auth/widgets/account_switcher_dialog.dart';
@@ -20,8 +27,10 @@ import '../../war/models/war_models.dart';
 import '../../war/screens/war_management_screen.dart';
 import '../../war/services/offline_first_war_repository.dart';
 import '../services/data_request_repository.dart';
+import '../widgets/coordinator_analytics_compare_panel.dart';
 import '../widgets/coordinator_data_requests_panel.dart';
 import '../widgets/coordinator_feature_overview_panel.dart';
+import '../widgets/coordinator_players_groups_panel.dart';
 import '../widgets/kingdom_protection_ranking_panel.dart';
 import 'dynamic_table_designer_screen.dart';
 import 'kingdom_stats_tables_screen.dart';
@@ -60,12 +69,65 @@ class _CoordinatorWorkspaceScreenState
   int _openRequestsCount = 0;
   int _pendingJoinCount = 0;
   List<({String userId, String name})> _kingdomPlayers = const [];
+  final Set<String> _delegatedAssistantPerms = {};
+  bool _loadingAssistantPerms = false;
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex.clamp(0, 3);
     _loadAttentionSummary();
+    _loadAssistantDelegation();
+  }
+
+  Future<void> _loadAssistantDelegation() async {
+    setState(() => _loadingAssistantPerms = true);
+    final kd = ActiveKingdomService.instance.activeKingdomNumber ?? 1205;
+    final prefs = await SharedPreferences.getInstance();
+    final key = StorageScopeResolver().buildKingdomKey(
+      'assistant_delegated_perms_v1',
+      kingdomNumber: kd,
+    );
+    final raw = prefs.getString(key);
+    _delegatedAssistantPerms.clear();
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        for (final item in (jsonDecode(raw) as List<dynamic>)) {
+          _delegatedAssistantPerms.add(item.toString());
+        }
+      } catch (_) {}
+    }
+    if (mounted) setState(() => _loadingAssistantPerms = false);
+  }
+
+  Future<void> _toggleAssistantDelegation(
+    AssistantPermission perm,
+    bool enabled,
+  ) async {
+    final activeRole =
+        ActiveKingdomService.instance.activeRole ??
+        SupabaseAuthService.instance.currentSession.primaryRole;
+    if (activeRole != AppRole.coordinator &&
+        activeRole != AppRole.kingdomOwner) {
+      return;
+    }
+    final kd = ActiveKingdomService.instance.activeKingdomNumber ?? 1205;
+    setState(() {
+      if (enabled) {
+        _delegatedAssistantPerms.add(perm.apiKey);
+      } else {
+        _delegatedAssistantPerms.remove(perm.apiKey);
+      }
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final key = StorageScopeResolver().buildKingdomKey(
+      'assistant_delegated_perms_v1',
+      kingdomNumber: kd,
+    );
+    await prefs.setString(
+      key,
+      jsonEncode(_delegatedAssistantPerms.toList()),
+    );
   }
 
   Future<void> _loadAttentionSummary() async {
@@ -82,7 +144,10 @@ class _CoordinatorWorkspaceScreenState
       );
 
       final loadedPlayers = <({String userId, String name})>[];
-      if (SupabaseConfig.isConfigured &&
+      if (DemoModeConfig.isEnabled && kingdomNumber==DemoModeConfig.demoKingdomNumber) {
+        loadedPlayers.addAll(await DemoDataSeedService.roster()); await DemoDataSeedService.restoreSharing(loadedPlayers);
+        await DynamicWarTablesService.instance.hydrate(warId:'',kingdomNumber:kingdomNumber);
+      } else if (SupabaseConfig.isConfigured &&
           SupabaseService.client != null &&
           kingdomId != null &&
           kingdomId.isNotEmpty) {
@@ -225,21 +290,6 @@ class _CoordinatorWorkspaceScreenState
                     selectedIndex: _currentIndex,
                     onDestinationSelected: _selectTab,
                     labelType: NavigationRailLabelType.all,
-                    leading: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: IconButton(
-                        tooltip: widget.isDarkMode
-                            ? 'الوضع الفاتح'
-                            : 'الوضع الداكن',
-                        icon: Icon(
-                          widget.isDarkMode
-                              ? Icons.light_mode_outlined
-                              : Icons.dark_mode_outlined,
-                          size: 20,
-                        ),
-                        onPressed: widget.onToggleTheme,
-                      ),
-                    ),
                     destinations: const [
                       NavigationRailDestination(
                         icon: Icon(Icons.dashboard_outlined),
@@ -340,6 +390,21 @@ class _CoordinatorWorkspaceScreenState
                   padding: const EdgeInsets.all(14),
                   child: Column(
                     children: [
+                      CoordinatorPlayersGroupsPanel(
+                        coordinatorUserId: session.userId.isNotEmpty
+                            ? session.userId
+                            : 'coordinator',
+                        coordinatorRole: ActiveKingdomService.instance.activeRole ??
+                            session.primaryRole,
+                        kingdomNumber: kingdomNumber,
+                        players: _kingdomPlayers,
+                      ),
+                      const SizedBox(height: 14),
+                      CoordinatorAnalyticsComparePanel(
+                        kingdomNumber: kingdomNumber,
+                        players: _kingdomPlayers,
+                      ),
+                      const SizedBox(height: 14),
                       KingdomProtectionRankingPanel(
                         viewerUserId: session.userId.isNotEmpty
                             ? session.userId
@@ -393,6 +458,11 @@ class _CoordinatorWorkspaceScreenState
     final cardBg = isDark ? AppColors.darkSurface : AppColors.lightSurface;
     final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
     final textMuted = isDark ? const Color(0xFF909BB0) : const Color(0xFF64748B);
+    final activeRole =
+        ActiveKingdomService.instance.activeRole ??
+        SupabaseAuthService.instance.currentSession.primaryRole;
+    final canDelegate =
+        activeRole == AppRole.coordinator || activeRole == AppRole.kingdomOwner;
 
     return Scaffold(
       appBar: PlatformTopHeader(
@@ -424,29 +494,42 @@ class _CoordinatorWorkspaceScreenState
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'المساعد يعمل ضمن الصلاحيات المفوضة فقط، ولا يملك صلاحية إنشاء الحروب أو إدارتها (canManageWar = false) ويُمنع تنفيذها على مستوى الخدمة.',
+                  canDelegate
+                      ? 'يمكنك تفعيل أو سحب الصلاحيات المفوضة للمساعدين هنا. المساعد لا يملك إدارة الحرب كاملة تلقائياً.'
+                      : 'عرض للقراءة فقط: تفويض الصلاحيات حصري للمنسق أو قائد المملكة.',
                   style: TextStyle(fontSize: 12, color: textMuted),
                 ),
                 const Divider(height: 20),
-                ...AssistantPermission.values.map(
-                  (perm) => ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      Icons.verified_user_outlined,
-                      size: 18,
-                      color: theme.colorScheme.primary,
-                    ),
-                    title: Text(
-                      perm.titleArabic,
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text(
-                      'المفتاح: ${perm.apiKey}',
-                      style: TextStyle(fontSize: 11, color: textMuted),
-                    ),
+                if (_loadingAssistantPerms)
+                  const Center(child: CircularProgressIndicator(strokeWidth: 2))
+                else
+                  ...AssistantPermission.values.map(
+                    (perm) => Material(type:MaterialType.transparency,child:SwitchListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      key: Key('assistant_perm_switch_${perm.apiKey}'),
+                      secondary: Icon(
+                        Icons.verified_user_outlined,
+                        size: 18,
+                        color: theme.colorScheme.primary,
+                      ),
+                      title: Text(
+                        perm.titleArabic,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'المفتاح: ${perm.apiKey}',
+                        style: TextStyle(fontSize: 11, color: textMuted),
+                      ),
+                      value: _delegatedAssistantPerms.contains(perm.apiKey),
+                      onChanged: canDelegate
+                          ? (val) => _toggleAssistantDelegation(perm, val)
+                          : null,
+                    )),
                   ),
-                ),
               ],
             ),
           ),
@@ -657,6 +740,42 @@ class _CoordinatorWorkspaceScreenState
                 borderColor: borderColor,
                 textMuted: textMuted,
               ),
+              _buildActionTile(
+                icon: Icons.analytics_outlined,
+                title: 'الإحصائيات والمقارنة',
+                subtitle: 'التغيرات الزمنية ومقارنة اللاعبين والمجموعات',
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => KingdomStatsTablesScreen(
+                        onToggleTheme: widget.onToggleTheme,
+                        isDarkMode: widget.isDarkMode,
+                      ),
+                    ),
+                  );
+                },
+                cardBg: cardBg,
+                borderColor: borderColor,
+                textMuted: textMuted,
+              ),
+              _buildActionTile(
+                icon: Icons.security_outlined,
+                title: 'الترتيب والحماية ومضاد التجسس',
+                subtitle: 'الترتيب المصرح به ومراقبة الدرع بتوقيت UTC',
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => KingdomStatsTablesScreen(
+                        onToggleTheme: widget.onToggleTheme,
+                        isDarkMode: widget.isDarkMode,
+                      ),
+                    ),
+                  );
+                },
+                cardBg: cardBg,
+                borderColor: borderColor,
+                textMuted: textMuted,
+              ),
             ];
 
             return Center(
@@ -668,6 +787,49 @@ class _CoordinatorWorkspaceScreenState
                   padding: const EdgeInsets.all(16),
                   children: [
                     const KingdomSelectorWidget(),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        Chip(
+                          key: const Key('coord_summary_players_chip'),
+                          label: Text(
+                            'اللاعبون: ${_kingdomPlayers.length}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w400,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                              color: AppColors.lightNumericText,
+                            ),
+                          ),
+                        ),
+                        Chip(
+                          key: const Key('coord_summary_groups_chip'),
+                          label: Text(
+                            'المجموعات: ${DynamicWarTablesService.instance.groups.length}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w400,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                              color: AppColors.lightNumericText,
+                            ),
+                          ),
+                        ),
+                        Chip(
+                          key: const Key('coord_summary_requests_chip'),
+                          label: Text(
+                            'الطلبات النشطة: $_openRequestsCount',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w400,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                              color: AppColors.lightNumericText,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 14),
                     Text(
                       isDesktop
@@ -709,6 +871,15 @@ class _CoordinatorWorkspaceScreenState
                                     Expanded(child: actionTiles[2]),
                                     const SizedBox(width: 10),
                                     Expanded(child: actionTiles[3]),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(child: actionTiles[4]),
+                                    const SizedBox(width: 10),
+                                    Expanded(child: actionTiles[5]),
                                   ],
                                 ),
                               ],

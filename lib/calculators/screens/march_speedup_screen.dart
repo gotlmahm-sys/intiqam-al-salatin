@@ -686,7 +686,7 @@ class _MarchSpeedupScreenState extends State<MarchSpeedupScreen> {
                                     child: Text(
                                       MarchSpeedupCalculatorEngine.formatDuration(sol.finalSeconds),
                                       key: const Key('march_reverse_final_time'),
-                                      style: AppTheme.numericStyle(context, fontSize: 14, fontWeight: FontWeight.w700),
+                                      style: AppTheme.numericStyle(context, fontSize: 14, fontWeight: FontWeight.w400),
                                     ),
                                   ),
                                 ],
@@ -705,7 +705,12 @@ class _MarchSpeedupScreenState extends State<MarchSpeedupScreen> {
                                     child: Text(
                                       '50%: ${sol.count50}',
                                       key: const Key('march_reverse_count_50'),
-                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.statusDanger),
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w400,
+                                        color: Color(0xFF111827),
+                                        fontFeatures: [FontFeature.tabularFigures()],
+                                      ),
                                     ),
                                   ),
                                   Container(
@@ -717,7 +722,12 @@ class _MarchSpeedupScreenState extends State<MarchSpeedupScreen> {
                                     child: Text(
                                       '25%: ${sol.count25}',
                                       key: const Key('march_reverse_count_25'),
-                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.lightPrimary),
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w400,
+                                        color: Color(0xFF111827),
+                                        fontFeatures: [FontFeature.tabularFigures()],
+                                      ),
                                     ),
                                   ),
                                   Text(
@@ -854,7 +864,13 @@ class _MarchSpeedupScreenState extends State<MarchSpeedupScreen> {
                 child: TextField(
                   key: Key('${keyPrefix}_h'),
                   controller: hCtrl,
+                  textDirection: TextDirection.ltr,
                   keyboardType: TextInputType.number,
+                  style: const TextStyle(
+                    color: Color(0xFF111827),
+                    fontWeight: FontWeight.w400,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
                   decoration: const InputDecoration(
                     labelText: 'ساعة',
                     isDense: true,
@@ -868,7 +884,13 @@ class _MarchSpeedupScreenState extends State<MarchSpeedupScreen> {
                 child: TextField(
                   key: Key('${keyPrefix}_m'),
                   controller: mCtrl,
+                  textDirection: TextDirection.ltr,
                   keyboardType: TextInputType.number,
+                  style: const TextStyle(
+                    color: Color(0xFF111827),
+                    fontWeight: FontWeight.w400,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
                   decoration: const InputDecoration(
                     labelText: 'دقيقة',
                     isDense: true,
@@ -882,7 +904,13 @@ class _MarchSpeedupScreenState extends State<MarchSpeedupScreen> {
                 child: TextField(
                   key: Key('${keyPrefix}_s'),
                   controller: sCtrl,
+                  textDirection: TextDirection.ltr,
                   keyboardType: TextInputType.number,
+                  style: const TextStyle(
+                    color: Color(0xFF111827),
+                    fontWeight: FontWeight.w400,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
                   decoration: const InputDecoration(
                     labelText: 'ثانية',
                     isDense: true,

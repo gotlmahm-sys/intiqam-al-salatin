@@ -1150,6 +1150,29 @@ Widget _buildArmyOverviewTab(
                     icon: const Icon(Icons.vpn_key_outlined, size: 16),
                     label: const Text('إصدار دعوة عضو'),
                   ),
+                  OutlinedButton.icon(
+                    key: const Key('ko_co_owners_btn'),
+                    onPressed: () {
+                      showDialog<void>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: Text('قادة المملكة #$_effectiveKingdom'),
+                          content: const Text(
+                            'يدعم النظام تعدد قادة المملكة عبر عضويات الدور (kingdom_owner) مع تسجيل كل صلاحية وإجراء في سجل التدقيق دون تجاوز خصوصية اللاعب.',
+                            style: TextStyle(fontSize: 13),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx),
+                              child: const Text('إغلاق'),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.supervisor_account_outlined, size: 16),
+                    label: const Text('قادة المملكة'),
+                  ),
                 ],
               ),
             ],

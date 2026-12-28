@@ -1,0 +1,97 @@
+{
+  "tables": [
+    {
+      "id": "exp_text_guide_sample",
+      "name": "[تجريبي] شرح نصي لآلية تفعيل ميزة",
+      "description": "مثال تجريبي لمعلومة نصية فقط",
+      "category": "أقسام التطوير",
+      "table_type": "textGuide",
+      "source": "حبوب النور",
+      "source_id": "src_haboub_alnoor",
+      "owner_or_expert_name": "حبوب النور",
+      "status": "draft",
+      "usable_in_calculations": false,
+      "text_body": "[نص تجريبي] يوضح خطوات المراجعة قبل التفعيل دون أي تكاليف مخترعة.",
+      "original_text": "Sample original guide text",
+      "translated_text": "[نص تجريبي] يوضح خطوات المراجعة قبل التفعيل.",
+      "original_image_ref": "img_sample_001.png",
+      "columns": [],
+      "rows": []
+    },
+    {
+      "id": "exp_evo_cost_sample",
+      "name": "[تجريبي] جدول تكاليف تطوير بمادة واحدة",
+      "description": "مثال تجريبي لجدول تكاليف تطوير",
+      "category": "أقسام التطوير",
+      "table_type": "evolutionCost",
+      "source": "عيوش",
+      "source_id": "src_ayoush",
+      "owner_or_expert_name": "عيوش",
+      "status": "draft",
+      "usable_in_calculations": true,
+      "original_image_ref": "img_sample_002.png",
+      "uncertain_cells": ["r2:col_mat_a"],
+      "columns": [
+        {
+          "column_key": "col_level",
+          "name": "المستوى",
+          "data_type": "level",
+          "role_in_calculation": "levelOrTier"
+        },
+        {
+          "column_key": "col_mat_a",
+          "name": "مادة تجريبية أ",
+          "data_type": "integer",
+          "unit": "قطعة",
+          "summable": true,
+          "calculable": true,
+          "linked_bag_item_key": "sample_mat_a",
+          "role_in_calculation": "cost"
+        }
+      ],
+      "rows": [
+        { "id": "r1", "order": 1, "cells": { "col_level": 1, "col_mat_a": 100 } },
+        { "id": "r2", "order": 2, "cells": { "col_level": 2, "col_mat_a": null } }
+      ]
+    },
+    {
+      "id": "exp_mixed_sample",
+      "name": "[تجريبي] جدول مختلط (نسب وملاحظات)",
+      "table_type": "mixed",
+      "source": "أمولة",
+      "source_id": "src_amoula",
+      "owner_or_expert_name": "أمولة",
+      "status": "draft",
+      "usable_in_calculations": false,
+      "original_image_ref": "img_sample_003.png",
+      "columns": [
+        { "column_key": "col_tier", "name": "الرتبة", "data_type": "tier" },
+        { "column_key": "col_pct", "name": "النسبة", "data_type": "percentage", "unit": "%" },
+        { "column_key": "col_note", "name": "ملاحظة", "data_type": "text" }
+      ],
+      "rows": [
+        { "id": "m1", "order": 1, "cells": { "col_tier": "تجريبي 1", "col_pct": 12.5, "col_note": "شرط تجريبي" } }
+      ]
+    },
+    {
+      "id": "exp_multi_cond_sample",
+      "name": "[تجريبي] جدول متعدد المواد والشروط",
+      "table_type": "evolutionCost",
+      "source": "ملك",
+      "source_id": "src_malak",
+      "owner_or_expert_name": "ملك",
+      "status": "draft",
+      "usable_in_calculations": true,
+      "original_image_ref": "img_sample_004.png",
+      "columns": [
+        { "column_key": "col_lvl", "name": "المستوى", "data_type": "level", "role_in_calculation": "levelOrTier" },
+        { "column_key": "col_mat_1", "name": "مادة 1 (تجريبي)", "data_type": "integer", "unit": "قطعة", "linked_bag_item_key": "sample_mat_1", "role_in_calculation": "cost" },
+        { "column_key": "col_mat_2", "name": "مادة 2 (تجريبي)", "data_type": "integer", "unit": "حجر", "linked_bag_item_key": "sample_mat_2", "role_in_calculation": "cost" },
+        { "column_key": "col_cond", "name": "الشرط", "data_type": "conditionalReq", "role_in_calculation": "condition" }
+      ],
+      "rows": [
+        { "id": "mc1", "order": 1, "cells": { "col_lvl": 5, "col_mat_1": 50, "col_mat_2": 0, "col_cond": "مستوى تجريبي 4" } }
+      ]
+    }
+  ]
+}

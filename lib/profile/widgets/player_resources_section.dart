@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/widgets/app_state_view.dart';
 import '../../core/widgets/keyboard_accessory_bar.dart';
+import '../../core/widgets/unified_form_fields.dart';
 import '../../theme.dart';
 import '../models/player_profile.dart';
 import '../models/player_profile_preferences.dart';
@@ -766,7 +767,7 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // 1. أعلى الشاشة: إعدادات | السجل | مسح الإدخالات
+                        // 1. أعلى الشاشة: الإعدادات | التصفير (السجل داخل الإحصائيات الموحدة)
                         Wrap(
                           spacing: 8,
                           runSpacing: 8,
@@ -779,28 +780,7 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
                                 size: 16,
                               ),
                               label: const Text(
-                                'إعدادات التخصيص',
-                                style: TextStyle(fontSize: 12),
-                              ),
-                            ),
-                            OutlinedButton.icon(
-                              key: const Key('resources_history_btn'),
-                              onPressed: () {
-                                setState(() {
-                                  _historyExpanded = !_historyExpanded;
-                                  if (!_historyExpanded) {
-                                    _selectedHistoryEntry = null;
-                                  }
-                                });
-                              },
-                              icon: Icon(
-                                _historyExpanded
-                                    ? Icons.expand_less
-                                    : Icons.history,
-                                size: 16,
-                              ),
-                              label: const Text(
-                                'السجل',
+                                'الإعدادات',
                                 style: TextStyle(fontSize: 12),
                               ),
                             ),
@@ -823,33 +803,19 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
                           _buildHistoricalSummaryBanner(_selectedHistoryEntry!),
                         const SizedBox(height: 10),
 
-                        // 2. إدخالات الموارد في بطاقات منفصلة بوضوح
+                        // 2. جدول الموارد الموحد القابل للإدخال المباشر (المورد | المباشر | الحقيبة | الإجمالي)
                         _buildCompactResourcesInputTable(context),
                         const SizedBox(height: 12),
 
-                        // 3. ملخص الموارد في موضعه المعتمد أسفل المدخلات
-                        const CompactSectionHeader(
-                          title: 'ملخص الموارد',
-                        ),
-                        _buildLiveResourcesSummaryTable(),
-                        const SizedBox(height: 12),
-
-                        // 4. زر الحفظ في آخر القسم
-                        FilledButton.icon(
+                        // 3. زر الحفظ في آخر القسم
+                        UnifiedSaveConfirmButton(
                           key: const Key('save_resources_btn'),
+                          label: 'حفظ التعديلات',
+                          isLoading: widget.isSaving,
+                          fullWidth: false,
                           onPressed: widget.isSaving
                               ? null
                               : _handleSaveResources,
-                          icon: widget.isSaving
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(Icons.save_outlined, size: 18),
-                          label: const Text('حفظ'),
                         ),
                         if (widget.footer != null) ...[
                           const SizedBox(height: 12),
@@ -1019,6 +985,9 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
   Widget _buildCompactResourcesInputTable(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final border = isDark ? AppColors.darkBorder : AppColors.lightBorder;
+    final surface = isDark ? AppColors.darkSurface : AppColors.lightSurface;
+    final headerBg = isDark ? AppColors.darkSurfaceSubtle : AppColors.lightPrimary;
+    final headerText = isDark ? AppColors.darkTextPrimary : Colors.white;
     final numColor = isDark
         ? AppColors.darkNumericText
         : AppColors.lightNumericText;
@@ -1026,156 +995,155 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
         .where((r) => !_hiddenResources.contains(r.key))
         .toList();
 
-    Widget buildMultChip(ApprovedResourceDef r, String multLabel) {
-      return InkWell(
-        key: Key('res_mult_label_${r.key}'),
-        onTap: () => _showSingleResourceMultiplierDialog(r),
-        borderRadius: BorderRadius.circular(6),
-        child: Container(
-          margin: const EdgeInsets.all(4),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurface : Colors.white,
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: border),
+    Widget buildInlineCellInput({
+      required Key key,
+      required TextEditingController controller,
+      required FocusNode? focusNode,
+    }) {
+      return Directionality(
+        textDirection: TextDirection.ltr,
+        child: TextField(
+          key: key,
+          controller: controller,
+          focusNode: focusNode,
+          textAlign: TextAlign.center,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [SingleDecimalTextInputFormatter()],
+          onChanged: (_) => setState(() {}),
+          style: TextStyle(
+            fontFamily: AppTheme.fontFamily,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+            color: numColor,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
-          child: Text(
-            multLabel,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: numColor,
-            ),
+          decoration: const InputDecoration(
+            isDense: true,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            filled: false,
+            contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 10),
           ),
         ),
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final r in visibleResources)
-          Builder(
-            builder: (_) {
-              final modeKey = _activeModes[r.key] ?? '1';
-              final factor = ResourceMultiplierPreset.factorForMode(modeKey);
-              final multLabel = ResourceMultiplierPreset.labelForMode(modeKey);
-              final dVal =
-                  DecimalInputParser.parse(_directCtrls[r.key]!.text) ?? 0.0;
-              final bVal =
-                  DecimalInputParser.parse(_bagCtrls[r.key]!.text) ?? 0.0;
-              final hasAny =
-                  _directCtrls[r.key]!.text.trim().isNotEmpty ||
-                  _bagCtrls[r.key]!.text.trim().isNotEmpty;
-              final rowTotal = (dVal + bVal) * factor;
-              final rowTotalStr = hasAny
-                  ? DecimalInputParser.formatWithSeparators(rowTotal)
-                  : '—';
-
-              final isAntidote = r.key == 'antidote';
-              return Card(
-                margin: const EdgeInsets.only(bottom: 10),
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // [ اسم المورد | المضاعف المستخدم | الإجمالي اللحظي ]
-                      Row(
-                        children: [
-                          Text(
-                            r.label,
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          buildMultChip(r, multLabel),
-                          const Spacer(),
-                          Directionality(
-                            textDirection: TextDirection.ltr,
-                            child: Text(
-                              rowTotalStr,
-                              key: Key('res_row_total_${r.key}'),
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                color: numColor,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      if (isAntidote)
-                        // الترياق: 3 خانات متجاورة (مباشر | حقيبة | أسطوري)
-                        Row(
-                          children: [
-                            Expanded(
-                              child: UnifiedDecimalField(
-                                key: Key('res_direct_${r.key}'),
-                                labelText: 'مباشر',
-                                controller: _directCtrls[r.key]!,
-                                focusNode: _directFocus[r.key],
-                                onValidChanged: (_) => setState(() {}),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: UnifiedDecimalField(
-                                key: Key('res_bag_${r.key}'),
-                                labelText: 'حقيبة',
-                                controller: _bagCtrls[r.key]!,
-                                focusNode: _bagFocus[r.key],
-                                onValidChanged: (_) => setState(() {}),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: UnifiedDecimalField(
-                                key: const Key('res_antidote_legendary'),
-                                labelText: 'أسطوري',
-                                controller: _antidoteLegendaryCtrl,
-                                onValidChanged: (_) => setState(() {}),
-                              ),
-                            ),
-                          ],
-                        )
-                      else
-                        // بقية الموارد: [ المباشر | الحقيبة ] أفقياً
-                        Row(
-                          children: [
-                            Expanded(
-                              child: UnifiedDecimalField(
-                                key: Key('res_direct_${r.key}'),
-                                labelText: 'المباشر',
-                                controller: _directCtrls[r.key]!,
-                                focusNode: _directFocus[r.key],
-                                onValidChanged: (_) => setState(() {}),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: UnifiedDecimalField(
-                                key: Key('res_bag_${r.key}'),
-                                labelText: 'الحقيبة',
-                                controller: _bagCtrls[r.key]!,
-                                focusNode: _bagFocus[r.key],
-                                onValidChanged: (_) => setState(() {}),
-                              ),
-                            ),
-                          ],
-                        ),
-                    ],
+    return Container(
+      key: const Key('resources_unified_input_table'),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Table(
+        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+        border: TableBorder(
+          horizontalInside: BorderSide(color: border, width: 1),
+          verticalInside: BorderSide(color: border, width: 1),
+        ),
+        columnWidths: const {
+          0: FlexColumnWidth(1.15),
+          1: FlexColumnWidth(1.35),
+          2: FlexColumnWidth(1.35),
+          3: FlexColumnWidth(1.35),
+        },
+        children: [
+          TableRow(
+            decoration: BoxDecoration(color: headerBg),
+            children: [
+              for (final title in const ['المورد', 'المباشر', 'الحقيبة', 'الإجمالي'])
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+                  child: Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: headerText,
+                    ),
                   ),
                 ),
-              );
-            },
+            ],
           ),
+          for (final r in visibleResources)
+            _buildResourceInputRow(
+              r: r,
+              numColor: numColor,
+              buildInlineCellInput: buildInlineCellInput,
+            ),
+        ],
+      ),
+    );
+  }
+
+  TableRow _buildResourceInputRow({
+    required ApprovedResourceDef r,
+    required Color numColor,
+    required Widget Function({
+      required Key key,
+      required TextEditingController controller,
+      required FocusNode? focusNode,
+    }) buildInlineCellInput,
+  }) {
+    final modeKey = _activeModes[r.key] ?? '1';
+    final factor = ResourceMultiplierPreset.factorForMode(modeKey);
+    final dVal = DecimalInputParser.parse(_directCtrls[r.key]!.text) ?? 0.0;
+    final bVal = DecimalInputParser.parse(_bagCtrls[r.key]!.text) ?? 0.0;
+    final hasAny =
+        _directCtrls[r.key]!.text.trim().isNotEmpty ||
+        _bagCtrls[r.key]!.text.trim().isNotEmpty;
+    final rowTotal = (dVal + bVal) * factor;
+    final rowTotalStr = hasAny ? formatNumberReadable(rowTotal) : '—';
+
+    return TableRow(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          child: Text(
+            r.label,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        buildInlineCellInput(
+          key: Key('res_direct_${r.key}'),
+          controller: _directCtrls[r.key]!,
+          focusNode: _directFocus[r.key],
+        ),
+        buildInlineCellInput(
+          key: Key('res_bag_${r.key}'),
+          controller: _bagCtrls[r.key]!,
+          focusNode: _bagFocus[r.key],
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Text(
+              rowTotalStr,
+              key: Key('res_row_total_${r.key}'),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: numColor,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }

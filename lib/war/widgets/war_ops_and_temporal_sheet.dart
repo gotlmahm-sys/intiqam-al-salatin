@@ -1,3 +1,5 @@
+import '../../features/services/dynamic_war_tables_service.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/unified_arabic_number.dart';
@@ -9,6 +11,7 @@ import '../services/war_operations_hub_service.dart';
 /// نافذة غرفة العمليات والتخصيص الزمني وإعداد حقول الحرب للمنسق (3C-3)
 class WarOpsAndTemporalSheet extends StatefulWidget {
   final WarEntity war;
+  final List<WarOpponentKingdom> opponents;
   final List<WarParticipant> participants;
   final List<WarEntry> entries;
   final bool canManageWar;
@@ -16,6 +19,7 @@ class WarOpsAndTemporalSheet extends StatefulWidget {
   const WarOpsAndTemporalSheet({
     super.key,
     required this.war,
+    this.opponents = const [],
     required this.participants,
     required this.entries,
     required this.canManageWar,
@@ -28,6 +32,10 @@ class WarOpsAndTemporalSheet extends StatefulWidget {
 class _WarOpsAndTemporalSheetState extends State<WarOpsAndTemporalSheet> {
   List<WarFieldConfig> _fields = [];
   List<WarTacticalOrder> _orders = [];
+  String _scope = 'all', _enemyField = 'army';
+  bool get _enemy => _scope.startsWith('enemy:');
+  DateTime? _last;
+  String _confidence = '';
   String _selectedRange = 'last1h';
   String _selectedFieldKey = 'resources_wheat';
   List<WarNoChangeConfirmation> confirmations = [];
@@ -55,6 +63,12 @@ class _WarOpsAndTemporalSheetState extends State<WarOpsAndTemporalSheet> {
     if (!mounted) return;
     setState(() {
       _fields = cfg;
+      if (!cfg.any(
+            (f) => f.includeInStats && f.fieldKey == _selectedFieldKey,
+          ) &&
+          cfg.any((f) => f.includeInStats)) {
+        _selectedFieldKey = cfg.firstWhere((f) => f.includeInStats).fieldKey;
+      }
       _orders = orders;
       _loading = false;
     });
@@ -76,9 +90,53 @@ class _WarOpsAndTemporalSheetState extends State<WarOpsAndTemporalSheet> {
   }
 
   WarTemporalStatResult _computeTemporalStats() {
-    final nowUtc = DateTime.now().toUtc();
+    final nowUtc =
+        (widget.war.status == WarStatus.archived ||
+            widget.war.status == WarStatus.finished)
+        ? widget.war.endTime?.toUtc() ?? DateTime.now().toUtc()
+        : DateTime.now().toUtc();
     final startUtc = _rangeStartUtc(nowUtc);
-    final playerIds = widget.participants.map((p) => p.playerId).toList();
+    final group = DynamicWarTablesService.instance.groups
+        .where((g) => 'group:${g.id}' == _scope)
+        .firstOrNull;
+    final playerIds = widget.participants
+        .where(
+          (p) =>
+              _scope == 'all' ||
+              _scope == 'player:${p.playerId}' ||
+              group?.memberNames.contains(p.playerId) == true ||
+              group?.memberNames.contains(p.playerName) == true,
+        )
+        .map((p) => p.playerId)
+        .toList();
+    _last = null;
+    if (_enemy) {
+      final o = widget.opponents.firstWhere((o) => 'enemy:${o.id}' == _scope);
+      final points = <WarTemporalSample>[];
+      for (final r in o.estimates) {
+        final value = r[_enemyField];
+        final at = DateTime.tryParse(r['at']?.toString() ?? '');
+        if (value is! num || at == null || at.isAfter(nowUtc)) continue;
+        _last = at;
+        _confidence = r['confirmed'] == true ? 'مؤكد' : 'تقديري';
+        points.add(
+          WarTemporalSample(
+            playerId: o.id,
+            fieldKey: _enemyField,
+            timestampUtc: at,
+            value: value.toDouble(),
+            eventType: WarTemporalEventType.observation,
+          ),
+        );
+      }
+      return WarTemporalAnalyticsEngine.analyze(
+        fieldKey: _enemyField,
+        scopedPlayerIds: [o.id],
+        samples: points,
+        rangeStartUtc: startUtc,
+        rangeEndUtc: nowUtc,
+      );
+    }
     final samples = <WarTemporalSample>[];
     for (final e in widget.entries) {
       if (!e.isApproved && e.reviewStatus != EntryReviewStatus.approved) {
@@ -88,6 +146,10 @@ class _WarOpsAndTemporalSheetState extends State<WarOpsAndTemporalSheet> {
       if (values is! Map) continue;
       final val = values[_selectedFieldKey];
       if (val is! num || !val.isFinite || val < 0) continue;
+      if (!playerIds.contains(e.playerId)) continue;
+      if (_last == null || e.recordedAt.isAfter(_last!)) {
+        _last = e.recordedAt.toUtc();
+      }
       samples.add(
         WarTemporalSample(
           playerId: e.playerId,
@@ -189,25 +251,82 @@ class _WarOpsAndTemporalSheetState extends State<WarOpsAndTemporalSheet> {
                       ),
                       const SizedBox(height: 8),
                       DropdownButtonFormField<String>(
-                        initialValue: _selectedFieldKey,
+                        initialValue: _scope,
+                        isExpanded: true,
                         decoration: const InputDecoration(
-                          labelText: 'الحقل المطلوب تحليله',
-                          border: OutlineInputBorder(),
-                          isDense: true,
+                          labelText: 'نطاق التحليل',
                         ),
                         items: [
-                          for (final f in _fields.where(
-                            (f) => f.includeInStats,
-                          ))
+                          const DropdownMenuItem(
+                            value: 'all',
+                            child: Text('المملكة'),
+                          ),
+                          for (final p in widget.participants)
                             DropdownMenuItem(
-                              value: f.fieldKey,
-                              child: Text(f.labelArabic),
+                              value: 'player:${p.playerId}',
+                              child: Text(p.playerName),
+                            ),
+                          for (final g
+                              in DynamicWarTablesService.instance.groups.where(
+                                (g) =>
+                                    g.sideType == DynamicTableType.kingdom &&
+                                    (g.warId == widget.war.id ||
+                                        g.warId ==
+                                            'kingdom_${widget.war.kingdomNumber}'),
+                              ))
+                            DropdownMenuItem(
+                              value: 'group:${g.id}',
+                              child: Text('مجموعة • ${g.name}'),
+                            ),
+                          for (final o in widget.opponents)
+                            DropdownMenuItem(
+                              value: 'enemy:${o.id}',
+                              child: Text('خصم • ${o.leaderName}'),
                             ),
                         ],
-                        onChanged: (v) {
-                          if (v != null) setState(() => _selectedFieldKey = v);
-                        },
+                        onChanged: (v) => setState(() => _scope = v!),
                       ),
+                      if (_enemy)
+                        DropdownButtonFormField<String>(
+                          key: const Key('enemy_field'),
+                          initialValue: _enemyField,
+                          items: [
+                            for (final e in const {
+                              'army': 'الجيش',
+                              'power': 'القوة',
+                              'resources': 'الموارد',
+                              'speedups': 'التسريعات',
+                            }.entries)
+                              DropdownMenuItem(
+                                value: e.key,
+                                child: Text(e.value),
+                              ),
+                          ],
+                          onChanged: (v) => setState(() => _enemyField = v!),
+                        )
+                      else
+                        DropdownButtonFormField<String>(
+                          initialValue: _selectedFieldKey,
+                          decoration: const InputDecoration(
+                            labelText: 'الحقل المطلوب تحليله',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                          items: [
+                            for (final f in _fields.where(
+                              (f) => f.includeInStats,
+                            ))
+                              DropdownMenuItem(
+                                value: f.fieldKey,
+                                child: Text(f.labelArabic),
+                              ),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) {
+                              setState(() => _selectedFieldKey = v);
+                            }
+                          },
+                        ),
                       const SizedBox(height: 10),
                       Container(
                         padding: const EdgeInsets.all(12),
@@ -237,7 +356,14 @@ class _WarOpsAndTemporalSheetState extends State<WarOpsAndTemporalSheet> {
                               'البداية ${stat.startValue ?? "—"} • النهاية ${stat.currentValue ?? "—"}',
                             ),
                             if (stat.currentValue != null)
-                              Text('التغير المرصود ${stat.netChange}'),
+                              Text(
+                                'صافي التغير ${stat.netChange} • ${stat.changePercent == null ? "—" : "${stat.changePercent!.toStringAsFixed(2)}%"}',
+                              ),
+                            if (_last != null)
+                              Text(
+                                'آخر تحديث ${_last!.toUtc()} ${_enemy ? _confidence : ""}',
+                                style: const TextStyle(fontSize: 12),
+                              ),
                             if (stat.avgConsumptionPerHour <= 0)
                               const Text(
                                 'لا تتوفر عينة استهلاك مؤكدة لحساب الكفاية',

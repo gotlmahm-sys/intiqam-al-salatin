@@ -144,108 +144,123 @@ class _MultiplierInputFieldState extends State<MultiplierInputField> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
+    final fillColor = isDark
+        ? AppColors.darkSurfaceSubtle
+        : AppColors.lightSurfaceSubtle;
+    final textColor = isDark
+        ? AppColors.darkNumericText
+        : AppColors.lightNumericText;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(
-              child: Text(
-                widget.label,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: isDark
-                      ? const Color(0xFF909BB0)
-                      : const Color(0xFF64748B),
-                ),
-                overflow: TextOverflow.ellipsis,
-              ),
+        if (widget.label.isNotEmpty) ...[
+          Text(
+            widget.label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: isDark
+                  ? AppColors.darkTextSecondary
+                  : AppColors.lightTextSecondary,
             ),
-            // قائمة اختيار المضاعف المدمجة
-            PopupMenuButton<int>(
-              tooltip: 'اختيار المضاعف',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 90),
-              icon: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 5,
-                  vertical: 1.5,
-                ),
-                decoration: BoxDecoration(
-                  color: _currentMultiplier > 1
-                      ? AppColors.primaryBronze.withValues(alpha: 0.18)
-                      : (isDark ? Colors.white10 : Colors.black12),
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(
-                    color: _currentMultiplier > 1
-                        ? AppColors.primaryBronze
-                        : Colors.transparent,
-                    width: 0.8,
-                  ),
-                ),
-                child: Text(
-                  _multipliers[_currentMultiplier] ?? '×1',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: _currentMultiplier > 1
-                        ? AppColors.lightPrimary
-                        : (isDark ? Colors.white70 : Colors.black87),
-                  ),
-                ),
-              ),
-              onSelected: _changeMultiplier,
-              itemBuilder: (ctx) => _multipliers.entries.map((e) {
-                return PopupMenuItem<int>(
-                  value: e.key,
-                  height: 32,
-                  child: Text(
-                    e.value,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: e.key == _currentMultiplier
-                          ? FontWeight.bold
-                          : FontWeight.normal,
-                      color: e.key == _currentMultiplier
-                          ? AppColors.primaryBronze
-                          : null,
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ],
-        ),
-        const SizedBox(height: 3),
-        TextFormField(
-          controller: _displayController,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          textInputAction: TextInputAction.done,
-          inputFormatters: [SingleDecimalTextInputFormatter()],
-          onChanged: _onDisplayChanged,
-          style: AppTheme.numericStyle(context, fontSize: 14),
-          decoration: InputDecoration(
-            isDense: true,
-            hintText: widget.hint,
-            errorText: _hasInvalidInput ? 'أدخل رقماً عشرياً صحيحاً' : null,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 8,
-              vertical: 6,
-            ),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(5)),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(5),
-              borderSide: const BorderSide(
-                color: AppColors.lightPrimaryActive,
-                width: 1.5,
-              ),
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 3),
+        ],
+        Container(
+          constraints: const BoxConstraints(minHeight: 40),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: fillColor,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: _hasInvalidInput ? AppColors.statusDanger : borderColor,
+              width: 1.0,
             ),
           ),
+          child: Row(
+            textDirection: TextDirection.rtl,
+            children: [
+              Expanded(
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: TextFormField(
+                    controller: _displayController,
+                    textAlign: TextAlign.right,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    textInputAction: TextInputAction.done,
+                    inputFormatters: [SingleDecimalTextInputFormatter()],
+                    onChanged: _onDisplayChanged,
+                    style: AppTheme.numericStyle(context, fontSize: 14),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: widget.hint,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 6),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              PopupMenuButton<int>(
+                tooltip: 'اختيار المضاعف',
+                padding: EdgeInsets.zero,
+                onSelected: _changeMultiplier,
+                itemBuilder: (ctx) => _multipliers.entries.map((e) {
+                  return PopupMenuItem<int>(
+                    value: e.key,
+                    height: 34,
+                    child: Text(
+                      e.value,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: e.key == _currentMultiplier
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: textColor,
+                      ),
+                    ),
+                  );
+                }).toList(),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isDark ? AppColors.darkSurface : Colors.white,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: borderColor, width: 1.0),
+                  ),
+                  child: Text(
+                    _multipliers[_currentMultiplier] ?? '×1',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: textColor,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
+        if (_hasInvalidInput)
+          const Padding(
+            padding: EdgeInsets.only(top: 2),
+            child: Text(
+              'أدخل رقماً عشرياً صحيحاً',
+              style: TextStyle(fontSize: 10, color: AppColors.statusDanger),
+            ),
+          ),
       ],
     );
   }

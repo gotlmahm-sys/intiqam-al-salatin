@@ -1036,6 +1036,51 @@ class WarOpponentKingdom {
   final int? marchDurationSeconds;
   final DateTime? marchStartTime;
   final DateTime? marchArrivalTime;
+  final List<Map<String, dynamic>> estimates;
+  String get opponentGroup => estimates.lastOrNull?['group']?.toString() ?? '';
+  final List<String> marchHistory;
+
+  WarOpponentKingdom changeMarch({
+    required DateTime now,
+    required String actor,
+    int? seconds,
+    MarchStatus? stop,
+  }) {
+    final running =
+        marchStatus == MarchStatus.marching &&
+        marchStartTime != null &&
+        marchArrivalTime != null;
+    if (stop == null &&
+        (seconds == null || seconds == 0 || (!running && seconds < 0))) {
+      throw ArgumentError('مدة غير صالحة');
+    }
+    final start = running ? marchStartTime!.toUtc() : now.toUtc();
+    final end = stop != null
+        ? marchArrivalTime!
+        : (running ? marchArrivalTime!.toUtc() : start).add(
+            Duration(seconds: seconds!),
+          );
+    if (stop == null && !end.isAfter(now)) {
+      throw ArgumentError('يجب أن يكون وقت الانتهاء في المستقبل');
+    }
+    final status = stop ?? MarchStatus.marching;
+    return WarOpponentKingdom.fromMap({
+      ...toMap(),
+      'march_start_time': start.toIso8601String(),
+      'march_arrival_time': end.toUtc().toIso8601String(),
+      'march_duration_seconds': end.difference(start).inSeconds,
+      'march_status': status.name,
+      'march_history': [
+        ...marchHistory,
+        '${now.toUtc().toIso8601String()} • $actor • ${stop == null
+            ? (running ? "تعديل" : "بدء")
+            : stop == MarchStatus.arrived
+            ? "تأكيد الوصول"
+            : "استدعاء"} ${seconds ?? ""} • ${end.toUtc().toIso8601String()}',
+      ],
+    });
+  }
+
   final String coordinatorNotes;
 
   const WarOpponentKingdom({
@@ -1050,6 +1095,8 @@ class WarOpponentKingdom {
     this.marchDurationSeconds,
     this.marchStartTime,
     this.marchArrivalTime,
+    this.estimates = const [],
+    this.marchHistory = const [],
     this.coordinatorNotes = '',
   });
 
@@ -1062,6 +1109,8 @@ class WarOpponentKingdom {
     'initial_traits': initialTraits.toMap(),
     'current_traits': currentTraits.toMap(),
     'march_status': marchStatus.name,
+    'estimates': estimates,
+    'march_history': marchHistory,
     'march_duration_seconds': marchDurationSeconds,
     'march_start_time': marchStartTime?.toIso8601String(),
     'march_arrival_time': marchArrivalTime?.toIso8601String(),
@@ -1089,6 +1138,11 @@ class WarOpponentKingdom {
         (e) => e.name == map['march_status'],
         orElse: () => MarchStatus.idle,
       ),
+      estimates: (map['estimates'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList(),
+      marchHistory: List<String>.from(map['march_history'] ?? const []),
       marchDurationSeconds: (map['march_duration_seconds'] as num?)?.toInt(),
       marchStartTime: map['march_start_time'] != null
           ? DateTime.tryParse(map['march_start_time'].toString())

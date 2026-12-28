@@ -952,6 +952,7 @@ class LocalWarRepository implements WarRepository {
     WarEntity warToSave = war;
     if (existingIndex != -1) {
       final existingWar = existing[existingIndex];
+      if(existingWar.status==WarStatus.archived){throw WarSettlementException(message:'الأرشيف للقراءة فقط',warId:war.id);}
       // قفل التسوية الصارم: إذا كانت الحرب قد سويت واعتمدت، لا يمكن تعديلها إلا للترقية الأحادية إلى الأرشيف
       final isOneWayArchiveSeal =
           existingWar.isSettled &&
@@ -1140,7 +1141,7 @@ class LocalWarRepository implements WarRepository {
       userId: userId,
       kingdomNumber: kingdomNumber,
     );
-    if (war != null && war.isSettled) {
+    if (war != null && (war.isSettled||war.status==WarStatus.archived)) {
       throw WarSettlementException(
         message: 'لا يمكن إضافة أو تعديل لقطات لمعركة مسوّاة ومقفلة نهائياً.',
         warId: war.id,
@@ -1289,7 +1290,7 @@ class LocalWarRepository implements WarRepository {
       userId: userId,
       kingdomNumber: kingdomNumber,
     );
-    if (war != null && war.isSettled) {
+    if (war != null && (war.isSettled||war.status==WarStatus.archived)) {
       throw WarSettlementException(
         message: 'لا يمكن إضافة أو تعديل مشارك لمعركة مسوّاة ومقفلة نهائياً.',
         warId: war.id,
@@ -1360,7 +1361,7 @@ class LocalWarRepository implements WarRepository {
       userId: userId,
       kingdomNumber: kingdomNumber,
     );
-    if (war != null && war.isSettled) {
+    if (war != null && (war.isSettled||war.status==WarStatus.archived)) {
       throw WarSettlementException(
         message:
             'لا يمكن تعديل أو إضافة هدف تكتيكي لمعركة مسوّاة ومقفلة نهائياً.',
@@ -1414,7 +1415,7 @@ class LocalWarRepository implements WarRepository {
                 userId: userId,
                 kingdomNumber: kingdomNumber,
               );
-              if (war != null && war.isSettled) {
+              if (war != null && (war.isSettled||war.status==WarStatus.archived)) {
                 throw WarSettlementException(
                   message:
                       'لا يمكن حذف هدف تكتيكي لمعركة مسوّاة ومقفلة نهائياً.',
@@ -1483,7 +1484,7 @@ class LocalWarRepository implements WarRepository {
       userId: userId,
       kingdomNumber: kingdomNumber,
     );
-    if (war != null && war.isSettled) {
+    if (war != null && (war.isSettled||war.status==WarStatus.archived)) {
       throw WarSettlementException(
         message: 'لا يمكن تعيين لاعب لهدف في معركة مسوّاة ومقفلة نهائياً.',
         warId: war.id,
@@ -1541,7 +1542,7 @@ class LocalWarRepository implements WarRepository {
               userId: userId,
               kingdomNumber: kingdomNumber,
             );
-            if (war != null && war.isSettled) {
+            if (war != null && (war.isSettled||war.status==WarStatus.archived)) {
               throw WarSettlementException(
                 message: 'لا يمكن إعادة تعيين هدف للاعب في معركة مسوّاة ومقفلة نهائياً.',
                 warId: war.id,
@@ -1651,7 +1652,7 @@ class LocalWarRepository implements WarRepository {
       userId: userId,
       kingdomNumber: kingdomNumber,
     );
-    if (war != null && war.isSettled) {
+    if (war != null && (war.isSettled||war.status==WarStatus.archived)) {
       throw WarSettlementException(
         message: 'لا يمكن تعديل أو إضافة فترة لمعركة مسوّاة ومقفلة نهائياً.',
         warId: war.id,
@@ -2484,7 +2485,7 @@ class LocalWarRepository implements WarRepository {
       userId: userId,
       kingdomNumber: effectiveKingdom,
     );
-    if (war != null && war.isSettled) {
+    if (war != null && (war.isSettled||war.status==WarStatus.archived)) {
       throw WarSettlementException(
         message: 'لا يمكن تعديل فترات حرب مسوّاة ومقفلة نهائياً.',
         warId: warId,
@@ -2562,7 +2563,7 @@ class LocalWarRepository implements WarRepository {
 
     final now = DateTime.now().toUtc();
     final archived = war.copyWith(
-      status: WarStatus.archived,
+      lifecycleStage:WarLifecycleStage.archived,status: WarStatus.archived,
       updatedAt: now,
       version: war.version + 1,
     );
@@ -2657,7 +2658,7 @@ class LocalWarRepository implements WarRepository {
       userId: userId,
       kingdomNumber: kingdomNumber,
     );
-    if (war != null && war.isSettled) {
+    if (war != null && (war.isSettled||war.status==WarStatus.archived)) {
       throw WarSettlementException(
         message: 'لا يمكن إضافة أو تعديل خصوم لمعركة مسوّاة ومقفلة نهائياً.',
         warId: war.id,
@@ -2803,7 +2804,7 @@ class LocalWarRepository implements WarRepository {
       userId: userId,
       kingdomNumber: kingdomNumber,
     );
-    if (war != null && war.isSettled) {
+    if (war != null && (war.isSettled||war.status==WarStatus.archived)) {
       throw WarSettlementException(
         message: 'لا يمكن إضافة أو تعديل مرفقات لمعركة مسوّاة ومقفلة نهائياً.',
         warId: war.id,
@@ -3193,57 +3194,8 @@ class LocalWarRepository implements WarRepository {
           );
         }
 
-        var updatedResources = profile.resources;
-        if (war.warType.usesResources && detail.resourcesConsumedMillions > 0) {
-          final halfDeduction =
-              (detail.resourcesConsumedMillions * 1000000.0) / 2.0;
-          final updatedWheatDirect =
-              (profile.resources.wheat.direct - halfDeduction).clamp(
-                0.0,
-                double.infinity,
-              );
-          final updatedWoodDirect =
-              (profile.resources.wood.direct - halfDeduction).clamp(
-                0.0,
-                double.infinity,
-              );
-
-          updatedResources = CastleResourceInventory(
-            wheat: ResourceBalance(
-              direct: updatedWheatDirect,
-              bag: profile.resources.wheat.bag,
-              boxes: profile.resources.wheat.boxes,
-            ),
-            wood: ResourceBalance(
-              direct: updatedWoodDirect,
-              bag: profile.resources.wood.bag,
-              boxes: profile.resources.wood.boxes,
-            ),
-            iron: profile.resources.iron,
-            silver: profile.resources.silver,
-            crystal: profile.resources.crystal,
-            meteor: profile.resources.meteor,
-            antidote: profile.resources.antidote,
-          );
-        }
-
-        // حفظ الرصيد المعدل للتسريعات والموارد مع الحفاظ التام والصارم على أعداد الجيش
-        if ((war.warType.usesSpeedups && detail.speedupHoursConsumed > 0) ||
-            (war.warType.usesResources &&
-                detail.resourcesConsumedMillions > 0)) {
-          final updatedProfile = profile.copyWith(
-            speedups: updatedSpeedups,
-            resources: updatedResources,
-            troops: profile.troops, // الجيش الأساسي غير معدل إطلاقاً!
-            updatedAt: DateTime.now(),
-          );
-
-          await _profileRepo.saveProfile(
-            updatedProfile,
-            userId: detail.playerId,
-            kingdomNumber: effectiveKingdom,
-          );
-        }
+        // قرار 27 ديسمبر: بيانات الموارد والتسريعات والجيش الأساسية مستقلة عن الحرب؛
+        // تُسجَّل نتائج الاستهلاك في سجل الحرب وأرشيفها فقط دون تعديل الملف الأساسي تلقائياً.
       }
 
       // 7. اعتماد وتحديث سجلات استهلاك التسريعات المرتبطة بالحرب

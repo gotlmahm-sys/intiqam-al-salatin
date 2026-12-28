@@ -67,6 +67,7 @@ class DynamicWarTableDef {
   final int schemaVersion;
   final TablePublishStatus publishStatus;
   final List<DynamicTableColumnDef> columns;
+  final List<String> playerIds;
   final List<DynamicTableColumnDef> archivedColumns;
 
   const DynamicWarTableDef({
@@ -79,6 +80,7 @@ class DynamicWarTableDef {
     this.schemaVersion = 1,
     this.publishStatus = TablePublishStatus.draft,
     required this.columns,
+    this.playerIds = const [],
     this.archivedColumns = const [],
   });
 
@@ -97,6 +99,7 @@ class DynamicWarTableDef {
     schemaVersion: schemaVersion ?? this.schemaVersion,
     publishStatus: publishStatus ?? this.publishStatus,
     columns: columns ?? this.columns,
+    playerIds: playerIds,
     archivedColumns: archivedColumns ?? this.archivedColumns,
   );
 }
@@ -263,16 +266,14 @@ class WarGroupDef {
     this.memberNames = const [],
   });
 
-  WarGroupDef copyWith({
-    String? name,
-    List<String>? memberNames,
-  }) => WarGroupDef(
-    id: id,
-    warId: warId,
-    name: name ?? this.name,
-    sideType: sideType,
-    memberNames: memberNames ?? this.memberNames,
-  );
+  WarGroupDef copyWith({String? name, List<String>? memberNames}) =>
+      WarGroupDef(
+        id: id,
+        warId: warId,
+        name: name ?? this.name,
+        sideType: sideType,
+        memberNames: memberNames ?? this.memberNames,
+      );
 }
 
 /// عنصر دليل الخصوم (الاسم + UID + اسم المجموعة/القائمة)
@@ -365,7 +366,8 @@ class DynamicWarTablesService extends ChangeNotifier {
   }) async {
     await _loadFromLocal(kingdomNumber: kingdomNumber);
 
-    final effectiveKdId = kingdomId ?? ActiveKingdomService.instance.activeKingdomId;
+    final effectiveKdId =
+        kingdomId ?? ActiveKingdomService.instance.activeKingdomId;
     if (!SupabaseConfig.isConfigured ||
         SupabaseService.client == null ||
         effectiveKdId == null ||
@@ -424,7 +426,8 @@ class DynamicWarTablesService extends ChangeNotifier {
             scopeKey: c['scope_key']?.toString() ?? 'all',
             columnLabel: c['column_label']?.toString() ?? '',
             displayOrder: (c['display_order'] as num?)?.toInt() ?? 0,
-            defaultMultiplier: (c['default_multiplier'] as num?)?.toDouble() ?? 1.0,
+            defaultMultiplier:
+                (c['default_multiplier'] as num?)?.toDouble() ?? 1.0,
             aggregationType: c['aggregation_type']?.toString() ?? 'sum',
           );
         }).toList();
@@ -595,7 +598,10 @@ class DynamicWarTablesService extends ChangeNotifier {
     return retried;
   }
 
-  Future<void> _persistToLocal({int? kingdomNumber}) async {
+  Future<void> _persistToLocal({
+    int? kingdomNumber,
+    bool strict = false,
+  }) async {
     try {
       final kd =
           kingdomNumber ??
@@ -623,6 +629,7 @@ class DynamicWarTablesService extends ChangeNotifier {
                 'name': t.name,
                 'table_type': t.tableType.name,
                 'group_id': t.groupId,
+                'player_ids': t.playerIds,
                 'schema_version': t.schemaVersion,
                 'publish_status': t.publishStatus.name,
                 'columns': t.columns
@@ -714,7 +721,9 @@ class DynamicWarTablesService extends ChangeNotifier {
         encoded,
         kingdomNumber: kd,
       );
-    } catch (_) {}
+    } catch (_) {
+      if (strict) rethrow;
+    }
   }
 
   Future<void> _loadFromLocal({int? kingdomNumber}) async {
@@ -758,14 +767,14 @@ class DynamicWarTablesService extends ChangeNotifier {
             (t) => DynamicWarTableDef(
               id: t['id']?.toString() ?? '',
               warId: t['war_id']?.toString() ?? '',
-              kingdomNumber:
-                  (t['kingdom_number'] as num?)?.toInt() ?? kd,
+              kingdomNumber: (t['kingdom_number'] as num?)?.toInt() ?? kd,
               name: t['name']?.toString() ?? '',
               tableType: DynamicTableType.values.firstWhere(
                 (e) => e.name == t['table_type']?.toString(),
                 orElse: () => DynamicTableType.kingdom,
               ),
               groupId: t['group_id']?.toString(),
+              playerIds: List<String>.from(t['player_ids'] ?? const []),
               schemaVersion: (t['schema_version'] as num?)?.toInt() ?? 1,
               publishStatus: TablePublishStatus.values.firstWhere(
                 (e) => e.name == t['publish_status']?.toString(),
@@ -779,8 +788,7 @@ class DynamicWarTablesService extends ChangeNotifier {
                       featureKey: c['feature_key']?.toString() ?? '',
                       scopeKey: c['scope_key']?.toString() ?? 'all',
                       columnLabel: c['column_label']?.toString() ?? '',
-                      displayOrder:
-                          (c['display_order'] as num?)?.toInt() ?? 0,
+                      displayOrder: (c['display_order'] as num?)?.toInt() ?? 0,
                       defaultMultiplier:
                           (c['default_multiplier'] as num?)?.toDouble() ?? 1.0,
                       aggregationType:
@@ -886,6 +894,75 @@ class DynamicWarTablesService extends ChangeNotifier {
   }
 
   /// إنشاء جدول ديناميكي بأعمدة مشتقة حصراً من Feature Registry
+  Future<void> saveRosterTemplate({
+    required String warId,
+    required int kingdom,
+    required String name,
+    required List<String> ids,
+    required List<String> keys,
+    String? editId,
+  }) async {
+    if (ids.isEmpty ||
+        keys.isEmpty ||
+        name.trim().isEmpty ||
+        keys.toSet().length != keys.length) {
+      throw ArgumentError('بيانات الجدول غير مكتملة');
+    }
+    final columns = <DynamicTableColumnDef>[];
+    for (final key in keys) {
+      final spec = UnifiedFeatureService.instance.getSpec(key);
+      if (spec == null || !spec.supportsTableColumnForWar('kingdom_war')) {
+        throw ArgumentError(key);
+      }
+      columns.add(
+        DynamicTableColumnDef(
+          id: 'col_$key',
+          featureKey: key,
+          columnLabel: spec.displayName,
+          displayOrder: columns.length,
+        ),
+      );
+    }
+    final index = _tables.indexWhere(
+      (t) =>
+          t.id == editId &&
+          t.kingdomNumber == kingdom &&
+          t.warId == warId &&
+          t.tableType == DynamicTableType.kingdom,
+    );
+    if (editId != null && index < 0) {
+      throw StateError('هذا الجدول غير متاح للتعديل');
+    }
+    final old = index < 0 ? null : _tables[index];
+    final next = DynamicWarTableDef(
+      id: editId ?? 'roster_${DateTime.now().microsecondsSinceEpoch}',
+      warId: warId,
+      kingdomNumber: kingdom,
+      name: name.trim(),
+      tableType: DynamicTableType.kingdom,
+      columns: columns,
+      playerIds: ids.toSet().toList(),
+      schemaVersion: (old?.schemaVersion ?? 0) + 1,
+      publishStatus: old?.publishStatus ?? TablePublishStatus.draft,
+    );
+    if (index < 0) {
+      _tables.insert(0, next);
+    } else {
+      _tables[index] = next;
+    }
+    try {
+      await _persistToLocal(kingdomNumber: kingdom, strict: true);
+    } catch (_) {
+      if (old == null) {
+        _tables.remove(next);
+      } else {
+        _tables[index] = old;
+      }
+      rethrow;
+    }
+    notifyListeners();
+  }
+
   Future<DynamicWarTableDef> createTable({
     required String warId,
     required int kingdomNumber,
@@ -1027,7 +1104,9 @@ class DynamicWarTablesService extends ChangeNotifier {
     if (isCoordinatorOrManager) return true;
 
     // التوافق مع editorUserIds للتفويض السريع بالإدخال/التعديل الذاتي فقط
-    if ((operation == 'view' || operation == 'insert' || operation == 'edit_own') &&
+    if ((operation == 'view' ||
+            operation == 'insert' ||
+            operation == 'edit_own') &&
         column.editorUserIds.contains(actorUserId)) {
       return true;
     }
@@ -1067,8 +1146,8 @@ class DynamicWarTablesService extends ChangeNotifier {
     final t = _tables[idx];
     final nextVersion =
         status == TablePublishStatus.published && t.publishStatus != status
-            ? t.schemaVersion + 1
-            : t.schemaVersion;
+        ? t.schemaVersion + 1
+        : t.schemaVersion;
     _tables[idx] = t.copyWith(
       publishStatus: status,
       schemaVersion: nextVersion,
@@ -1088,10 +1167,7 @@ class DynamicWarTablesService extends ChangeNotifier {
   }
 
   /// أرشفة عمود مع الحفاظ على تاريخ الإدخالات السابقة ورفع إصدار المخطط
-  void archiveTableColumn({
-    required String tableId,
-    required String columnId,
-  }) {
+  void archiveTableColumn({required String tableId, required String columnId}) {
     final idx = _tables.indexWhere((t) => t.id == tableId);
     if (idx < 0) return;
     final t = _tables[idx];
@@ -1110,7 +1186,13 @@ class DynamicWarTablesService extends ChangeNotifier {
           .update({
             'schema_version': t.schemaVersion + 1,
             'archived_columns_json': [...t.archivedColumns, removed]
-                .map((c) => {'id': c.id, 'feature_key': c.featureKey, 'column_label': c.columnLabel})
+                .map(
+                  (c) => {
+                    'id': c.id,
+                    'feature_key': c.featureKey,
+                    'column_label': c.columnLabel,
+                  },
+                )
                 .toList(),
           })
           .eq('war_id', t.warId)
@@ -1151,7 +1233,8 @@ class DynamicWarTablesService extends ChangeNotifier {
     final isCorrection = entryKind == 'correction' && supersedesEntryId != null;
     final requiredOp = isCorrection
         ? (_opponentEntries.any(
-                (e) => e.id == supersedesEntryId && e.actorUserId == actorUserId,
+                (e) =>
+                    e.id == supersedesEntryId && e.actorUserId == actorUserId,
               )
               ? 'edit_own'
               : 'edit_others')
@@ -1169,7 +1252,8 @@ class DynamicWarTablesService extends ChangeNotifier {
     if (!hasColGrant) {
       throw UnauthorizedOperationException(
         operation: 'submit_opponent_cell_entry',
-        message: 'غير مصرح لك بعملية ($requiredOp) على هذا العمود (${col.columnLabel}).',
+        message:
+            'غير مصرح لك بعملية ($requiredOp) على هذا العمود (${col.columnLabel}).',
       );
     }
 
@@ -1289,16 +1373,17 @@ class DynamicWarTablesService extends ChangeNotifier {
     required String opponentId,
     required String columnId,
   }) {
-    final history = _opponentEntries
-        .where((e) => e.opponentId == opponentId && e.columnId == columnId)
-        .toList()
-      ..sort((a, b) {
-        final t = b.recordedAtUtc.compareTo(a.recordedAtUtc);
-        if (t != 0) return t;
-        final s = b.entrySeq.compareTo(a.entrySeq);
-        if (s != 0) return s;
-        return b.id.compareTo(a.id);
-      });
+    final history =
+        _opponentEntries
+            .where((e) => e.opponentId == opponentId && e.columnId == columnId)
+            .toList()
+          ..sort((a, b) {
+            final t = b.recordedAtUtc.compareTo(a.recordedAtUtc);
+            if (t != 0) return t;
+            final s = b.entrySeq.compareTo(a.entrySeq);
+            if (s != 0) return s;
+            return b.id.compareTo(a.id);
+          });
 
     if (history.isEmpty) {
       return const OpponentCellCurrentState(
@@ -1310,7 +1395,8 @@ class DynamicWarTablesService extends ChangeNotifier {
     }
 
     final latest = history.first;
-    final approved = history.where((e) => e.reviewStatus == 'approved').isNotEmpty
+    final approved =
+        history.where((e) => e.reviewStatus == 'approved').isNotEmpty
         ? history.firstWhere((e) => e.reviewStatus == 'approved')
         : null;
     final hasConflict = latest.reviewStatus == 'conflict';
@@ -1585,13 +1671,18 @@ class DynamicWarTablesService extends ChangeNotifier {
   static bool warSupportsResources(List<String> warFeatureKeys) {
     if (warFeatureKeys.isEmpty) return true;
     return warFeatureKeys.any(
-      (k) => k == 'player_resources' || k == 'gold_count' || k == 'resource_chests',
+      (k) =>
+          k == 'player_resources' ||
+          k == 'gold_count' ||
+          k == 'resource_chests',
     );
   }
 
   static bool warSupportsArmy(List<String> warFeatureKeys) {
     if (warFeatureKeys.isEmpty) return true;
-    return warFeatureKeys.any((k) => k == 'player_troops' || k.startsWith('troop'));
+    return warFeatureKeys.any(
+      (k) => k == 'player_troops' || k.startsWith('troop'),
+    );
   }
 
   /// حفظ لاعب خصم (الاسم + UID + اسم القائمة) في الذاكرة و`war_opponents_directory`
@@ -1662,31 +1753,37 @@ class DynamicWarTablesService extends ChangeNotifier {
     final cols = <DynamicTableColumnDef>[];
     var order = 1;
     if (hasArmy) {
-      cols.add(DynamicTableColumnDef(
-        id: 'col_troop_total',
-        featureKey: 'troop_total',
-        columnLabel: 'إجمالي الجيش',
-        displayOrder: order++,
-        defaultMultiplier: 1000,
-      ));
+      cols.add(
+        DynamicTableColumnDef(
+          id: 'col_troop_total',
+          featureKey: 'troop_total',
+          columnLabel: 'إجمالي الجيش',
+          displayOrder: order++,
+          defaultMultiplier: 1000,
+        ),
+      );
     }
     if (hasRes) {
-      cols.add(DynamicTableColumnDef(
-        id: 'col_gold_count',
-        featureKey: 'gold_count',
-        columnLabel: 'الذهب',
-        displayOrder: order++,
-        defaultMultiplier: 1000000,
-      ));
+      cols.add(
+        DynamicTableColumnDef(
+          id: 'col_gold_count',
+          featureKey: 'gold_count',
+          columnLabel: 'الذهب',
+          displayOrder: order++,
+          defaultMultiplier: 1000000,
+        ),
+      );
     }
     if (cols.isEmpty) {
-      cols.add(DynamicTableColumnDef(
-        id: 'col_troop_total',
-        featureKey: 'troop_total',
-        columnLabel: 'إجمالي الجيش',
-        displayOrder: 1,
-        defaultMultiplier: 1000,
-      ));
+      cols.add(
+        DynamicTableColumnDef(
+          id: 'col_troop_total',
+          featureKey: 'troop_total',
+          columnLabel: 'إجمالي الجيش',
+          displayOrder: 1,
+          defaultMultiplier: 1000,
+        ),
+      );
     }
     return createTable(
       warId: warId,
@@ -1715,34 +1812,42 @@ class DynamicWarTablesService extends ChangeNotifier {
     ];
     var order = 2;
     if (hasArmy) {
-      cols.add(DynamicTableColumnDef(
-        id: 'col_opp_army',
-        featureKey: 'troop_total',
-        columnLabel: 'جيش الخصم',
-        displayOrder: order++,
-        defaultMultiplier: 1000,
-      ));
+      cols.add(
+        DynamicTableColumnDef(
+          id: 'col_opp_army',
+          featureKey: 'troop_total',
+          columnLabel: 'جيش الخصم',
+          displayOrder: order++,
+          defaultMultiplier: 1000,
+        ),
+      );
     }
-    cols.add(DynamicTableColumnDef(
-      id: 'col_opp_traits',
-      featureKey: 'opponent_traits',
-      columnLabel: 'الخاصيات (0–5)',
-      displayOrder: order++,
-    ));
-    cols.add(DynamicTableColumnDef(
-      id: 'col_opp_super',
-      featureKey: 'opponent_super',
-      columnLabel: 'السوبر (د)',
-      displayOrder: order++,
-    ));
-    if (hasRes) {
-      cols.add(DynamicTableColumnDef(
-        id: 'col_opp_res',
-        featureKey: 'gold_count',
-        columnLabel: 'موارد الخصم',
+    cols.add(
+      DynamicTableColumnDef(
+        id: 'col_opp_traits',
+        featureKey: 'opponent_traits',
+        columnLabel: 'الخاصيات (0–5)',
         displayOrder: order++,
-        defaultMultiplier: 1000000,
-      ));
+      ),
+    );
+    cols.add(
+      DynamicTableColumnDef(
+        id: 'col_opp_super',
+        featureKey: 'opponent_super',
+        columnLabel: 'السوبر (د)',
+        displayOrder: order++,
+      ),
+    );
+    if (hasRes) {
+      cols.add(
+        DynamicTableColumnDef(
+          id: 'col_opp_res',
+          featureKey: 'gold_count',
+          columnLabel: 'موارد الخصم',
+          displayOrder: order++,
+          defaultMultiplier: 1000000,
+        ),
+      );
     }
     return createTable(
       warId: warId,

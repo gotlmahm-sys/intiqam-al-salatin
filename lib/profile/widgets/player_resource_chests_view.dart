@@ -745,7 +745,8 @@ class _PlayerResourceChestsViewState extends State<PlayerResourceChestsView> {
     final pI = double.tryParse(_distIronCtrl.text.trim()) ?? 0;
     final pS = double.tryParse(_distSilverCtrl.text.trim()) ?? 0;
     final sumPct = pW + pWo + pI + pS;
-    final isValidSum = (sumPct - 100.0).abs() < 0.01;
+    final isOverLimit = sumPct > 100.01;
+    final remainingPct = (100.0 - sumPct).clamp(0.0, 100.0);
 
     return Card(
       key: const Key('chests_distribution_card'),
@@ -758,19 +759,19 @@ class _PlayerResourceChestsViewState extends State<PlayerResourceChestsView> {
               children: [
                 const Expanded(
                   child: Text(
-                    'توزيع الصناديق على الموارد (%)',
+                    'توزيع الصناديق المخصص على الموارد (%)',
                     style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
                   ),
                 ),
                 Text(
-                  'المجموع: ${sumPct.toStringAsFixed(0)}%',
+                  'المخصص: ${sumPct.toStringAsFixed(0)}%',
                   key: const Key('chests_dist_sum_text'),
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: isValidSum
-                        ? AppColors.statusSuccess
-                        : AppColors.statusDanger,
+                    color: isOverLimit
+                        ? AppColors.statusDanger
+                        : AppColors.statusSuccess,
                   ),
                 ),
               ],
@@ -816,14 +817,14 @@ class _PlayerResourceChestsViewState extends State<PlayerResourceChestsView> {
               ],
             ),
             const SizedBox(height: 8),
-            if (!isValidSum)
+            if (isOverLimit)
               const Text(
-                'تنبيه: يجب أن يساوي مجموع نسب التوزيع 100% بالضبط.',
+                'تنبيه: لا يجوز أن يتجاوز إجمالي نسب التوزيع 100%.',
                 style: TextStyle(fontSize: 11.5, color: AppColors.statusDanger),
               )
             else if (totalWheatEq > 0)
               Text(
-                'التوزيع التقديري (مكافئ قمح): قمح ${formatNumberReadable(totalWheatEq * pW / 100)} • خشب ${formatNumberReadable(totalWheatEq * pWo / 100)} • حديد ${formatNumberReadable(totalWheatEq * pI / 100)} • فضة ${formatNumberReadable(totalWheatEq * pS / 100)}',
+                'التوزيع المخصص (${sumPct.toStringAsFixed(0)}% من إجمالي الصناديق): قمح ${formatNumberReadable(totalWheatEq * pW / 100)} • خشب ${formatNumberReadable(totalWheatEq * pWo / 100)} • حديد ${formatNumberReadable(totalWheatEq * pI / 100)} • فضة ${formatNumberReadable(totalWheatEq * pS / 100)}${remainingPct > 0 ? ' • غير مخصص بالمخزون: ${remainingPct.toStringAsFixed(0)}%' : ''}',
                 style: const TextStyle(fontSize: 11.5),
               ),
           ],

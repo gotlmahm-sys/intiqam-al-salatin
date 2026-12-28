@@ -968,18 +968,27 @@ extension _WarObjectivesAndOpponentsPart on _WarManagementScreenState {
                         onPressed: () {
                           final warId = _selectedWar?.id ?? 'default_war';
                           final kNum = _selectedWar?.kingdomNumber ?? 1205;
-                          final uid = SupabaseAuthService.instance.currentSession.userId;
+                          final uid = SupabaseAuthService
+                              .instance
+                              .currentSession
+                              .userId;
                           Navigator.of(context).push(
                             MaterialPageRoute(
                               builder: (_) => Scaffold(
-                                appBar: AppBar(title: const Text('المسيرات والحشود الحية (UTC)')),
+                                appBar: AppBar(
+                                  title: const Text(
+                                    'المسيرات والحشود الحية (UTC)',
+                                  ),
+                                ),
                                 body: ListView(
                                   padding: const EdgeInsets.all(16),
                                   children: [
                                     WarMarchCountdownWidget(
                                       warId: warId,
                                       kingdomNumber: kNum,
-                                      currentUserId: uid.isEmpty ? 'coordinator' : uid,
+                                      currentUserId: uid.isEmpty
+                                          ? 'coordinator'
+                                          : uid,
                                       currentUserName: 'المنسق',
                                       isManager: _canManageOpponents,
                                       allowCreate: _canManageOpponents,
@@ -1037,18 +1046,27 @@ extension _WarObjectivesAndOpponentsPart on _WarManagementScreenState {
                         onPressed: () {
                           final warId = _selectedWar?.id ?? 'default_war';
                           final kNum = _selectedWar?.kingdomNumber ?? 1205;
-                          final uid = SupabaseAuthService.instance.currentSession.userId;
+                          final uid = SupabaseAuthService
+                              .instance
+                              .currentSession
+                              .userId;
                           Navigator.of(context).push(
                             MaterialPageRoute(
                               builder: (_) => Scaffold(
-                                appBar: AppBar(title: const Text('المسيرات والحشود الحية (UTC)')),
+                                appBar: AppBar(
+                                  title: const Text(
+                                    'المسيرات والحشود الحية (UTC)',
+                                  ),
+                                ),
                                 body: ListView(
                                   padding: const EdgeInsets.all(16),
                                   children: [
                                     WarMarchCountdownWidget(
                                       warId: warId,
                                       kingdomNumber: kNum,
-                                      currentUserId: uid.isEmpty ? 'coordinator' : uid,
+                                      currentUserId: uid.isEmpty
+                                          ? 'coordinator'
+                                          : uid,
                                       currentUserName: 'المنسق',
                                       isManager: _canManageOpponents,
                                       allowCreate: _canManageOpponents,
@@ -1071,7 +1089,9 @@ extension _WarObjectivesAndOpponentsPart on _WarManagementScreenState {
                   final diff = opp.marchArrivalTime!
                       .difference(DateTime.now())
                       .inSeconds;
-                  countdownText = WarStatsEngine.formatSecondsToCountdown(diff);
+                  countdownText = diff <= 0
+                      ? 'بانتظار التأكيد'
+                      : WarStatsEngine.formatSecondsToCountdown(diff);
                 }
 
                 return Card(
@@ -1127,7 +1147,10 @@ extension _WarObjectivesAndOpponentsPart on _WarManagementScreenState {
                         ),
                         const Divider(height: 20),
                         // تتبع مسيرة الخصم
-                        Row(
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             const Icon(
                               Icons.directions_run,
@@ -1136,37 +1159,49 @@ extension _WarObjectivesAndOpponentsPart on _WarManagementScreenState {
                             const SizedBox(width: 8),
                             if (isMarching) ...[
                               Text(
-                                'متحركة الآن! متبقي: $countdownText',
+                                'المسيرة • $countdownText',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.bold,
                                   color: Colors.redAccent,
                                 ),
                               ),
-                              const Spacer(),
+
                               ElevatedButton(
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: Colors.teal,
                                 ),
-                                onPressed: () =>
-                                    _stopEnemyMarch(opp, MarchStatus.arrived),
+                                onPressed: !_canManageOpponents
+                                    ? null
+                                    : () => _stopEnemyMarch(
+                                        opp,
+                                        MarchStatus.arrived,
+                                      ),
                                 child: const Text('وصلت الهدف'),
                               ),
                               const SizedBox(width: 6),
                               OutlinedButton(
-                                onPressed: () =>
-                                    _stopEnemyMarch(opp, MarchStatus.recalled),
+                                onPressed: !_canManageOpponents
+                                    ? null
+                                    : () => _stopEnemyMarch(
+                                        opp,
+                                        MarchStatus.recalled,
+                                      ),
                                 child: const Text('عادت'),
                               ),
                             ] else ...[
                               const Text('لا توجد مسيرة نشطة حالياً'),
-                              const Spacer(),
+
                               ElevatedButton.icon(
                                 icon: const Icon(Icons.timer),
-                                label: const Text('إطلاق مسيرة (5 د)'),
+                                label: Text(
+                                  'إطلاق مسيرة (${_selectedWar!.marchDefaultMinutes} د)',
+                                ),
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: Colors.redAccent,
                                 ),
-                                onPressed: () => _triggerEnemyMarch(opp),
+                                onPressed: !_canManageOpponents
+                                    ? null
+                                    : () => _triggerEnemyMarch(opp),
                               ),
                             ],
                           ],
@@ -1187,6 +1222,4 @@ extension _WarObjectivesAndOpponentsPart on _WarManagementScreenState {
           : null,
     );
   }
-
-
 }

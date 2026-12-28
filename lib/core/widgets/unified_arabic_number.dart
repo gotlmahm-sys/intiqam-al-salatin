@@ -7,7 +7,11 @@ import 'keyboard_accessory_bar.dart';
 /// وحدات الكميات العربية المعتمدة (بدون K/M/B)
 enum ArabicQuantityUnit {
   one(1, '×1'),
+  ten(10, '×10'),
+  hundred(100, '×100'),
   thousand(1000, 'ألف'),
+  tenThousand(10000, '×10000'),
+  hundredThousand(100000, '×100000'),
   million(1000000, 'مليون'),
   billion(1000000000, 'مليار');
 
@@ -20,8 +24,8 @@ enum ArabicQuantityUnit {
 class ArabicNumberFormatter {
   ArabicNumberFormatter._();
 
-  static const Color unitColorLight = Color(0xFF476DA8);
-  static const Color unitColorDark = Color(0xFF7CA5E8);
+  static const Color unitColorLight = AppColors.lightNumericText;
+  static const Color unitColorDark = AppColors.darkNumericText;
 
   /// اختيار أفضل وحدة عرض تلقائياً أو استخدام الوحدة المختارة
   static ArabicQuantityUnit bestUnitFor(double value) {
@@ -78,9 +82,38 @@ class ArabicNumberFormatter {
     }
     return neg ? '-${buf.toString()}' : buf.toString();
   }
+
+  /// تنسيق رقم كامل مع فواصل الآلاف دون أي اختصار (مخصص للقوة القتالية وغيرها)
+  static String formatFullNumber(num? value) {
+    if (value == null) return '—';
+    return _formatCleanNumber(value.toDouble(), maxDecimals: 0);
+  }
+
+  /// تنسيق الساعات مع وحدة «ساعة» على يسار الرقم في الواجهة العربية
+  static ({String numberText, String unitLabel}) formatHoursParts(double? hours) {
+    if (hours == null) return (numberText: '—', unitLabel: '');
+    if (hours == 0) return (numberText: '0', unitLabel: 'ساعة');
+    final abs = hours.abs();
+    if (abs >= 1000000) {
+      return (
+        numberText: _formatCleanNumber(hours / 1000000, maxDecimals: 1),
+        unitLabel: 'مليون س',
+      );
+    }
+    if (abs >= 10000) {
+      return (
+        numberText: _formatCleanNumber(hours / 1000, maxDecimals: 1),
+        unitLabel: 'ألف س',
+      );
+    }
+    return (
+      numberText: _formatCleanNumber(hours, maxDecimals: 1),
+      unitLabel: 'ساعة',
+    );
+  }
 }
 
-/// عرض الكمية الموحد بدون إطار إدخال (الرقم بالأسود يساراً، الوحدة العربية يميناً)
+/// عرض الكمية الموحد بدون إطار إدخال (الرقم بالأسود يميناً، الوحدة العربية يساره في RTL)
 class UnifiedQuantityDisplay extends StatelessWidget {
   final double? value;
   final ArabicQuantityUnit? displayUnit;
@@ -109,21 +142,24 @@ class UnifiedQuantityDisplay extends StatelessWidget {
     );
 
     return Directionality(
-      textDirection: TextDirection.ltr,
+      textDirection: TextDirection.rtl,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: [
           Flexible(
-            child: Text(
-              parts.numberText,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTheme.numericStyle(
-                context,
-                fontSize: numberFontSize,
-                fontWeight: numberFontWeight,
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Text(
+                parts.numberText,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTheme.numericStyle(
+                  context,
+                  fontSize: numberFontSize,
+                  fontWeight: numberFontWeight,
+                ),
               ),
             ),
           ),
@@ -155,6 +191,7 @@ class UnifiedQuantityField extends StatefulWidget {
   final bool allowDecimal;
   final bool enableUnitSelector;
   final ArabicQuantityUnit initialUnit;
+  final ValueChanged<ArabicQuantityUnit>? onUnitChanged;
   final FocusNode? focusNode;
   final VoidCallback? onNext;
   final VoidCallback? onDone;
@@ -167,6 +204,7 @@ class UnifiedQuantityField extends StatefulWidget {
     this.allowDecimal = true,
     this.enableUnitSelector = true,
     this.initialUnit = ArabicQuantityUnit.one,
+    this.onUnitChanged,
     this.focusNode,
     this.onNext,
     this.onDone,
@@ -198,6 +236,10 @@ class _UnifiedQuantityFieldState extends State<UnifiedQuantityField> {
   @override
   void didUpdateWidget(covariant UnifiedQuantityField oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialUnit != widget.initialUnit && !_isEditing) {
+      _inputUnit = widget.initialUnit;
+      _syncControllerFromValue();
+    }
     if (oldWidget.focusNode != widget.focusNode) {
       oldWidget.focusNode?.removeListener(_handleFocusChange);
       if (widget.focusNode != null && _ownedFocusNode != null) {
@@ -242,14 +284,29 @@ class _UnifiedQuantityFieldState extends State<UnifiedQuantityField> {
       _ctrl.text = '0';
       return;
     }
-    final scaled = widget.value! / _inputUnit.factor;
-    if ((scaled - scaled.roundToDouble()).abs() < 1e-9) {
-      _ctrl.text = scaled.round().toString();
-    } else {
-      _ctrl.text = scaled
-          .toStringAsFixed(4)
-          .replaceFirst(RegExp(r'\.?0+$'), '');
-    }
+    _ctrl.text = _scaledText();
+  }
+
+  String _scaledText() {
+    final value = widget.value;
+    if (value == null) return '';
+    // Move the decimal point in the shortest round-trip representation.
+    final parts = value.abs().toString().toLowerCase().split('e');
+    final mantissa = parts.first.split('.');
+    final digits = mantissa.join();
+    final point =
+        mantissa.first.length +
+        (parts.length == 2 ? int.parse(parts.last) : 0) -
+        (_inputUnit.factor.toString().length - 1);
+    final raw = point <= 0
+        ? '0.${'0' * -point}$digits'
+        : point >= digits.length
+        ? digits.padRight(point, '0')
+        : '${digits.substring(0, point)}.${digits.substring(point)}';
+    final clean = raw.contains('.')
+        ? raw.replaceFirst(RegExp(r'\.?0+$'), '')
+        : raw;
+    return value < 0 ? '-$clean' : clean;
   }
 
   void _onTextChanged(String raw) {
@@ -259,14 +316,19 @@ class _UnifiedQuantityFieldState extends State<UnifiedQuantityField> {
       return;
     }
     final parsed = DecimalInputParser.parse(trimmed);
-    if (parsed == null) return;
+    if (parsed == null || !(parsed * _inputUnit.factor).isFinite) {
+      widget.onChanged(null);
+      return;
+    }
     widget.onChanged(parsed * _inputUnit.factor);
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final fill = isDark ? AppColors.darkSurfaceSubtle : AppColors.lightSurfaceSubtle;
+    final fill = isDark
+        ? AppColors.darkSurfaceSubtle
+        : AppColors.lightSurfaceSubtle;
     final border = isDark ? AppColors.darkBorder : AppColors.lightBorder;
     final activeBorder = AppColors.lightPrimaryActive;
 
@@ -290,136 +352,91 @@ class _UnifiedQuantityFieldState extends State<UnifiedQuantityField> {
           const SizedBox(height: 3),
         ],
         ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 32),
+          constraints: const BoxConstraints(minHeight: 40),
           child: InkWell(
             onTap: () {
-              if (!_isEditing) {
-                setState(() => _isEditing = true);
+              if (!_focusNode.hasFocus) {
                 _focusNode.requestFocus();
               }
             },
-            borderRadius: BorderRadius.circular(5),
+            borderRadius: BorderRadius.circular(8),
             child: Container(
-              height: 32,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              constraints: const BoxConstraints(minHeight: 40),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 color: fill,
-                borderRadius: BorderRadius.circular(5),
+                borderRadius: BorderRadius.circular(8),
                 border: Border.all(
                   color: _isEditing ? activeBorder : border,
-                  width: _isEditing ? 1.4 : 1.0,
+                  width: _isEditing ? 1.5 : 1.0,
                 ),
               ),
               child: Row(
+                textDirection: TextDirection.rtl,
                 children: [
                   Expanded(
-                    child: _isEditing || widget.value == null
-                        ? Directionality(
-                            textDirection: TextDirection.ltr,
-                            child: TextField(
-                              controller: _ctrl,
-                              focusNode: _focusNode,
-                              keyboardType: TextInputType.numberWithOptions(
-                                decimal: widget.allowDecimal,
-                              ),
-                              textInputAction: widget.onNext != null
-                                  ? TextInputAction.next
-                                  : TextInputAction.done,
-                              onEditingComplete: () {
-                                if (widget.onNext != null) {
-                                  widget.onNext!();
-                                } else if (widget.onDone != null) {
-                                  widget.onDone!();
-                                } else {
-                                  _focusNode.unfocus();
-                                }
-                              },
-                              onChanged: _onTextChanged,
-                              inputFormatters: [
-                                if (widget.allowDecimal)
-                                  SingleDecimalTextInputFormatter()
-                                else
-                                  FilteringTextInputFormatter.digitsOnly,
-                              ],
-                              style: AppTheme.numericStyle(
-                                context,
-                                fontSize: 14,
-                              ),
-                              decoration: const InputDecoration(
-                                isDense: true,
-                                border: InputBorder.none,
-                                enabledBorder: InputBorder.none,
-                                focusedBorder: InputBorder.none,
-                                filled: false,
-                                contentPadding: EdgeInsets.zero,
-                              ),
-                            ),
-                          )
-                        : Directionality(
-                            textDirection: TextDirection.ltr,
-                            child: Builder(
-                              builder: (ctx) {
-                                final parts = ArabicNumberFormatter.formatParts(
-                                  widget.value,
-                                  displayUnit:
-                                      _inputUnit == ArabicQuantityUnit.one
-                                          ? null
-                                          : _inputUnit,
-                                );
-                                final unitColor = isDark
-                                    ? ArabicNumberFormatter.unitColorDark
-                                    : ArabicNumberFormatter.unitColorLight;
-                                return Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        parts.numberText,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: AppTheme.numericStyle(
-                                          ctx,
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                    ),
-                                    if (!widget.enableUnitSelector &&
-                                        parts.unitLabel.isNotEmpty) ...[
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        parts.unitLabel,
-                                        maxLines: 1,
-                                        style: TextStyle(
-                                          fontFamily: AppTheme.fontFamily,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w500,
-                                          color: unitColor,
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                );
-                              },
-                            ),
-                          ),
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: TextField(
+                        controller: _ctrl,
+                        focusNode: _focusNode,
+                        textAlign: TextAlign.right,
+                        keyboardType: TextInputType.numberWithOptions(
+                          decimal: widget.allowDecimal,
+                        ),
+                        textInputAction: widget.onNext != null
+                            ? TextInputAction.next
+                            : TextInputAction.done,
+                        onEditingComplete: () {
+                          if (widget.onNext != null) {
+                            widget.onNext!();
+                          } else if (widget.onDone != null) {
+                            widget.onDone!();
+                          } else {
+                            _focusNode.unfocus();
+                          }
+                        },
+                        onChanged: _onTextChanged,
+                        inputFormatters: [
+                          if (widget.allowDecimal)
+                            SingleDecimalTextInputFormatter()
+                          else
+                            FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        style: AppTheme.numericStyle(
+                          context,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          filled: false,
+                          contentPadding: EdgeInsets.symmetric(vertical: 6),
+                        ),
+                      ),
+                    ),
                   ),
-                  if (widget.enableUnitSelector)
+                  if (widget.enableUnitSelector) ...[
+                    const SizedBox(width: 6),
                     PopupMenuButton<ArabicQuantityUnit>(
-                      tooltip: 'وحدة الإدخال والعرض',
+                      tooltip: 'المضاعف',
                       padding: EdgeInsets.zero,
                       initialValue: _inputUnit,
                       onSelected: (unit) {
                         setState(() {
                           _inputUnit = unit;
-                          if (_isEditing) _syncControllerFromValue();
+                          _syncControllerFromValue();
                         });
+                        widget.onUnitChanged?.call(unit);
                       },
                       itemBuilder: (_) => ArabicQuantityUnit.values
                           .map(
                             (u) => PopupMenuItem<ArabicQuantityUnit>(
                               value: u,
-                              height: 32,
+                              height: 36,
                               child: Text(
                                 u.label,
                                 style: const TextStyle(fontSize: 12),
@@ -427,20 +444,52 @@ class _UnifiedQuantityFieldState extends State<UnifiedQuantityField> {
                             ),
                           )
                           .toList(),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? AppColors.darkSurface
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: border),
+                        ),
                         child: Text(
                           _inputUnit.label,
                           style: TextStyle(
-                            fontSize: 10.5,
+                            fontSize: 11,
                             fontWeight: FontWeight.w600,
                             color: isDark
-                                ? ArabicNumberFormatter.unitColorDark
-                                : ArabicNumberFormatter.unitColorLight,
+                                ? AppColors.darkNumericText
+                                : AppColors.lightNumericText,
                           ),
                         ),
                       ),
                     ),
+                  ] else if (widget.value != null &&
+                      ArabicNumberFormatter.formatParts(
+                        widget.value,
+                        displayUnit: _inputUnit,
+                      ).unitLabel.isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      ArabicNumberFormatter.formatParts(
+                        widget.value,
+                        displayUnit: _inputUnit,
+                      ).unitLabel,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontFamily,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: isDark
+                            ? ArabicNumberFormatter.unitColorDark
+                            : ArabicNumberFormatter.unitColorLight,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

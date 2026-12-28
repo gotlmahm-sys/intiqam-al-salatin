@@ -92,6 +92,7 @@ class ResourceHistoryEntry {
   final bool isWarMeasurement; // false دائماً في السجل العادي
   final double totalAvailable;
   final Map<String, Map<String, double>> perResourceValues;
+  final Map<String, Map<String, bool>>? perResourcePresence;
 
   const ResourceHistoryEntry({
     required this.id,
@@ -99,7 +100,39 @@ class ResourceHistoryEntry {
     this.isWarMeasurement = false,
     required this.totalAvailable,
     required this.perResourceValues,
+    this.perResourcePresence,
   });
+
+  bool isDirectKnown(String resourceKey) {
+    if (perResourcePresence != null) {
+      return perResourcePresence![resourceKey]?['direct'] == true;
+    }
+    return (perResourceValues[resourceKey]?['direct'] ?? 0.0) > 0.0;
+  }
+
+  bool isBagKnown(String resourceKey) {
+    if (perResourcePresence != null) {
+      return perResourcePresence![resourceKey]?['bag'] == true;
+    }
+    return (perResourceValues[resourceKey]?['bag'] ?? 0.0) > 0.0;
+  }
+
+  bool isTotalKnown(String resourceKey) =>
+      isDirectKnown(resourceKey) || isBagKnown(resourceKey);
+
+  double? directValueOrNull(String resourceKey) => isDirectKnown(resourceKey)
+      ? (perResourceValues[resourceKey]?['direct'] ?? 0.0)
+      : null;
+
+  double? bagValueOrNull(String resourceKey) => isBagKnown(resourceKey)
+      ? (perResourceValues[resourceKey]?['bag'] ?? 0.0)
+      : null;
+
+  double? totalValueOrNull(String resourceKey) {
+    if (!isTotalKnown(resourceKey)) return null;
+    return (directValueOrNull(resourceKey) ?? 0.0) +
+        (bagValueOrNull(resourceKey) ?? 0.0);
+  }
 
   Map<String, dynamic> toMap() => {
     'id': id,
@@ -107,6 +140,8 @@ class ResourceHistoryEntry {
     'is_war_measurement': isWarMeasurement,
     'total_available': totalAvailable,
     'per_resource_values': perResourceValues,
+    if (perResourcePresence != null)
+      'per_resource_presence': perResourcePresence,
   };
 
   factory ResourceHistoryEntry.fromMap(Map<String, dynamic> map) {
@@ -119,6 +154,18 @@ class ResourceHistoryEntry {
         );
       }
     });
+    Map<String, Map<String, bool>>? parsedPresence;
+    final rawPresence = map['per_resource_presence'];
+    if (rawPresence is Map) {
+      parsedPresence = <String, Map<String, bool>>{};
+      rawPresence.forEach((resKey, presMap) {
+        if (presMap is Map) {
+          parsedPresence![resKey.toString()] = presMap.map(
+            (k, v) => MapEntry(k.toString(), v == true),
+          );
+        }
+      });
+    }
     return ResourceHistoryEntry(
       id: map['id']?.toString() ?? '',
       recordedAtUtc:
@@ -127,6 +174,7 @@ class ResourceHistoryEntry {
       isWarMeasurement: map['is_war_measurement'] == true,
       totalAvailable: (map['total_available'] as num?)?.toDouble() ?? 0.0,
       perResourceValues: parsed,
+      perResourcePresence: parsedPresence,
     );
   }
 }
@@ -350,6 +398,25 @@ const List<String> kApprovedArmySubtypes = [
   'خارق 11',
   'عادي 12',
   'عادي 11',
+];
+
+const List<String> kAllArmySubtypes = [
+  'مذهب',
+  'مدرع',
+  'خارق 12',
+  'خارق 11',
+  'عادي 12',
+  'عادي 11',
+  'عادي 10',
+  'عادي 9',
+  'عادي 8',
+  'عادي 7',
+  'عادي 6',
+  'عادي 5',
+  'عادي 4',
+  'عادي 3',
+  'عادي 2',
+  'عادي 1',
 ];
 
 const List<int> kArmyMultiplierValues = [

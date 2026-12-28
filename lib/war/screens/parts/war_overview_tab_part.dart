@@ -21,15 +21,17 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
     );
   }
 
-
-
   Widget _buildWarSelectorHeader() {
     if (_wars.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: Row(
         children: [
-          const Icon(Icons.shield_outlined, size: 18, color: AppColors.primaryBronze),
+          const Icon(
+            Icons.shield_outlined,
+            size: 18,
+            color: AppColors.primaryBronze,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: DropdownButton<String>(
@@ -64,6 +66,10 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
   }
 
   String _determineCurrentPhase(WarEntity war) {
+    if (war.status == WarStatus.archived ||
+        war.lifecycleStage == WarLifecycleStage.archived) {
+      return 'الأرشيف (للقراءة فقط)';
+    }
     if (war.isSettled) return 'مغلقة (تمت التسوية)';
     if (war.status == WarStatus.finished) return 'مرحلة المراجعة';
     if (war.status == WarStatus.active) return 'المعركة جارية';
@@ -71,14 +77,17 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
   }
 
   Color _determinePhaseColor(String phase) {
-    if (phase.contains('مفتوحة') || phase.contains('جارية')) {
-      return Colors.greenAccent;
+    if (phase.contains('الأرشيف') || phase.contains('مغلقة')) {
+      return AppColors.lightTextSecondary;
     }
-    if (phase.contains('السماح')) return Colors.orangeAccent;
-    if (phase.contains('التجهيز')) return Colors.lightBlueAccent;
-    if (phase.contains('المراجعة')) return Colors.amberAccent;
-    if (phase.contains('مغلقة')) return Colors.grey;
-    return Colors.tealAccent;
+    if (phase.contains('مفتوحة') || phase.contains('جارية')) {
+      return AppColors.statusSuccess;
+    }
+    if (phase.contains('السماح') || phase.contains('المراجعة')) {
+      return AppColors.statusWarning;
+    }
+    if (phase.contains('التجهيز')) return AppColors.lightPrimary;
+    return AppColors.lightPrimary;
   }
 
   Widget _buildStageGuidanceBanner(WarEntity war) {
@@ -96,7 +105,11 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
           Expanded(
             child: Text(
               'المرحلة الحالية: ${war.lifecycleStage.label} • الخصم: #${war.opponentKingdomNumber} • $phase',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
             ),
           ),
         ],
@@ -106,12 +119,13 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
 
   Widget _buildCoordinatorWarSwitcher() {
     if (_wars.isEmpty) return const SizedBox.shrink();
-    final activeCount =
-        _wars.where((w) => w.status == WarStatus.active).length;
-    final upcomingCount =
-        _wars.where((w) => w.status == WarStatus.upcoming).length;
-    final finishedCount =
-        _wars.where((w) => w.status == WarStatus.finished).length;
+    final activeCount = _wars.where((w) => w.status == WarStatus.active).length;
+    final upcomingCount = _wars
+        .where((w) => w.status == WarStatus.upcoming)
+        .length;
+    final finishedCount = _wars
+        .where((w) => w.status == WarStatus.finished)
+        .length;
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Wrap(
@@ -305,9 +319,31 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildCoordinatorWarSwitcher(),
-          _buildCoordinatorThreeIconHub(war),
+          if (war.status != WarStatus.archived)
+            _buildCoordinatorThreeIconHub(war),
+          if (DemoModeConfig.isEnabled && _canCreateWar) ...[
+            WarActionsPanel(
+              key: ValueKey(war.id),
+              war: war,
+              participants: _participants,
+              role: _currentRole,
+            ),
+            if (war.status == WarStatus.active ||
+                war.status == WarStatus.finished)
+              OutlinedButton.icon(
+                onPressed: () => _closeOrArchive(war),
+                icon: const Icon(Icons.lock_outline, size: 16),
+                label: Text(
+                  war.status == WarStatus.active
+                      ? 'إغلاق الحرب ومراجعة الجيش'
+                      : 'أرشفة بعد تأكيد المشاركين',
+                ),
+              ),
+          ],
           const SizedBox(height: 8),
-          if (_activeHubSection == 'settings')
+          if (war.status == WarStatus.archived)
+            const Text('الأرشيف • للقراءة فقط')
+          else if (_activeHubSection == 'settings')
             _buildInlineSettingsPage(war)
           else if (_activeHubSection == 'kingdom')
             _buildInlineKingdomPage(war)
@@ -317,7 +353,10 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
             Card(
               key: const Key('war_compact_status_bar'),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -352,7 +391,10 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
                       const SizedBox(height: 6),
                       Text(
                         'تعليمات المنسق: ${war.coordinatorInstructions}',
-                        style: const TextStyle(fontSize: 12, color: Colors.grey),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey,
+                        ),
                       ),
                     ],
                   ],
@@ -422,8 +464,9 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
             subtitle: 'الجداول والمسيرة',
             color: AppColors.primaryBronze,
             onTap: () => _rebuild(() {
-              _activeHubSection =
-                  _activeHubSection == 'settings' ? 'hub' : 'settings';
+              _activeHubSection = _activeHubSection == 'settings'
+                  ? 'hub'
+                  : 'settings';
             }),
           ),
           const SizedBox(width: 8),
@@ -434,8 +477,9 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
             subtitle: 'قوالب، مجموعات، شروط',
             color: AppColors.statusSuccess,
             onTap: () => _rebuild(() {
-              _activeHubSection =
-                  _activeHubSection == 'kingdom' ? 'hub' : 'kingdom';
+              _activeHubSection = _activeHubSection == 'kingdom'
+                  ? 'hub'
+                  : 'kingdom';
             }),
           ),
           const SizedBox(width: 8),
@@ -446,8 +490,9 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
             subtitle: 'جداول، مسيرة، سوبر',
             color: AppColors.statusDanger,
             onTap: () => _rebuild(() {
-              _activeHubSection =
-                  _activeHubSection == 'opponent' ? 'hub' : 'opponent';
+              _activeHubSection = _activeHubSection == 'opponent'
+                  ? 'hub'
+                  : 'opponent';
             }),
           ),
         ],
@@ -465,7 +510,11 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
           children: [
             Row(
               children: [
-                const Icon(Icons.tune_rounded, size: 18, color: AppColors.primaryBronze),
+                const Icon(
+                  Icons.tune_rounded,
+                  size: 18,
+                  color: AppColors.primaryBronze,
+                ),
                 const SizedBox(width: 6),
                 const Expanded(
                   child: Text(
@@ -494,7 +543,10 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
                       currentUserId:
                           SupabaseAuthService.instance.currentSession.userId,
                       currentUserName:
-                          SupabaseAuthService.instance.currentSession.displayName ??
+                          SupabaseAuthService
+                              .instance
+                              .currentSession
+                              .displayName ??
                           'المنسق',
                       warFeatureKeys: war.featureKeys,
                       kingdomPlayers: _participants
@@ -546,12 +598,16 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                const Text('المدة الافتراضية للمسيرة (دقيقة):',
-                    style: TextStyle(fontSize: 12)),
+                const Text(
+                  'المدة الافتراضية للمسيرة (دقيقة):',
+                  style: TextStyle(fontSize: 12),
+                ),
                 DropdownButton<int>(
                   value: _draftDefaultMin,
                   items: const [3, 5, 10, 15]
-                      .map((m) => DropdownMenuItem(value: m, child: Text('$m د')))
+                      .map(
+                        (m) => DropdownMenuItem(value: m, child: Text('$m د')),
+                      )
                       .toList(),
                   onChanged: (v) {
                     if (v != null) _rebuild(() => _draftDefaultMin = v);
@@ -582,13 +638,19 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
                   OutlinedButton.icon(
                     onPressed: () => _updateWarStatus(WarStatus.active),
                     icon: const Icon(Icons.play_arrow, size: 16),
-                    label: const Text('تنشيط الحرب', style: TextStyle(fontSize: 12)),
+                    label: const Text(
+                      'تنشيط الحرب',
+                      style: TextStyle(fontSize: 12),
+                    ),
                   ),
                 OutlinedButton.icon(
                   key: const Key('save_war_template_btn'),
                   onPressed: _saveCurrentAsTemplate,
                   icon: const Icon(Icons.save_as_outlined, size: 16),
-                  label: const Text('حفظ كقالب', style: TextStyle(fontSize: 12)),
+                  label: const Text(
+                    'حفظ كقالب',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
               ],
             ),
@@ -608,7 +670,11 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
           children: [
             Row(
               children: [
-                const Icon(Icons.castle_outlined, size: 18, color: AppColors.statusSuccess),
+                const Icon(
+                  Icons.castle_outlined,
+                  size: 18,
+                  color: AppColors.statusSuccess,
+                ),
                 const SizedBox(width: 6),
                 const Expanded(
                   child: Text(
@@ -627,23 +693,38 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
               spacing: 8,
               runSpacing: 8,
               children: [
+                if (_canManageParticipants)
+                  OutlinedButton.icon(
+                    onPressed: _showAddParticipantDialog,
+                    icon: const Icon(Icons.person_add_alt, size: 18),
+                    label: const Text('إضافة مشارك'),
+                  ),
                 OutlinedButton.icon(
                   key: const Key('kingdom_sub_templates_btn'),
                   onPressed: _showCreateWarDialog,
                   icon: const Icon(Icons.bookmarks_outlined, size: 18),
-                  label: const Text('إنشاء قوالب', style: TextStyle(fontSize: 12)),
+                  label: const Text(
+                    'إنشاء قوالب',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
                 OutlinedButton.icon(
                   key: const Key('kingdom_sub_groups_btn'),
                   onPressed: () => _tabController.animateTo(1),
                   icon: const Icon(Icons.groups_outlined, size: 18),
-                  label: const Text('إنشاء مجموعات', style: TextStyle(fontSize: 12)),
+                  label: const Text(
+                    'إنشاء مجموعات',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
                 OutlinedButton.icon(
                   key: const Key('kingdom_sub_conditions_btn'),
                   onPressed: () => _tabController.animateTo(5),
                   icon: const Icon(Icons.rule_outlined, size: 18),
-                  label: const Text('إنشاء شروط إحصائيات', style: TextStyle(fontSize: 12)),
+                  label: const Text(
+                    'إنشاء شروط إحصائيات',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
                 OutlinedButton.icon(
                   key: const Key('kingdom_sub_tables_btn'),
@@ -653,17 +734,25 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
                         builder: (_) => DynamicTableDesignerScreen(
                           warId: war.id,
                           kingdomNumber: _effectiveKingdomNumber ?? 1205,
-                          currentUserId:
-                              SupabaseAuthService.instance.currentSession.userId,
+                          currentUserId: SupabaseAuthService
+                              .instance
+                              .currentSession
+                              .userId,
                           currentUserName:
-                              SupabaseAuthService.instance.currentSession.displayName ??
+                              SupabaseAuthService
+                                  .instance
+                                  .currentSession
+                                  .displayName ??
                               'المنسق',
                           initialTableType: DynamicTableType.kingdom,
                           warFeatureKeys: war.featureKeys,
                           kingdomPlayers: _participants
-                              .map((p) => (userId: p.playerId, name: p.playerName))
+                              .map(
+                                (p) => (userId: p.playerId, name: p.playerName),
+                              )
                               .toList(),
-                          kingdomId: ActiveKingdomService.instance.activeKingdomId,
+                          kingdomId:
+                              ActiveKingdomService.instance.activeKingdomId,
                           opponentKingdomNumber: war.opponentKingdomNumber,
                           isDarkMode: widget.isDarkMode,
                           onToggleTheme: widget.onToggleTheme,
@@ -672,13 +761,19 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
                     );
                   },
                   icon: const Icon(Icons.grid_on_outlined, size: 18),
-                  label: const Text('جداول المملكة', style: TextStyle(fontSize: 12)),
+                  label: const Text(
+                    'جداول المملكة',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
                 OutlinedButton.icon(
                   key: const Key('kingdom_sub_entries_grid_btn'),
                   onPressed: () => _tabController.animateTo(2),
                   icon: const Icon(Icons.table_chart_outlined, size: 18),
-                  label: const Text('سجل الفترات والمراجعة', style: TextStyle(fontSize: 12)),
+                  label: const Text(
+                    'سجل الفترات والمراجعة',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
               ],
             ),
@@ -698,7 +793,11 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
           children: [
             Row(
               children: [
-                const Icon(Icons.shield_outlined, size: 18, color: AppColors.statusDanger),
+                const Icon(
+                  Icons.shield_outlined,
+                  size: 18,
+                  color: AppColors.statusDanger,
+                ),
                 const SizedBox(width: 6),
                 const Expanded(
                   child: Text(
@@ -724,6 +823,12 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
               spacing: 8,
               runSpacing: 8,
               children: [
+                if (_canManageOpponents)
+                  OutlinedButton.icon(
+                    onPressed: _showAddOpponentDialog,
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('إضافة خصم'),
+                  ),
                 OutlinedButton.icon(
                   key: const Key('opp_sub_tables_btn'),
                   onPressed: () {
@@ -732,17 +837,25 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
                         builder: (_) => DynamicTableDesignerScreen(
                           warId: war.id,
                           kingdomNumber: _effectiveKingdomNumber ?? 1205,
-                          currentUserId:
-                              SupabaseAuthService.instance.currentSession.userId,
+                          currentUserId: SupabaseAuthService
+                              .instance
+                              .currentSession
+                              .userId,
                           currentUserName:
-                              SupabaseAuthService.instance.currentSession.displayName ??
+                              SupabaseAuthService
+                                  .instance
+                                  .currentSession
+                                  .displayName ??
                               'المنسق',
                           initialTableType: DynamicTableType.opponent,
                           warFeatureKeys: war.featureKeys,
                           kingdomPlayers: _participants
-                              .map((p) => (userId: p.playerId, name: p.playerName))
+                              .map(
+                                (p) => (userId: p.playerId, name: p.playerName),
+                              )
                               .toList(),
-                          kingdomId: ActiveKingdomService.instance.activeKingdomId,
+                          kingdomId:
+                              ActiveKingdomService.instance.activeKingdomId,
                           opponentKingdomNumber: war.opponentKingdomNumber,
                           isDarkMode: widget.isDarkMode,
                           onToggleTheme: widget.onToggleTheme,
@@ -751,25 +864,37 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
                     );
                   },
                   icon: const Icon(Icons.table_rows_outlined, size: 18),
-                  label: const Text('جداول الخصم', style: TextStyle(fontSize: 12)),
+                  label: const Text(
+                    'جداول الخصم',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
                 OutlinedButton.icon(
                   key: const Key('opp_sub_march_btn'),
                   onPressed: () => _openQuickOpponentMarchPicker(war),
                   icon: const Icon(Icons.directions_run_outlined, size: 18),
-                  label: const Text('مسيرة الخصم (UTC)', style: TextStyle(fontSize: 12)),
+                  label: const Text(
+                    'مسيرة الخصم (UTC)',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
                 OutlinedButton.icon(
                   key: const Key('opp_sub_super_btn'),
                   onPressed: () => _tabController.animateTo(4),
                   icon: const Icon(Icons.flash_on_outlined, size: 18),
-                  label: const Text('أيقونة السوبر', style: TextStyle(fontSize: 12)),
+                  label: const Text(
+                    'أيقونة السوبر',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
                 OutlinedButton.icon(
                   key: const Key('opp_sub_traits_btn'),
                   onPressed: () => _tabController.animateTo(4),
                   icon: const Icon(Icons.tune_outlined, size: 18),
-                  label: const Text('أيقونة الخاصيات (0–5)', style: TextStyle(fontSize: 12)),
+                  label: const Text(
+                    'أيقونة الخاصيات (0–5)',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
               ],
             ),
@@ -780,6 +905,7 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
   }
 
   void _openLiveEnemyRadarSheet(WarEntity war) {
+    if (!_canManageOpponents) return;
     final session = SupabaseAuthService.instance.currentSession;
     showModalBottomSheet<void>(
       context: context,
@@ -806,8 +932,10 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          title: const Text('مسيرة الخصم (UTC) — اختر الخصم',
-              style: TextStyle(fontSize: 14)),
+          title: const Text(
+            'مسيرة الخصم (UTC) — اختر الخصم',
+            style: TextStyle(fontSize: 14),
+          ),
           content: _opponents.isEmpty
               ? const Text('لا توجد أسماء خصوم مسجلة في القوالب بعد.')
               : SizedBox(
@@ -829,30 +957,14 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
                         trailing: FilledButton(
                           onPressed: () async {
                             Navigator.pop(ctx);
-                            await UnifiedWarService.instance.launchMarch(
-                              warId: war.id,
-                              kingdomNumber: _effectiveKingdomNumber ?? 1205,
-                              senderUserId:
-                                  SupabaseAuthService.instance.currentSession.userId,
-                              senderName:
-                                  SupabaseAuthService.instance.currentSession.displayName ??
-                                  'المنسق',
-                              targetName: name,
-                              marchType: WarMarchType.rally,
-                              duration: Duration(minutes: war.marchDefaultMinutes),
-                              isOpponentRally: true,
-                            );
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'تم إطلاق مسيرة خصم نحو $name (${war.marchDefaultMinutes} دقائق UTC).',
-                                  ),
-                                ),
-                              );
-                            }
+                            await _triggerEnemyMarch(opp);
                           },
-                          child: const Text('ابدأ', style: TextStyle(fontSize: 11)),
+                          child: Text(
+                            opp.marchStatus == MarchStatus.marching
+                                ? 'قيد المتابعة'
+                                : 'ابدأ',
+                            style: const TextStyle(fontSize: 11),
+                          ),
                         ),
                       );
                     },
@@ -870,5 +982,4 @@ extension _WarOverviewTabPart on _WarManagementScreenState {
   }
 
   // 2. Participants Tab
-
 }

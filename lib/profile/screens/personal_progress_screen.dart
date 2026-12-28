@@ -10,11 +10,13 @@ import '../services/player_data_audit_service.dart';
 
 /// شاشة سجل التغييرات والتطور الشخصي للاعب (تفصل التطور العام عن الحرب)
 class PersonalProgressScreen extends StatefulWidget {
+  final String? initialFieldKey;
   final VoidCallback? onToggleTheme;
   final bool isDarkMode;
 
   const PersonalProgressScreen({
     super.key,
+    this.initialFieldKey,
     this.onToggleTheme,
     this.isDarkMode = false,
   });
@@ -35,6 +37,11 @@ class _PersonalProgressScreenState extends State<PersonalProgressScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialFieldKey != null &&
+        PersonalProgressEngine.trackableFeaturesArabic
+            .containsKey(widget.initialFieldKey)) {
+      _selectedField = widget.initialFieldKey!;
+    }
     final now = DateTime.now().toUtc();
     _customTo = now;
     _customFrom = now.subtract(const Duration(days: 30));
@@ -231,6 +238,19 @@ class _PersonalProgressScreenState extends State<PersonalProgressScreen> {
                                   label: 'صافي التغير',
                                   child: summary.netChange != null
                                       ? UnifiedQuantityDisplay(value: summary.netChange)
+                                      : const Text('—', style: TextStyle(fontSize: 13)),
+                                ),
+                                _statItem(
+                                  context,
+                                  label: 'التغير النسبي (%)',
+                                  child: (summary.netChange != null &&
+                                          summary.initialKnownValue != null &&
+                                          summary.initialKnownValue! != 0)
+                                      ? Text(
+                                          '${((summary.netChange! / summary.initialKnownValue!) * 100).toStringAsFixed(1)}%',
+                                          textDirection: TextDirection.ltr,
+                                          style: AppTheme.numericStyle(context, fontSize: 14),
+                                        )
                                       : const Text('—', style: TextStyle(fontSize: 13)),
                                 ),
                               ],

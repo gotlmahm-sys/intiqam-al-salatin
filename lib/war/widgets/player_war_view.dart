@@ -1,12 +1,22 @@
-import 'package:flutter/material.dart';
+import 'dart:convert';
 
-import '../../theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../core/config/demo_mode_config.dart';
+import '../../core/services/storage_scope_resolver.dart';
 import '../../core/services/supabase_auth_service.dart';
 import '../../evolution/models/evolution_table_models.dart';
+import '../../kingdom/services/active_kingdom_service.dart';
+import '../../rbac/models/rbac_models.dart';
+import '../../theme.dart';
 import '../models/war_models.dart';
 import '../services/war_allocation_and_temporal_service.dart';
 import '../war_stats_engine.dart';
 import 'live_enemy_radar_sheet.dart';
+import 'super_ability_timer_widget.dart';
+import 'war_actions_panel.dart';
 import 'war_march_countdown_widget.dart';
 
 /// الشاشة المبسطة والعملية للاعب في منظومة الحروب
@@ -56,6 +66,194 @@ class _PlayerWarViewState extends State<PlayerWarView> {
   int? _lastLoadedIntervalNumber;
   bool _isSaving = false;
   String _selectedQuickSection = 'all';
+
+  Future<void> _openSuperAndTraitsDialog(WarEntity war, String playerId) async {
+    final pid = playerId.isNotEmpty ? playerId : 'local_player';
+    final storageKey = StorageScopeResolver().buildKingdomKey(
+      'war_super_traits_${war.id}_${pid}_v1',
+      kingdomNumber: war.kingdomNumber ?? ActiveKingdomService.instance.activeKingdomNumber,
+    );
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(storageKey);
+    final decoded = raw != null && raw.isNotEmpty
+        ? Map<String, dynamic>.from(jsonDecode(raw) as Map)
+        : <String, dynamic>{};
+
+    DateTime? activatedAtUtc = decoded['activated_at_utc'] != null
+        ? DateTime.tryParse(decoded['activated_at_utc'].toString())?.toUtc()
+        : null;
+    final traitsMap = <TraitCategory, int>{
+      TraitCategory.infantry:
+          (decoded['infantry'] as num?)?.toInt() ?? SuperAbilityEntry.dailyPerCategoryLimit,
+      TraitCategory.archers:
+          (decoded['archers'] as num?)?.toInt() ?? SuperAbilityEntry.dailyPerCategoryLimit,
+      TraitCategory.cavalry:
+          (decoded['cavalry'] as num?)?.toInt() ?? SuperAbilityEntry.dailyPerCategoryLimit,
+    };
+    var selectedTrait = TraitCategory.infantry;
+    final remainingCtrl = TextEditingController(
+      text: '${traitsMap[selectedTrait] ?? 5}',
+    );
+    final minsAgoCtrl = TextEditingController();
+
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) {
+          String remainingSuperStr() {
+            if (activatedAtUtc == null) return 'غير مفعل';
+            final endUtc = activatedAtUtc!.add(
+              const Duration(seconds: SuperAbilityEntry.superDurationSeconds),
+            );
+            final diff = endUtc.difference(DateTime.now().toUtc());
+            if (diff.isNegative || diff.inSeconds <= 0) return 'منتهي';
+            final m = diff.inMinutes;
+            final s = diff.inSeconds % 60;
+            return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+          }
+
+          return AlertDialog(
+            title: const Text(
+              'السوبر والخاصيات أثناء الحرب',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'الوقت المتبقي للسوبر (المدة المعتمدة 60 دقيقة): ${remainingSuperStr()}',
+                    style: AppTheme.numericStyle(ctx, fontSize: 13),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: minsAgoCtrl,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                          decoration: const InputDecoration(
+                            labelText: 'مضى منذ التفعيل (دقيقة)',
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: () {
+                          final ago = int.tryParse(minsAgoCtrl.text.trim()) ?? 0;
+                          setDlg(() {
+                            activatedAtUtc = DateTime.now()
+                                .toUtc()
+                                .subtract(Duration(minutes: ago));
+                          });
+                        },
+                        child: const Text('تفعيل/ضبط', style: TextStyle(fontSize: 12)),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 18),
+                  DropdownButtonFormField<TraitCategory>(
+                    key: const Key('war_super_trait_select'),
+                    initialValue: selectedTrait,
+                    decoration: const InputDecoration(
+                      labelText: 'اسم الخاصية',
+                      isDense: true,
+                    ),
+                    items: TraitCategory.values
+                        .map(
+                          (c) => DropdownMenuItem(
+                            value: c,
+                            child: Text(c.label),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) {
+                      if (v == null) return;
+                      setDlg(() {
+                        selectedTrait = v;
+                        remainingCtrl.text = '${traitsMap[v] ?? 5}';
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const Key('war_super_trait_remaining_field'),
+                          controller: remainingCtrl,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                          decoration: const InputDecoration(
+                            labelText: 'العدد المتبقي (0–5)',
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: () {
+                          final val = (int.tryParse(remainingCtrl.text.trim()) ?? 0)
+                              .clamp(0, SuperAbilityEntry.dailyPerCategoryLimit);
+                          setDlg(() => traitsMap[selectedTrait] = val);
+                        },
+                        child: const Text('تحديث', style: TextStyle(fontSize: 12)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: TraitCategory.values
+                        .map(
+                          (c) => Chip(
+                            label: Text(
+                              '${c.label}: ${traitsMap[c] ?? 0} / 5',
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                key: const Key('war_super_traits_save_btn'),
+                onPressed: () async {
+                  final curVal = (int.tryParse(remainingCtrl.text.trim()) ?? 0)
+                      .clamp(0, SuperAbilityEntry.dailyPerCategoryLimit);
+                  traitsMap[selectedTrait] = curVal;
+                  await prefs.setString(
+                    storageKey,
+                    jsonEncode({
+                      if (activatedAtUtc != null)
+                        'activated_at_utc': activatedAtUtc!.toIso8601String(),
+                      'infantry': traitsMap[TraitCategory.infantry],
+                      'archers': traitsMap[TraitCategory.archers],
+                      'cavalry': traitsMap[TraitCategory.cavalry],
+                    }),
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+                child: const Text('حفظ'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -149,11 +347,21 @@ class _PlayerWarViewState extends State<PlayerWarView> {
     );
 
     if (explicit != null) {
-      _healedCtrl.text = explicit.armyHealed > 0 ? explicit.armyHealed.toString() : '';
-      _addedCtrl.text = explicit.armyAdded > 0 ? explicit.armyAdded.toString() : '';
-      _speedupsCtrl.text = explicit.speedupsUsed > 0 ? explicit.speedupsUsed.toString() : '';
-      _coinsCtrl.text = explicit.coinsUsed > 0 ? explicit.coinsUsed.toString() : '';
-      _resourcesCtrl.text = explicit.resourcesUsed > 0 ? explicit.resourcesUsed.toString() : '';
+      _healedCtrl.text = explicit.armyHealed > 0
+          ? explicit.armyHealed.toString()
+          : '';
+      _addedCtrl.text = explicit.armyAdded > 0
+          ? explicit.armyAdded.toString()
+          : '';
+      _speedupsCtrl.text = explicit.speedupsUsed > 0
+          ? explicit.speedupsUsed.toString()
+          : '';
+      _coinsCtrl.text = explicit.coinsUsed > 0
+          ? explicit.coinsUsed.toString()
+          : '';
+      _resourcesCtrl.text = explicit.resourcesUsed > 0
+          ? explicit.resourcesUsed.toString()
+          : '';
     } else {
       _healedCtrl.text = '';
       _addedCtrl.text = '';
@@ -400,10 +608,39 @@ class _PlayerWarViewState extends State<PlayerWarView> {
         reqFields.contains(key) || optFields.contains(key);
 
     final isTablesRevealed = war.areTablesRevealedAt(DateTime.now().toUtc());
-    final hasTroopsFeature = war.featureKeys.contains('player_troops');
+    final hasTroopsFeature =
+        war.featureKeys.contains('player_troops') ||
+        war.warType == WarType.armyLossOnly ||
+        reqFields.any((f) => f.startsWith('army'));
     final hasResourcesFeature =
-        war.featureKeys.contains('player_resources') ||
-        war.warType == WarType.speedupsAndResources;
+        (war.featureKeys.contains('player_resources') ||
+            war.warType == WarType.speedupsAndResources ||
+            reqFields.contains('resources')) &&
+        war.warType != WarType.speedupsOnly &&
+        war.warType != WarType.coinsOnly &&
+        war.warType != WarType.armyLossOnly;
+    final hasSpeedupsFeature =
+        (war.featureKeys.contains('player_speedups') ||
+            war.warType == WarType.speedupsOnly ||
+            war.warType == WarType.speedupsAndCoins ||
+            war.warType == WarType.speedupsAndResources ||
+            reqFields.contains('speedups')) &&
+        war.warType != WarType.coinsOnly &&
+        war.warType != WarType.armyLossOnly;
+    final hasCoinsFeature =
+        war.warType == WarType.coinsOnly ||
+        war.warType == WarType.speedupsAndCoins ||
+        reqFields.contains('coins');
+
+    final activeRole = ActiveKingdomService.instance.activeRole ??
+        SupabaseAuthService.instance.currentSession.primaryRole;
+    final canViewEnemyMarch =
+        activeRole == AppRole.coordinator ||
+        activeRole == AppRole.kingdomOwner ||
+        (activeRole == AppRole.assistantCoordinator &&
+            war.marchAllowedRoles.contains('assistant')) ||
+        (activeRole == AppRole.player &&
+            war.marchAllowedRoles.contains('player'));
 
     return Scaffold(
       appBar: AppBar(
@@ -518,7 +755,35 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                               : 'resources';
                         }),
                       ),
-                    if (war.marchAllowedRoles.contains('player'))
+                    if (hasSpeedupsFeature)
+                      ActionChip(
+                        key: const Key('player_war_icon_speedups'),
+                        avatar: const Icon(Icons.bolt_outlined, size: 16),
+                        label: const Text(
+                          'التسريعات',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        onPressed: () => setState(() {
+                          _selectedQuickSection =
+                              _selectedQuickSection == 'speedups'
+                              ? 'all'
+                              : 'speedups';
+                        }),
+                      ),
+                    ActionChip(
+                      key: const Key('player_war_icon_super_traits'),
+                      avatar: const Icon(Icons.flash_on_outlined, size: 16),
+                      label: const Text(
+                        'السوبر والخاصيات',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      onPressed: () => _openSuperAndTraitsDialog(
+                        war,
+                        participant?.playerId ??
+                            SupabaseAuthService.instance.currentSession.userId,
+                      ),
+                    ),
+                    if (canViewEnemyMarch)
                       ActionChip(
                         key: const Key('player_war_icon_opponent'),
                         avatar: const Icon(
@@ -527,7 +792,7 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                           color: AppColors.statusDanger,
                         ),
                         label: const Text(
-                          'الخصم',
+                          'مسيرة الخصم',
                           style: TextStyle(fontSize: 12),
                         ),
                         onPressed: () {
@@ -583,20 +848,21 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                     ),
                   ),
                 ],
+                if (participant != null &&
+                    DemoModeConfig.isEnabled &&
+                    !widget.isPreviewMode)
+                  WarActionsPanel(
+                    key: ValueKey(war.id),
+                    war: war,
+                    participants: [participant],
+                    role: AppRole.player,
+                  ),
                 if (participant == null) ...[
                   _buildNonParticipantNoticeBanner(),
                   const SizedBox(height: 10),
-                ] else ...[
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      'القلعة: ${participant.tacticalDisplayName} • الأساس: ${WarStatsEngine.formatLargeNumber(participant.baselineArmy)} • المخصص: ${participant.budgetedSpeedups.toStringAsFixed(0)}س / ${participant.budgetedResources.toStringAsFixed(1)}M',
-                      style: const TextStyle(fontSize: 11, color: Colors.grey),
-                    ),
-                  ),
                 ],
 
-                // 3. إدخال الفترة السريع (10 ثوانٍ)
+                // 3. إدخال الفترة السريع (ديناميكي حسب تعريف الحرب)
                 _buildCurrentIntervalInputCard(
                   war: war,
                   participant: participant,
@@ -605,6 +871,19 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                   isGracePeriod: isGracePeriod,
                   shouldShowField: (key) {
                     if (!shouldShowField(key)) return false;
+                    if (key == 'resources' && !hasResourcesFeature) {
+                      return false;
+                    }
+                    if ((key == 'army_healed' || key == 'army_added') &&
+                        !hasTroopsFeature) {
+                      return false;
+                    }
+                    if (key == 'speedups' && !hasSpeedupsFeature) {
+                      return false;
+                    }
+                    if (key == 'coins' && !hasCoinsFeature) {
+                      return false;
+                    }
                     if (_selectedQuickSection == 'army') {
                       return key.contains('army') ||
                           key.contains('troop') ||
@@ -613,9 +892,10 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                           key == 'added';
                     }
                     if (_selectedQuickSection == 'resources') {
-                      return key.contains('resource') ||
-                          key.contains('speedup') ||
-                          key.contains('coin');
+                      return key.contains('resource');
+                    }
+                    if (_selectedQuickSection == 'speedups') {
+                      return key.contains('speedup') || key.contains('coin');
                     }
                     return true;
                   },
@@ -938,12 +1218,16 @@ class _PlayerWarViewState extends State<PlayerWarView> {
 
             // حقول التسريعات والعملات
             if (shouldShowField('speedups') || shouldShowField('coins')) ...[
-              const Text(
-                'التسريعات والعملات:',
-                style: TextStyle(
+              Text(
+                shouldShowField('speedups') && shouldShowField('coins')
+                    ? 'التسريعات والعملات:'
+                    : (shouldShowField('speedups')
+                          ? 'التسريعات:'
+                          : 'العملات:'),
+                style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 13,
-                  color: Colors.blueAccent,
+                  color: AppColors.lightTextPrimary,
                 ),
               ),
               const SizedBox(height: 8),
@@ -976,11 +1260,11 @@ class _PlayerWarViewState extends State<PlayerWarView> {
             // حقول الموارد
             if (shouldShowField('resources')) ...[
               const Text(
-                '🌾 الموارد المستهلكة:',
+                'الموارد المستهلكة:',
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 13,
-                  color: Colors.greenAccent,
+                  color: AppColors.lightTextPrimary,
                 ),
               ),
               const SizedBox(height: 8),
@@ -1083,8 +1367,8 @@ class _PlayerWarViewState extends State<PlayerWarView> {
                   ElevatedButton.icon(
                     key: const Key('player_save_entry_btn'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryGold,
-                      foregroundColor: Colors.black,
+                      backgroundColor: AppColors.lightPrimary,
+                      foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 20,
                         vertical: 12,
@@ -1531,7 +1815,12 @@ class _PlayerWarViewState extends State<PlayerWarView> {
         const SizedBox(height: 1),
         Text(
           value,
-          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+          style: const TextStyle(
+            fontSize: 11,
+            color: Color(0xFF111827),
+            fontWeight: FontWeight.w400,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
         ),
       ],
     );

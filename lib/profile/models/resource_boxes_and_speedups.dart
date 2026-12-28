@@ -30,12 +30,13 @@ const List<ResourceBoxTier> kFourCoreBoxTiers = [
 ];
 
 /// معاملات تحويل الصناديق إلى مكافئ القمح المعتمدة
-/// القمح = 1x، الخشب = 1x، الحديد = 6x، الفضة = 24x
+/// القمح = 1x، الخشب = 1x، الحديد = 6x، الفضة = 24x، الفضة = 4 حديد
 class ResourceConversionRates {
   static const double wheatToWheat = 1.0;
   static const double woodToWheat = 1.0;
   static const double ironToWheat = 6.0;
   static const double silverToWheat = 24.0;
+  static const double silverToIron = 4.0;
 
   static double getFactor(String resourceKey) {
     switch (resourceKey) {
@@ -224,6 +225,61 @@ const List<SpeedupTimeTier> kSpeedupTimeTiers = [
   SpeedupTimeTier(key: 'h24', label: '24 ساعة', minutes: 1440),
 ];
 
+/// فئة تسريع علاج إضافية خاصة (سحاب، أسطوري، هرم، صحراء غامضة، أطلال...)
+/// مستقلة بمعرّف ثابت ولا تدخل في إجمالي العلاج العادي افتراضياً.
+class CustomHealingSpeedupCategory {
+  final String id;
+  final String name;
+  final int minutesPerUnit;
+  final int multiplier;
+  final int count;
+
+  const CustomHealingSpeedupCategory({
+    required this.id,
+    required this.name,
+    required this.minutesPerUnit,
+    this.multiplier = 1,
+    this.count = 0,
+  });
+
+  double get totalMinutes => (minutesPerUnit * count).toDouble();
+  double get totalHours => totalMinutes / 60.0;
+
+  CustomHealingSpeedupCategory copyWith({
+    String? id,
+    String? name,
+    int? minutesPerUnit,
+    int? multiplier,
+    int? count,
+  }) {
+    return CustomHealingSpeedupCategory(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      minutesPerUnit: minutesPerUnit ?? this.minutesPerUnit,
+      multiplier: multiplier ?? this.multiplier,
+      count: count ?? this.count,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'name': name,
+        'minutes_per_unit': minutesPerUnit,
+        'multiplier': multiplier,
+        'count': count,
+      };
+
+  factory CustomHealingSpeedupCategory.fromMap(Map<String, dynamic> map) {
+    return CustomHealingSpeedupCategory(
+      id: (map['id'] ?? '').toString(),
+      name: (map['name'] ?? '').toString(),
+      minutesPerUnit: (map['minutes_per_unit'] as num?)?.toInt() ?? 60,
+      multiplier: (map['multiplier'] as num?)?.toInt() ?? 1,
+      count: (map['count'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 /// تصنيف مخزون التسريعات المعتمد حسب النوع (حرة، تدريب، علاج، صناديق 2س)
 class DetailedSpeedupStock {
   final Map<String, int> universal;
@@ -233,6 +289,7 @@ class DetailedSpeedupStock {
   final int marchSpeedup25;
   final int marchSpeedup50;
   final int gloryCoins;
+  final List<CustomHealingSpeedupCategory> customHealingCategories;
 
   const DetailedSpeedupStock({
     this.universal = const {},
@@ -242,6 +299,7 @@ class DetailedSpeedupStock {
     this.marchSpeedup25 = 0,
     this.marchSpeedup50 = 0,
     this.gloryCoins = 0,
+    this.customHealingCategories = const [],
   });
 
   /// حساب الساعات لفئة معينة
@@ -268,14 +326,38 @@ class DetailedSpeedupStock {
 
   double get universalHours => calculateHours(universal);
   double get trainingHours => calculateHours(training);
+  /// إجمالي العلاج العادي فقط (لا يشمل الفئات الإضافية الخاصة افتراضياً)
   double get healingHours => calculateHours(healing);
   double get boxHours => boxes2h * 2.0;
+
+  /// إجمالي ساعات فئة علاج إضافية محددة بالمعرف أو بالاسم
+  double customHealingCategoryHours(String idOrName) {
+    var sum = 0.0;
+    for (final cat in customHealingCategories) {
+      if (cat.id == idOrName || cat.name.trim() == idOrName.trim()) {
+        sum += cat.totalHours;
+      }
+    }
+    return sum;
+  }
+
+  /// إجمالي العلاج العادي شامل الفئات الإضافية المختارة صراحة فقط
+  double healingHoursIncluding(Iterable<String> selectedIdsOrNames) {
+    final wanted = selectedIdsOrNames.map((e) => e.trim()).toSet();
+    var sum = healingHours;
+    for (final cat in customHealingCategories) {
+      if (wanted.contains(cat.id) || wanted.contains(cat.name.trim())) {
+        sum += cat.totalHours;
+      }
+    }
+    return sum;
+  }
 
   /// إجمالي ساعات التسريع المتاحة للتدريب (حرة + تدريب + صناديق)
   double get totalTrainingHoursAvailable =>
       universalHours + trainingHours + boxHours;
 
-  /// إجمالي ساعات التسريع المتاحة للعلاج (حرة + علاج + صناديق)
+  /// إجمالي ساعات التسريع المتاحة للعلاج العادي (حرة + علاج + صناديق)
   double get totalHealingHoursAvailable =>
       universalHours + healingHours + boxHours;
 
@@ -287,6 +369,9 @@ class DetailedSpeedupStock {
     'march_speedup_25': marchSpeedup25,
     'march_speedup_50': marchSpeedup50,
     'glory_coins': gloryCoins,
+    if (customHealingCategories.isNotEmpty)
+      'custom_healing_categories':
+          customHealingCategories.map((c) => c.toMap()).toList(),
   };
 
   factory DetailedSpeedupStock.fromMap(Map<String, dynamic>? map) {
@@ -300,6 +385,20 @@ class DetailedSpeedupStock {
       return const {};
     }
 
+    final rawCustom = map['custom_healing_categories'];
+    final customList = <CustomHealingSpeedupCategory>[];
+    if (rawCustom is List) {
+      for (final item in rawCustom) {
+        if (item is Map) {
+          customList.add(
+            CustomHealingSpeedupCategory.fromMap(
+              Map<String, dynamic>.from(item),
+            ),
+          );
+        }
+      }
+    }
+
     return DetailedSpeedupStock(
       universal: parse(map['universal']),
       training: parse(map['training']),
@@ -308,6 +407,7 @@ class DetailedSpeedupStock {
       marchSpeedup25: (map['march_speedup_25'] as num?)?.toInt() ?? 0,
       marchSpeedup50: (map['march_speedup_50'] as num?)?.toInt() ?? 0,
       gloryCoins: (map['glory_coins'] as num?)?.toInt() ?? 0,
+      customHealingCategories: customList,
     );
   }
 }

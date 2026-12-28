@@ -1,3 +1,8 @@
+import '../../core/services/demo_data_seed_service.dart';
+import '../../core/config/demo_mode_config.dart';
+import '../../core/services/supabase_auth_service.dart';
+import '../../rbac/models/rbac_models.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/platform_top_header.dart';
@@ -56,7 +61,9 @@ class _DynamicTableDesignerScreenState
   final _groupNameCtrl = TextEditingController();
   final _oppNameCtrl = TextEditingController();
   final _oppUidCtrl = TextEditingController();
-  final _oppRosterNameCtrl = TextEditingController(text: 'قائمة الخصم الأساسية');
+  final _oppRosterNameCtrl = TextEditingController(
+    text: 'قائمة الخصم الأساسية',
+  );
   final Set<String> _selectedKingdomMembers = {};
   final Set<String> _selectedOpponentRosterIds = {};
 
@@ -115,6 +122,281 @@ class _DynamicTableDesignerScreenState
     if (mounted) setState(() {});
   }
 
+  bool get _canBuild =>
+      DemoModeConfig.isEnabled &&
+      widget.isCoordinator &&
+      widget.kingdomNumber == DemoModeConfig.demoKingdomNumber &&
+      SupabaseAuthService.instance.currentSession.primaryRole ==
+          AppRole.coordinator;
+  final _query = <String, String>{}, _sort = <String, String>{};
+  Future<void> _design([DynamicWarTableDef? base, bool copy = false]) async {
+    if (!_canBuild) return;
+    final roster = widget.kingdomPlayers;
+    final keys = base?.columns.map((c) => c.featureKey).toList() ?? <String>[];
+    final ids =
+        base?.playerIds
+            .where((id) => roster.any((p) => p.userId == id))
+            .toSet() ??
+        <String>{};
+    String name = base?.name ?? '', filter = '';
+    final options = DemoDataSeedService.shareLabels;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, refresh) => Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          child: FractionallySizedBox(
+            heightFactor: .9,
+            child: Column(
+              children: [
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(14),
+                    children: [
+                      TextFormField(
+                        initialValue: name,
+                        decoration: const InputDecoration(
+                          labelText: 'اسم جدول اللاعبين',
+                        ),
+                        onChanged: (v) => refresh(() => name = v),
+                      ),
+                      for (final k in keys)
+                        ListTile(
+                          dense: true,
+                          title: Text(options[k] ?? k),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.arrow_upward, size: 17),
+                                onPressed: keys.first == k
+                                    ? null
+                                    : () => refresh(() {
+                                        final i = keys.indexOf(k);
+                                        keys.removeAt(i);
+                                        keys.insert(i - 1, k);
+                                      }),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.close, size: 17),
+                                onPressed: () => refresh(() => keys.remove(k)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      Wrap(
+                        spacing: 5,
+                        children: [
+                          for (final e in options.entries)
+                            if (!keys.contains(e.key) &&
+                                (e.key == 'combat_power' ||
+                                    e.key == 'player_castle' ||
+                                    DynamicWarTablesService.warSupportsResources(
+                                      widget.warFeatureKeys,
+                                    )))
+                              ActionChip(
+                                label: Text(e.value),
+                                onPressed: () => refresh(() => keys.add(e.key)),
+                              ),
+                        ],
+                      ),
+                      const Divider(),
+                      Text('المشاركون • ${ids.length}'),
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final g in _service.groups.where(
+                            (g) =>
+                                g.sideType == DynamicTableType.kingdom &&
+                                (g.warId == widget.warId ||
+                                    g.warId ==
+                                        'kingdom_${widget.kingdomNumber}'),
+                          ))
+                            ActionChip(
+                              label: Text(g.name),
+                              onPressed: () => refresh(
+                                () => ids.addAll(
+                                  roster
+                                      .where(
+                                        (p) =>
+                                            g.memberNames.contains(p.userId) ||
+                                            g.memberNames.contains(p.name),
+                                      )
+                                      .map((p) => p.userId),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      TextField(
+                        decoration: const InputDecoration(
+                          labelText: 'بحث بالاسم أو المعرّف',
+                        ),
+                        onChanged: (v) => refresh(() => filter = v.trim()),
+                      ),
+                      for (final p in roster)
+                        if (p.name.contains(filter) ||
+                            p.userId.contains(filter))
+                          CheckboxListTile(
+                            dense: true,
+                            title: Text(p.name),
+                            value: ids.contains(p.userId),
+                            onChanged: (v) => refresh(() {
+                              if (v == true) {
+                                ids.add(p.userId);
+                              } else {
+                                ids.remove(p.userId);
+                              }
+                            }),
+                          ),
+                    ],
+                  ),
+                ),
+                SafeArea(
+                  child: FilledButton(
+                    onPressed:
+                        name.trim().isEmpty || keys.isEmpty || ids.isEmpty
+                        ? null
+                        : () async {
+                            await _service.saveRosterTemplate(
+                              warId: widget.warId,
+                              kingdom: widget.kingdomNumber,
+                              name: name,
+                              ids: ids.toList(),
+                              keys: keys,
+                              editId: copy ? null : base?.id,
+                            );
+                            if (ctx.mounted) Navigator.pop(ctx);
+                          },
+                    child: const Text('حفظ الجدول كقالب'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _rosterTable(DynamicWarTableDef t) {
+    final q = _query[t.id] ?? '';
+    final players = widget.kingdomPlayers
+        .where(
+          (p) =>
+              t.playerIds.contains(p.userId) &&
+              (p.name.contains(q) || p.userId.contains(q)),
+        )
+        .toList();
+    final cells = <String, Map<String, double?>>{};
+    for (final c in t.columns) {
+      final statuses = _featureSvc.getCoordinatorOverviewForFeature(
+        coordinatorUserId: SupabaseAuthService.instance.currentSession.userId,
+        coordinatorRole: AppRole.coordinator,
+        kingdomNumber: widget.kingdomNumber,
+        featureKey: c.featureKey,
+        kingdomPlayers: players,
+      );
+      cells[c.featureKey] = {
+        for (final s in statuses)
+          s.playerUserId: s.state == CoordinatorAccessState.allowed
+              ? s.canonicalValue
+              : null,
+      };
+    }
+    final sort = cells[_sort[t.id]];
+    if (sort != null) {
+      players.sort(
+        (a, b) => (sort[b.userId] ?? -1).compareTo(sort[a.userId] ?? -1),
+      );
+    }
+    Widget cell(double? v) => Text(
+      v == null ? '—' : v.toString().replaceFirst(RegExp(r'\.0$'), ''),
+      textDirection: TextDirection.ltr,
+      style: const TextStyle(
+        color: Color(0xff111827),
+        fontWeight: FontWeight.normal,
+      ),
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('${t.name} • ${players.length} لاعب'),
+            Wrap(
+              children: [
+                TextButton(
+                  onPressed: () => _design(t),
+                  child: const Text('تعديل'),
+                ),
+                TextButton(
+                  onPressed: () => _design(t, true),
+                  child: const Text('نسخ القالب'),
+                ),
+              ],
+            ),
+            TextField(
+              decoration: const InputDecoration(labelText: 'تصفية اللاعبين'),
+              onChanged: (v) => setState(() => _query[t.id] = v.trim()),
+            ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                columnSpacing: 18,
+                horizontalMargin: 6,
+                columns: [
+                  const DataColumn(label: Text('اللاعب')),
+                  for (final c in t.columns)
+                    DataColumn(
+                      label: Text(c.columnLabel),
+                      onSort: (_, _) =>
+                          setState(() => _sort[t.id] = c.featureKey),
+                    ),
+                ],
+                rows: [
+                  for (final p in players)
+                    DataRow(
+                      cells: [
+                        DataCell(Text(p.name)),
+                        for (final c in t.columns)
+                          DataCell(cell(cells[c.featureKey]?[p.userId])),
+                      ],
+                    ),
+                  DataRow(
+                    cells: [
+                      const DataCell(Text('إجمالي المتاح')),
+                      for (final c in t.columns)
+                        DataCell(
+                          cell(
+                            c.featureKey == 'player_castle' ||
+                                    cells[c.featureKey]!.values
+                                        .whereType<double>()
+                                        .isEmpty
+                                ? null
+                                : cells[c.featureKey]!.values
+                                      .whereType<double>()
+                                      .reduce((a, b) => a + b),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const Text(
+              '— غير مدخل أو غير مصرح • اضغط عنوان العمود للفرز',
+              style: TextStyle(fontSize: 11),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _createQuickTable() async {
     final name = _tableNameCtrl.text.trim().isEmpty
         ? 'جدول ${_selectedType == DynamicTableType.opponent ? 'الخصم' : 'المملكة'}'
@@ -142,8 +424,12 @@ class _DynamicTableDesignerScreenState
   @override
   Widget build(BuildContext context) {
     final rawCols = _featureSvc.tableColumnFeaturesForWar('kingdom_war');
-    final allowRes = DynamicWarTablesService.warSupportsResources(widget.warFeatureKeys);
-    final allowArmy = DynamicWarTablesService.warSupportsArmy(widget.warFeatureKeys);
+    final allowRes = DynamicWarTablesService.warSupportsResources(
+      widget.warFeatureKeys,
+    );
+    final allowArmy = DynamicWarTablesService.warSupportsArmy(
+      widget.warFeatureKeys,
+    );
     final availableCols = rawCols.where((s) {
       if (!allowRes && s.category == 'resources') return false;
       if (!allowArmy && s.category == 'army') return false;
@@ -156,10 +442,13 @@ class _DynamicTableDesignerScreenState
     final warTables = _service.tables
         .where((t) => t.warId == widget.warId)
         .toList();
-    final warGroups = _service.groups.where((g) => g.warId == widget.warId).toList();
+    final warGroups = _service.groups
+        .where((g) => g.warId == widget.warId)
+        .toList();
     final oppRoster = _service.opponentRosterForWar(widget.warId);
-    final statSuggestions =
-        DynamicWarTablesService.readyStatSuggestionsForWar(widget.warFeatureKeys);
+    final statSuggestions = DynamicWarTablesService.readyStatSuggestionsForWar(
+      widget.warFeatureKeys,
+    );
 
     return Scaffold(
       appBar: PlatformTopHeader(
@@ -170,6 +459,35 @@ class _DynamicTableDesignerScreenState
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (_canBuild)
+            FilledButton.icon(
+              onPressed: () => _design(),
+              icon: const Icon(Icons.table_chart_outlined, size: 18),
+              label: const Text('جدول من بيانات اللاعبين'),
+            ),
+          if (_canBuild &&
+              _service.tables.any(
+                (t) =>
+                    t.kingdomNumber == widget.kingdomNumber &&
+                    t.playerIds.isNotEmpty &&
+                    t.warId != widget.warId,
+              ))
+            PopupMenuButton<DynamicWarTableDef>(
+              onSelected: (t) => _design(t, true),
+              itemBuilder: (_) => [
+                for (final t in _service.tables.where(
+                  (t) =>
+                      t.kingdomNumber == widget.kingdomNumber &&
+                      t.playerIds.isNotEmpty &&
+                      t.warId != widget.warId,
+                ))
+                  PopupMenuItem(value: t, child: Text(t.name)),
+              ],
+              child: const ListTile(
+                leading: Icon(Icons.copy, size: 18),
+                title: Text('استخدام قالب من جدول آخر'),
+              ),
+            ),
           if (widget.isCoordinator)
             Card(
               key: const Key('dynamic_table_creator_card'),
@@ -314,6 +632,9 @@ class _DynamicTableDesignerScreenState
             )
           else
             ...warTables.map((t) {
+              if (t.playerIds.isNotEmpty) {
+                return _canBuild ? _rosterTable(t) : const SizedBox.shrink();
+              }
               final visibleCols = _service.visibleColumnsForActor(
                 table: t,
                 actorUserId: widget.currentUserId,
@@ -347,10 +668,11 @@ class _DynamicTableDesignerScreenState
                             PopupMenuButton<TablePublishStatus>(
                               key: Key('table_publish_menu_${t.id}'),
                               initialValue: t.publishStatus,
-                              onSelected: (next) => _service.setTablePublishStatus(
-                                tableId: t.id,
-                                status: next,
-                              ),
+                              onSelected: (next) =>
+                                  _service.setTablePublishStatus(
+                                    tableId: t.id,
+                                    status: next,
+                                  ),
                               itemBuilder: (_) => const [
                                 PopupMenuItem(
                                   value: TablePublishStatus.draft,
@@ -366,14 +688,18 @@ class _DynamicTableDesignerScreenState
                                 ),
                               ],
                               child: Chip(
-                                label: Text('$statusLabel • v${t.schemaVersion}',
-                                    style: const TextStyle(fontSize: 11)),
+                                label: Text(
+                                  '$statusLabel • v${t.schemaVersion}',
+                                  style: const TextStyle(fontSize: 11),
+                                ),
                               ),
                             )
                           else
                             Chip(
-                              label: Text('$statusLabel • v${t.schemaVersion}',
-                                  style: const TextStyle(fontSize: 11)),
+                              label: Text(
+                                '$statusLabel • v${t.schemaVersion}',
+                                style: const TextStyle(fontSize: 11),
+                              ),
                             ),
                           const SizedBox(width: 6),
                           Chip(
@@ -381,8 +707,8 @@ class _DynamicTableDesignerScreenState
                               t.tableType == DynamicTableType.opponent
                                   ? 'خصم'
                                   : (t.tableType == DynamicTableType.comparison
-                                      ? 'مقارنة'
-                                      : 'مملكة'),
+                                        ? 'مقارنة'
+                                        : 'مملكة'),
                             ),
                           ),
                         ],
@@ -407,9 +733,9 @@ class _DynamicTableDesignerScreenState
                                   ),
                                   onDeleted: widget.isCoordinator
                                       ? () => _service.archiveTableColumn(
-                                            tableId: t.id,
-                                            columnId: c.id,
-                                          )
+                                          tableId: t.id,
+                                          columnId: c.id,
+                                        )
                                       : null,
                                   deleteButtonTooltipMessage: 'أرشفة العمود',
                                 ),
@@ -453,7 +779,10 @@ class _DynamicTableDesignerScreenState
                         for (final p in widget.kingdomPlayers)
                           FilterChip(
                             key: Key('kingdom_member_cb_${p.userId}'),
-                            label: Text(p.name, style: const TextStyle(fontSize: 11)),
+                            label: Text(
+                              p.name,
+                              style: const TextStyle(fontSize: 11),
+                            ),
                             selected: _selectedKingdomMembers.contains(p.name),
                             onSelected: (v) {
                               setState(() {
@@ -494,7 +823,10 @@ class _DynamicTableDesignerScreenState
                           _selectedKingdomMembers.clear();
                         },
                         icon: const Icon(Icons.group_add_outlined, size: 16),
-                        label: const Text('إضافة', style: TextStyle(fontSize: 12)),
+                        label: const Text(
+                          'إضافة',
+                          style: TextStyle(fontSize: 12),
+                        ),
                       ),
                     ],
                   ),
@@ -596,7 +928,10 @@ class _DynamicTableDesignerScreenState
                           _oppUidCtrl.clear();
                         },
                         icon: const Icon(Icons.person_add_alt_1, size: 16),
-                        label: const Text('حفظ خصم', style: TextStyle(fontSize: 12)),
+                        label: const Text(
+                          'حفظ خصم',
+                          style: TextStyle(fontSize: 12),
+                        ),
                       ),
                     ],
                   ),
@@ -609,8 +944,10 @@ class _DynamicTableDesignerScreenState
                         for (final m in oppRoster)
                           FilterChip(
                             key: Key('opp_roster_chip_${m.id}'),
-                            label: Text('${m.displayName} (${m.uid})',
-                                style: const TextStyle(fontSize: 11)),
+                            label: Text(
+                              '${m.displayName} (${m.uid})',
+                              style: const TextStyle(fontSize: 11),
+                            ),
                             selected: _selectedOpponentRosterIds.contains(m.id),
                             onSelected: (v) {
                               setState(() {
@@ -631,9 +968,11 @@ class _DynamicTableDesignerScreenState
                         key: const Key('split_opp_subgroup_btn'),
                         onPressed: () {
                           final picked = oppRoster
-                              .where((m) =>
-                                  _selectedOpponentRosterIds.isEmpty ||
-                                  _selectedOpponentRosterIds.contains(m.id))
+                              .where(
+                                (m) =>
+                                    _selectedOpponentRosterIds.isEmpty ||
+                                    _selectedOpponentRosterIds.contains(m.id),
+                              )
                               .map((m) => m.displayName)
                               .toList();
                           _service.splitOpponentRosterIntoGroup(
@@ -645,8 +984,10 @@ class _DynamicTableDesignerScreenState
                           _selectedOpponentRosterIds.clear();
                         },
                         icon: const Icon(Icons.call_split, size: 16),
-                        label: const Text('تقسيم كمجموعة خصم فرعية',
-                            style: TextStyle(fontSize: 12)),
+                        label: const Text(
+                          'تقسيم كمجموعة خصم فرعية',
+                          style: TextStyle(fontSize: 12),
+                        ),
                       ),
                     ),
                   ],
@@ -663,8 +1004,9 @@ class _DynamicTableDesignerScreenState
     List<WarGroupDef> warGroups,
     List<ReadyStatSuggestion> suggestions,
   ) {
-    final kingdomGroups =
-        warGroups.where((g) => g.sideType == DynamicTableType.kingdom).toList();
+    final kingdomGroups = warGroups
+        .where((g) => g.sideType == DynamicTableType.kingdom)
+        .toList();
     return Card(
       key: const Key('three_ready_presets_card'),
       child: Padding(
@@ -698,7 +1040,10 @@ class _DynamicTableDesignerScreenState
                       warFeatureKeys: widget.warFeatureKeys,
                     );
                     if (grp.memberNames.isNotEmpty) {
-                      final list = _rowNameCtrlsByTable.putIfAbsent(tbl.id, () => []);
+                      final list = _rowNameCtrlsByTable.putIfAbsent(
+                        tbl.id,
+                        () => [],
+                      );
                       for (final m in grp.memberNames) {
                         list.add(TextEditingController(text: m));
                       }
@@ -706,7 +1051,10 @@ class _DynamicTableDesignerScreenState
                     }
                   },
                   icon: const Icon(Icons.castle_outlined, size: 16),
-                  label: const Text('قالب مجموعة المملكة', style: TextStyle(fontSize: 12)),
+                  label: const Text(
+                    'قالب مجموعة المملكة',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
                 FilledButton.tonalIcon(
                   key: const Key('preset_opponent_btn'),
@@ -718,15 +1066,25 @@ class _DynamicTableDesignerScreenState
                     );
                     final roster = _service.opponentRosterForWar(widget.warId);
                     if (roster.isNotEmpty) {
-                      final list = _rowNameCtrlsByTable.putIfAbsent(tbl.id, () => []);
+                      final list = _rowNameCtrlsByTable.putIfAbsent(
+                        tbl.id,
+                        () => [],
+                      );
                       for (final m in roster) {
-                        list.add(TextEditingController(text: '${m.displayName} (${m.uid})'));
+                        list.add(
+                          TextEditingController(
+                            text: '${m.displayName} (${m.uid})',
+                          ),
+                        );
                       }
                       setState(() {});
                     }
                   },
                   icon: const Icon(Icons.shield_outlined, size: 16),
-                  label: const Text('قالب الخصم', style: TextStyle(fontSize: 12)),
+                  label: const Text(
+                    'قالب الخصم',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
               ],
             ),
@@ -788,14 +1146,18 @@ class _DynamicTableDesignerScreenState
               key: Key('add_multi_table_rows_btn_${table.id}'),
               onPressed: () => _addRowsToTable(table.id, 5),
               icon: const Icon(Icons.playlist_add, size: 15),
-              label: const Text('+ إضافة 5 صفوف', style: TextStyle(fontSize: 11)),
+              label: const Text(
+                '+ إضافة 5 صفوف',
+                style: TextStyle(fontSize: 11),
+              ),
             ),
             FilledButton.tonalIcon(
               key: Key('extract_table_stats_btn_${table.id}'),
               onPressed: () {
-                final suggestions = DynamicWarTablesService.readyStatSuggestionsForWar(
-                  widget.warFeatureKeys,
-                );
+                final suggestions =
+                    DynamicWarTablesService.readyStatSuggestionsForWar(
+                      widget.warFeatureKeys,
+                    );
                 for (final s in suggestions.take(3)) {
                   _service.applySuggestedStatPreset(suggestion: s);
                 }
@@ -808,8 +1170,10 @@ class _DynamicTableDesignerScreenState
                 );
               },
               icon: const Icon(Icons.auto_graph, size: 15),
-              label: const Text('استخراج الإحصائيات الجاهزة',
-                  style: TextStyle(fontSize: 11)),
+              label: const Text(
+                'استخراج الإحصائيات الجاهزة',
+                style: TextStyle(fontSize: 11),
+              ),
             ),
           ],
         ),
@@ -842,9 +1206,7 @@ class _DynamicTableDesignerScreenState
                         height: 38,
                         alignment: AlignmentDirectional.centerStart,
                         padding: const EdgeInsets.symmetric(horizontal: 8),
-                        color: Theme.of(context)
-                            .colorScheme
-                            .primary
+                        color: Theme.of(context).colorScheme.primary
                             .withValues(alpha: 0.08),
                         child: Text(
                           table.tableType == DynamicTableType.opponent
@@ -927,7 +1289,9 @@ class _DynamicTableDesignerScreenState
                               SizedBox(
                                 width: 84,
                                 child: TextField(
-                                  key: Key('table_row_uid_input_${table.id}_$r'),
+                                  key: Key(
+                                    'table_row_uid_input_${table.id}_$r',
+                                  ),
                                   controller: uidCtrls[r],
                                   style: const TextStyle(fontSize: 11),
                                   decoration: const InputDecoration(
@@ -942,32 +1306,32 @@ class _DynamicTableDesignerScreenState
                               ),
                             ),
                             ...visibleCols.map((c) {
-                            final ctrl = cellMap.putIfAbsent(
-                              '${r}_${c.id}',
-                              () => TextEditingController(),
-                            );
-                            return DataCell(
-                              SizedBox(
-                                width: 84,
-                                child: TextField(
-                                  key: Key(
-                                    'table_cell_input_${table.id}_${r}_${c.id}',
-                                  ),
-                                  controller: ctrl,
-                                  keyboardType: TextInputType.number,
-                                  style: const TextStyle(fontSize: 11),
-                                  decoration: const InputDecoration(
-                                    hintText: '0',
-                                    isDense: true,
-                                    contentPadding: EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 6,
+                              final ctrl = cellMap.putIfAbsent(
+                                '${r}_${c.id}',
+                                () => TextEditingController(),
+                              );
+                              return DataCell(
+                                SizedBox(
+                                  width: 84,
+                                  child: TextField(
+                                    key: Key(
+                                      'table_cell_input_${table.id}_${r}_${c.id}',
+                                    ),
+                                    controller: ctrl,
+                                    keyboardType: TextInputType.number,
+                                    style: const TextStyle(fontSize: 11),
+                                    decoration: const InputDecoration(
+                                      hintText: '0',
+                                      isDense: true,
+                                      contentPadding: EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 6,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            );
-                          }),
+                              );
+                            }),
                           ],
                         ),
                       ),

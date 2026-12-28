@@ -1,3 +1,5 @@
+import '../../core/config/demo_mode_config.dart';
+import '../../core/services/demo_data_seed_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -28,11 +30,13 @@ import '../services/login_rate_limiter_service.dart';
 class SupabaseAuthScreen extends StatefulWidget {
   final VoidCallback onToggleTheme;
   final bool isDarkMode;
+  final Future<void> Function(AppRole role)? onDemoRoleSelected;
 
   const SupabaseAuthScreen({
     super.key,
     required this.onToggleTheme,
     required this.isDarkMode,
+    this.onDemoRoleSelected,
   });
 
   @override
@@ -379,7 +383,11 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                 // قسم الحسابات المحفوظة على هذا الجهاز (أسفل أزرار الدخول لمنع التكدس)
                 if (_accountManager.savedAccounts.isNotEmpty) ...[
                   _buildSavedAccountsCard(cardBg, borderColor, textMuted),
+                  const SizedBox(height: 16),
                 ],
+
+                // أزرار الدخول التجريبي المباشر للأدوار الخمسة دون بريد أو كلمة مرور
+                _buildDemoQuickLoginSection(cardBg, borderColor, textMuted),
               ],
             ),
           ),
@@ -393,16 +401,28 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
     Color borderColor,
     Color textMuted,
   ) {
-    final isConfigured = SupabaseConfig.isConfigured;
+    final isDemo = DemoModeConfig.isEnabled;
+    final isConfigured = !isDemo && SupabaseConfig.isConfigured;
+    final statusText = isDemo
+        ? 'وضع المعاينة المحلية'
+        : (isConfigured ? 'متصل' : 'وضع محلي');
+    final statusDesc = isDemo
+        ? 'وضع المعاينة المحلية نشط — الاتصال الفعلي بـ Supabase معطل تماماً.'
+        : (isConfigured
+              ? 'الاتصال السحابي مهيأ وجاهز للمزامنة.'
+              : 'التطبيق يعمل حالياً في الوضع المحلي دون ربط سحابي.');
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: cardBg,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: isConfigured
-              ? AppColors.statusSuccess.withValues(alpha: 0.5)
-              : AppColors.primaryBronze.withValues(alpha: 0.4),
+          color: isDemo
+              ? AppColors.lightPrimary.withValues(alpha: 0.45)
+              : (isConfigured
+                    ? AppColors.statusSuccess.withValues(alpha: 0.5)
+                    : AppColors.primaryBronze.withValues(alpha: 0.4)),
         ),
       ),
       child: Column(
@@ -411,10 +431,16 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
           Row(
             children: [
               Icon(
-                isConfigured ? Icons.cloud_done_outlined : Icons.cloud_outlined,
-                color: isConfigured
-                    ? AppColors.statusSuccess
-                    : AppColors.primaryBronze,
+                isDemo
+                    ? Icons.science_outlined
+                    : (isConfigured
+                          ? Icons.cloud_done_outlined
+                          : Icons.cloud_outlined),
+                color: isDemo
+                    ? AppColors.lightPrimary
+                    : (isConfigured
+                          ? AppColors.statusSuccess
+                          : AppColors.primaryBronze),
                 size: 28,
               ),
               const SizedBox(width: 12),
@@ -434,17 +460,20 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                           ),
                         ),
                         Text(
-                          isConfigured ? 'متصل' : 'وضع محلي',
-                          style: const TextStyle(
+                          statusText,
+                          key: const Key('auth_cloud_status_label'),
+                          style: TextStyle(
                             fontWeight: FontWeight.bold,
-                            color: AppColors.primaryBronze,
+                            color: isDemo
+                                ? AppColors.lightPrimary
+                                : AppColors.primaryBronze,
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      isConfigured ? 'الاتصال السحابي مهيأ وجاهز للمزامنة.' : 'التطبيق يعمل حالياً في الوضع المحلي دون ربط سحابي.',
+                      statusDesc,
                       style: TextStyle(fontSize: 12, color: textMuted),
                     ),
                   ],
@@ -2079,6 +2108,133 @@ class _SupabaseAuthScreenState extends State<SupabaseAuthScreen>
                 ),
         ),
       ],
+    );
+  }
+
+  Future<void> _loginAsDemoRole(AppRole role) async {
+    if (_isLoading) return;
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      if (widget.onDemoRoleSelected != null) {
+        await widget.onDemoRoleSelected!(role);
+        return;
+      }
+      await DemoDataSeedService.ensureSeeded();
+      final acc = DemoModeConfig.accountForRole(role);
+      final player = role == AppRole.player
+          ? await DemoDataSeedService.openPlayer(1)
+          : null;
+      await _authService.applyDemoSession(
+        UserSessionState(
+          userId: player?.id ?? acc.userId,
+          email: acc.email,
+          displayName: player?.playerName ?? acc.displayName,
+          primaryRole: role,
+          isOwner: role == AppRole.owner,
+          accountStatus: AccountStatus.active,
+          rawRoles: [role.apiKey],
+        ),
+      );
+      if (role != AppRole.owner) {
+        await ActiveKingdomService.instance.setDemoKingdomContext(
+          DemoModeConfig.demoKingdomNumber,
+          role: role,
+        );
+      } else {
+        ActiveKingdomService.instance.clear();
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Widget _buildDemoQuickLoginSection(
+    Color cardBg,
+    Color borderColor,
+    Color textMuted,
+  ) {
+    const roles = <({AppRole role, String label, IconData icon, Key key})>[
+      (
+        role: AppRole.owner,
+        label: 'مالك النظام',
+        icon: Icons.admin_panel_settings_outlined,
+        key: Key('demo_login_owner_btn'),
+      ),
+      (
+        role: AppRole.kingdomOwner,
+        label: 'قائد المملكة',
+        icon: Icons.castle_outlined,
+        key: Key('demo_login_kingdom_owner_btn'),
+      ),
+      (
+        role: AppRole.coordinator,
+        label: 'المنسق',
+        icon: Icons.military_tech_outlined,
+        key: Key('demo_login_coordinator_btn'),
+      ),
+      (
+        role: AppRole.assistantCoordinator,
+        label: 'مساعد المنسق',
+        icon: Icons.assignment_ind_outlined,
+        key: Key('demo_login_assistant_btn'),
+      ),
+      (
+        role: AppRole.player,
+        label: 'اللاعب',
+        icon: Icons.person_outline,
+        key: Key('demo_login_player_btn'),
+      ),
+    ];
+
+    return Container(
+      key: const Key('demo_quick_login_section'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'الدخول التجريبي المباشر (وضع المعاينة المحلية)',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'اختر أي دور لفتح واجهته مباشرة بالبيانات التجريبية المحلية دون بريد أو كلمة مرور:',
+            style: TextStyle(fontSize: 11.5, color: textMuted),
+          ),
+          const SizedBox(height: 10),
+          for (final item in roles)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: OutlinedButton.icon(
+                key: item.key,
+                onPressed: _isLoading ? null : () => _loginAsDemoRole(item.role),
+                icon: Icon(item.icon, size: 18, color: AppColors.lightPrimary),
+                label: Text(
+                  item.label,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  alignment: AlignmentDirectional.centerStart,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

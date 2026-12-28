@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/widgets/app_state_view.dart';
 import '../../core/widgets/keyboard_accessory_bar.dart';
+import '../../core/widgets/unified_form_fields.dart';
 import '../../theme.dart';
 import '../models/player_profile.dart';
 import '../models/player_profile_preferences.dart';
@@ -956,21 +957,9 @@ class _PlayerArmySectionState extends State<PlayerArmySection> {
                   onPressed: _showSaveSettingsDialog,
                   icon: const Icon(Icons.settings_outlined, size: 16),
                   label: const Text(
-                    'إعدادات الإدخال',
+                    'إعدادات العرض',
                     style: TextStyle(fontSize: 12),
                   ),
-                ),
-                OutlinedButton.icon(
-                  key: const Key('army_history_btn'),
-                  onPressed: _showHistorySheet,
-                  icon: const Icon(Icons.history, size: 16),
-                  label: const Text('السجل', style: TextStyle(fontSize: 12)),
-                ),
-                OutlinedButton.icon(
-                  key: const Key('army_saved_presets_btn'),
-                  onPressed: _showSavedPresetsSheet,
-                  icon: const Icon(Icons.bookmarks_outlined, size: 16),
-                  label: const Text('المحفوظة', style: TextStyle(fontSize: 12)),
                 ),
                 OutlinedButton.icon(
                   key: const Key('army_reset_btn'),
@@ -990,17 +979,12 @@ class _PlayerArmySectionState extends State<PlayerArmySection> {
             // قسم الخيم المستقل (المصابون / قيد العلاج)
             _buildTentsSection(),
             const SizedBox(height: 12),
-            FilledButton.icon(
+            UnifiedSaveConfirmButton(
               key: const Key('save_army_btn'),
+              label: 'حفظ بيانات الجيش',
+              isLoading: widget.isSaving,
+              fullWidth: false,
               onPressed: widget.isSaving ? null : _handleSaveArmy,
-              icon: widget.isSaving
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.save_outlined, size: 18),
-              label: const Text('حفظ بيانات الجيش'),
             ),
             const SizedBox(height: 16),
 

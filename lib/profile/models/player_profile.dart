@@ -13,9 +13,9 @@ class CoordinatorLevelBounds {
   final int maxStarLevel; // مستوى النجومية (بحد أقصى معتمد 8)
 
   const CoordinatorLevelBounds({
-    this.maxCastleLevel = 40,
+    this.maxCastleLevel = 30,
     this.maxPrestigeLevel = 10,
-    this.maxPrinceLevel = 60,
+    this.maxPrinceLevel = 110,
     this.maxGloryLevel = 70,
     this.maxEagleLevel = 30,
     this.maxOldTitanLevel = 350,
@@ -63,9 +63,9 @@ class CoordinatorLevelBounds {
   factory CoordinatorLevelBounds.fromMap(Map<String, dynamic>? map) {
     if (map == null) return const CoordinatorLevelBounds();
     return CoordinatorLevelBounds(
-      maxCastleLevel: (map['max_castle_level'] as num?)?.toInt() ?? 40,
+      maxCastleLevel: (map['max_castle_level'] as num?)?.toInt() ?? 30,
       maxPrestigeLevel: (map['max_prestige_level'] as num?)?.toInt() ?? 10,
-      maxPrinceLevel: (map['max_prince_level'] as num?)?.toInt() ?? 60,
+      maxPrinceLevel: (map['max_prince_level'] as num?)?.toInt() ?? 110,
       maxGloryLevel: (map['max_glory_level'] as num?)?.toInt() ?? 70,
       maxEagleLevel: (map['max_eagle_level'] as num?)?.toInt() ?? 30,
       maxOldTitanLevel: (map['max_old_titan_level'] as num?)?.toInt() ?? 350,
@@ -393,6 +393,8 @@ class PlayerProfile {
   final bool isPrivacyEnabled; // مفتاح خصوصية القلعة والمخزون (REQ-42) لمنع تسريب البيانات للمنسق
   final bool isInitialized; // هل تم إعداد وتأكيد بيانات القلعة من المستخدم أم هو حساب جديد فارغ؟
   final DateTime updatedAt;
+  final int gloryCoins;
+  final int inventoryRevision;
   final CastleResourceInventory resources;
   final CastleSpeedupInventory speedups;
   final CastleTroopInventory troops;
@@ -458,6 +460,8 @@ class PlayerProfile {
     this.isPrivacyEnabled = true,
     this.isInitialized = true,
     required this.updatedAt,
+    this.gloryCoins = 0,
+    this.inventoryRevision = 0,
     this.resources = const CastleResourceInventory(),
     this.speedups = const CastleSpeedupInventory(),
     this.troops = const CastleTroopInventory(),
@@ -524,6 +528,8 @@ class PlayerProfile {
       isPrivacyEnabled: true,
       isInitialized: false,
       updatedAt: DateTime.now(),
+      gloryCoins: 0,
+      inventoryRevision: 0,
       resources: const CastleResourceInventory(),
       speedups: const CastleSpeedupInventory(),
       troops: const CastleTroopInventory(),
@@ -644,6 +650,8 @@ class PlayerProfile {
     bool? isPrivacyEnabled,
     bool? isInitialized,
     DateTime? updatedAt,
+    int? gloryCoins,
+    int? inventoryRevision,
     CastleResourceInventory? resources,
     CastleSpeedupInventory? speedups,
     CastleTroopInventory? troops,
@@ -721,6 +729,8 @@ class PlayerProfile {
       isPrivacyEnabled: isPrivacyEnabled ?? this.isPrivacyEnabled,
       isInitialized: isInitialized ?? this.isInitialized,
       updatedAt: updatedAt ?? this.updatedAt,
+      gloryCoins: gloryCoins ?? this.gloryCoins,
+      inventoryRevision: inventoryRevision ?? this.inventoryRevision,
       resources: resources ?? this.resources,
       speedups: speedups ?? this.speedups,
       troops: troops ?? this.troops,
@@ -788,6 +798,8 @@ class PlayerProfile {
     'is_privacy_enabled': isPrivacyEnabled,
     'is_initialized': isInitialized,
     'updated_at': updatedAt.toIso8601String(),
+    'glory_coins': gloryCoins,
+    'inventory_revision': inventoryRevision,
     'resources': resources.toMap(),
     'speedups': speedups.toMap(),
     'troops': troops.toMap(),
@@ -892,6 +904,8 @@ class PlayerProfile {
       updatedAt: map['updated_at'] != null
           ? DateTime.tryParse(map['updated_at'].toString()) ?? DateTime.now()
           : DateTime.now(),
+      gloryCoins: (map['glory_coins'] as num?)?.toInt() ?? 0,
+      inventoryRevision: (map['inventory_revision'] as num?)?.toInt() ?? 0,
       resources: CastleResourceInventory.fromMap(
         map['resources'] as Map<String, dynamic>?,
       ),

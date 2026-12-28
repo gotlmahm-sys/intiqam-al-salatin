@@ -40,15 +40,15 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
     'healing': 'العلاج',
   };
   static const Map<String, String> _tierShortLtr = {
-    'm1': '1M',
-    'm5': '5M',
-    'm15': '15M',
-    'm30': '30M',
-    'h1': '1H',
-    'h2': '2H',
-    'h8': '8H',
-    'h12': '12H',
-    'h24': '24H',
+    'm1': 'دقيقة',
+    'm5': '5 دقائق',
+    'm15': '15 دقيقة',
+    'm30': '30 دقيقة',
+    'h1': 'ساعة',
+    'h2': 'ساعتان',
+    'h8': '8 ساعات',
+    'h12': '12 ساعة',
+    'h24': '24 ساعة',
   };
   static const List<({String label, int mult})> _multiplierOptions = [
     (label: '×1', mult: 1),
@@ -694,7 +694,7 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
                 child: Row(
                   children: [
                     const SizedBox(
-                      width: 56,
+                      width: 72,
                       child: Text(
                         'الفئة',
                         textAlign: TextAlign.center,
@@ -775,20 +775,21 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
                     ],
                   ),
                 ),
-              // صف الإجمالي تحت كل عمود
+              // صف الإجمالي الأزرق تحت كل عمود (النص والرقم باللون الأبيض)
               Container(
-                color: AppColors.lightSurfaceSubtle,
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                color: AppColors.lightPrimary,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
                 child: Row(
                   children: [
                     const SizedBox(
-                      width: 56,
+                      width: 72,
                       child: Text(
                         'الإجمالي',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 12,
                           fontWeight: FontWeight.w700,
+                          color: Colors.white,
                         ),
                       ),
                     ),
@@ -797,6 +798,7 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
                         child: _buildColumnTotalCell(
                           key: Key('spd_col_total_$type'),
                           hours: _totalHoursForType(type),
+                          textColor: Colors.white,
                         ),
                       ),
                   ],
@@ -828,7 +830,11 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
     );
   }
 
-  Widget _buildColumnTotalCell({Key? key, required double hours}) {
+  Widget _buildColumnTotalCell({
+    Key? key,
+    required double hours,
+    Color textColor = AppColors.lightNumericText,
+  }) {
     final parts = ArabicNumberFormatter.formatHoursParts(hours);
     return FittedBox(
       key: key,
@@ -840,22 +846,22 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
             textDirection: TextDirection.ltr,
             child: Text(
               parts.numberText,
-              style: const TextStyle(
-                fontSize: 12,
+              style: TextStyle(
+                fontSize: 12.5,
                 fontWeight: FontWeight.w700,
-                color: AppColors.lightNumericText,
-                fontFeatures: [FontFeature.tabularFigures()],
+                color: textColor,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
           if (parts.unitLabel.isNotEmpty) ...[
-            const SizedBox(width: 2),
+            const SizedBox(width: 3),
             Text(
               parts.unitLabel,
-              style: const TextStyle(
-                fontSize: 10.5,
+              style: TextStyle(
+                fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color: AppColors.lightNumericText,
+                color: textColor,
               ),
             ),
           ],
@@ -912,7 +918,10 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
                 ),
                 decoration: const InputDecoration(
                   isDense: true,
+                  filled: false,
                   border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
                   contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                 ),
                 onChanged: (raw) {
@@ -1196,7 +1205,7 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
                   key: const Key('save_speedups_btn'),
                   label: 'حفظ',
                   isLoading: widget.isSaving,
-                  fullWidth: true,
+                  fullWidth: false,
                   onPressed: widget.isSaving ? null : _handleSave,
                 ),
                 if (widget.footer != null) ...[

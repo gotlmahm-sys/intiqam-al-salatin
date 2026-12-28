@@ -1,3 +1,9 @@
+import '../widgets/war_actions_panel.dart';
+import '../services/war_operations_hub_service.dart';
+import '../../auth/screens/demo_role_selector_screen.dart';
+import '../../core/services/demo_data_seed_service.dart';
+import '../../core/config/demo_mode_config.dart';
+import '../../core/widgets/unified_arabic_number.dart';
 import '../../core/widgets/unified_data_table.dart';
 
 import 'dart:async';
@@ -92,14 +98,20 @@ class _WarManagementScreenState extends State<WarManagementScreen>
 
   bool get _canCreateWar => RBACAuthorityManager.canCreateWar(_currentRole);
   bool get _canFreezeWar => RBACAuthorityManager.canFreezeWar(_currentRole);
-  bool get _canManageOpponents => RBACAuthorityManager.canManageOpponents(
-    role: _currentRole,
-    assistantPermissions: _assistantPermissions,
-  );
-  bool get _canManageParticipants => RBACAuthorityManager.canManageParticipants(
-    role: _currentRole,
-    assistantPermissions: _assistantPermissions,
-  );
+  bool get _canManageOpponents =>
+      _selectedWar?.status != WarStatus.finished &&
+      _selectedWar?.status != WarStatus.archived &&
+      RBACAuthorityManager.canManageOpponents(
+        role: _currentRole,
+        assistantPermissions: _assistantPermissions,
+      );
+  bool get _canManageParticipants =>
+      _selectedWar?.status != WarStatus.finished &&
+      _selectedWar?.status != WarStatus.archived &&
+      RBACAuthorityManager.canManageParticipants(
+        role: _currentRole,
+        assistantPermissions: _assistantPermissions,
+      );
   bool get _canReviewAndApprove => RBACAuthorityManager.canReviewAndApprove(
     role: _currentRole,
     assistantPermissions: _assistantPermissions,
@@ -204,14 +216,149 @@ class _WarManagementScreenState extends State<WarManagementScreen>
   int? get _effectiveKingdomNumber =>
       ActiveKingdomService.instance.activeKingdomNumber;
 
+  Widget _archiveView(WarEntity war) {
+    final mine = _currentRole == AppRole.player;
+    final uid = SupabaseAuthService.instance.currentSession.userId;
+    final members = _participants
+        .where((p) => !mine || p.playerId == uid)
+        .toList();
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        Text(
+          'الأرشيف • ${war.title}',
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        ),
+        Text('للقراءة فقط • ${war.endTime?.toUtc() ?? "—"}'),
+        WarActionsPanel(
+          key: ValueKey(war.id),
+          war: war,
+          participants: members,
+          role: _currentRole,
+        ),
+        for (final p in members)
+          ExpansionTile(
+            title: Text(p.playerName),
+            children: [
+              for (final e in _entries.where((e) => e.playerId == p.playerId))
+                ListTile(
+                  title: Text(e.recordedAt.toUtc().toString()),
+                  subtitle: Text(e.isApproved ? 'معتمد' : 'غير معتمد'),
+                ),
+            ],
+          ),
+        if (_canCreateWar) ...[
+          for (final o in _opponents)
+            ExpansionTile(
+              title: Text(o.leaderName),
+              children: [
+                for (final line in o.marchHistory) Text(line),
+                for (final r in o.estimates)
+                  Text(
+                    '${r["at"]} • ${r["source"]} • الجيش ${r["army"] ?? "—"} • القوة ${r["power"] ?? "—"}',
+                  ),
+              ],
+            ),
+          OutlinedButton(
+            onPressed: _showCreateWarDialog,
+            child: const Text('إنشاء حرب'),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _closeOrArchive(WarEntity war) async {
+    if (!_canCreateWar || war.status == WarStatus.archived) return;
+    final archive = war.status == WarStatus.finished;
+    final done = await WarOperationsHubService.instance.settledPlayers(war.id);
+    if (!mounted) return;
+    if (archive &&
+        _participants.any((p) => !p.isExternal && !done.contains(p.playerId))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'بانتظار تأكيد تسوية الجيش من جميع المشاركين الداخليين',
+          ),
+        ),
+      );
+      return;
+    }
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(archive ? 'أرشفة الحرب؟' : 'إغلاق الحرب؟'),
+        content: Text(
+          archive
+              ? 'الأرشيف للقراءة فقط'
+              : 'سيتوقف الإدخال وتتاح للمشاركين مراجعة الجيش وتأكيد عودته.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('رجوع'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('تأكيد'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted || _selectedWar?.id != war.id) return;
+    try {
+      final now = DateTime.now().toUtc();
+      if (archive) {
+        await _repository.archiveWar(
+          war.id,
+          archivedBy: SupabaseAuthService.instance.currentSession.userId,
+          kingdomNumber: _effectiveKingdomNumber,
+        );
+      } else {
+        await _repository.saveWar(
+          war.copyWith(
+            status: WarStatus.finished,
+            endTime: now,
+            updatedAt: now,
+            lifecycleStage: WarLifecycleStage.finish,
+          ),
+          kingdomNumber: _effectiveKingdomNumber,
+        );
+      }
+      if (mounted) {
+        await _loadAllData();
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('تعذر حفظ حالة الحرب')));
+      }
+    }
+  }
+
   Future<void> _loadAllData() async {
     setState(() => _isLoading = true);
     final kNum = _effectiveKingdomNumber;
-    final wars = await _repository.getWars(kingdomNumber: kNum);
+    final allWars = await _repository.getWars(kingdomNumber: kNum);
+    final wars = <WarEntity>[];
+    if (DemoModeConfig.isEnabled && _currentRole == AppRole.player) {
+      final uid = SupabaseAuthService.instance.currentSession.userId;
+      for (final war in allWars) {
+        final participants = await _repository.getParticipants(
+          war.id,
+          kingdomNumber: kNum,
+        );
+        if (participants.any((p) => p.playerId == uid)) {
+          wars.add(war);
+        }
+      }
+    } else {
+      wars.addAll(allWars);
+    }
     final templates = await _repository.getTemplates();
     final schedules = await _repository.getWarSchedules();
 
-    WarEntity? current = _selectedWar;
+    WarEntity? current = wars.isEmpty ? null : _selectedWar;
     if (current != null) {
       current = wars.firstWhere(
         (w) => w.id == current!.id,
@@ -365,7 +512,7 @@ class _WarManagementScreenState extends State<WarManagementScreen>
           showLogout: true,
           logoutButtonKey: const Key('war_top_logout_btn'),
           extraActions: [
-            if (_selectedWar != null)
+            if (_selectedWar != null && _canCreateWar)
               IconButton(
                 key: const Key('open_war_ops_temporal_btn'),
                 tooltip: 'غرفة العمليات والتخصيص الزمني',
@@ -380,6 +527,7 @@ class _WarManagementScreenState extends State<WarManagementScreen>
                     builder: (_) => WarOpsAndTemporalSheet(
                       war: _selectedWar!,
                       participants: _participants,
+                      opponents: _opponents,
                       entries: _entries,
                       canManageWar: _canManageOpponents,
                     ),
@@ -416,10 +564,11 @@ class _WarManagementScreenState extends State<WarManagementScreen>
                           _wars.isNotEmpty))
                     _buildStageGuidanceBanner(_selectedWar!),
                   Expanded(
-                    child:
-                        (_currentRole == AppRole.player &&
-                            !_showAdvancedCoordinatorViewForPlayer &&
-                            _wars.isNotEmpty)
+                    child: _selectedWar?.status == WarStatus.archived
+                        ? _archiveView(_selectedWar!)
+                        : (_currentRole == AppRole.player &&
+                              !_showAdvancedCoordinatorViewForPlayer &&
+                              _wars.isNotEmpty)
                         ? PlayerWarView(
                             wars: _wars,
                             selectedWar: _selectedWar,
@@ -481,17 +630,69 @@ class _WarManagementScreenState extends State<WarManagementScreen>
                                   ),
                                 ),
                               Expanded(
-                                child: TabBarView(
-                                  physics: const NeverScrollableScrollPhysics(),
-                                  controller: _tabController,
-                                  children: [
-                                    _buildOverviewTab(),
-                                    _buildParticipantsTab(),
-                                    _buildEntriesGridTab(),
-                                    _buildObjectivesTab(),
-                                    _buildOpponentsTab(),
-                                    _buildAnalyticsTab(),
-                                  ],
+                                child: LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    final isDesktop = constraints.maxWidth >= 900;
+                                    final tabView = TabBarView(
+                                      physics: const NeverScrollableScrollPhysics(),
+                                      controller: _tabController,
+                                      children: [
+                                        _buildOverviewTab(),
+                                        _buildParticipantsTab(),
+                                        _buildEntriesGridTab(),
+                                        _buildObjectivesTab(),
+                                        _buildOpponentsTab(),
+                                        _buildAnalyticsTab(),
+                                      ],
+                                    );
+                                    if (!isDesktop) return tabView;
+                                    return Row(
+                                      children: [
+                                        NavigationRail(
+                                          key: const Key('war_desktop_nav_rail'),
+                                          selectedIndex: _tabController.index,
+                                          onDestinationSelected: (idx) => setState(
+                                            () => _tabController.animateTo(idx),
+                                          ),
+                                          labelType: NavigationRailLabelType.all,
+                                          destinations: const [
+                                            NavigationRailDestination(
+                                              icon: Icon(Icons.dashboard_outlined),
+                                              selectedIcon: Icon(Icons.dashboard),
+                                              label: Text('ملخص الحرب'),
+                                            ),
+                                            NavigationRailDestination(
+                                              icon: Icon(Icons.groups_outlined),
+                                              selectedIcon: Icon(Icons.groups),
+                                              label: Text('المشاركون'),
+                                            ),
+                                            NavigationRailDestination(
+                                              icon: Icon(Icons.table_chart_outlined),
+                                              selectedIcon: Icon(Icons.table_chart),
+                                              label: Text('الجداول'),
+                                            ),
+                                            NavigationRailDestination(
+                                              icon: Icon(Icons.flag_outlined),
+                                              selectedIcon: Icon(Icons.flag),
+                                              label: Text('المهام'),
+                                            ),
+                                            NavigationRailDestination(
+                                              icon: Icon(Icons.radar_outlined),
+                                              selectedIcon: Icon(Icons.radar),
+                                              label: Text('الخصوم'),
+                                            ),
+                                            NavigationRailDestination(
+                                              icon: Icon(Icons.analytics_outlined),
+                                              selectedIcon: Icon(Icons.analytics),
+                                              label: Text('الاستنزاف'),
+                                            ),
+                                          ],
+                                        ),
+                                        const VerticalDivider(thickness: 1, width: 1),
+                                        Expanded(child: tabView),
+                                      ],
+                                    );
+                                  },
                                 ),
                               ),
                             ],

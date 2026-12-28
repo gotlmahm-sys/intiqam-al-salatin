@@ -57,7 +57,7 @@ class _PermissionCenterScreenState extends State<PermissionCenterScreen> {
     final granteeIdCtrl = TextEditingController();
     final granteeNameCtrl = TextEditingController();
     final scopeCtrl = TextEditingController(text: 'all');
-    String selectedFeature = UnifiedFeatureService.defaultSpecs.first.featureKey;
+    String selectedFeature = _service.allSpecs.first.featureKey;
     bool canView = true;
     bool canEditOthers = false;
     bool explicitDeny = false;
@@ -78,7 +78,7 @@ class _PermissionCenterScreenState extends State<PermissionCenterScreen> {
                   DropdownButtonFormField<String>(
                     initialValue: selectedFeature,
                     decoration: const InputDecoration(labelText: 'الميزة'),
-                    items: UnifiedFeatureService.defaultSpecs
+                    items: _service.allSpecs
                         .map(
                           (s) => DropdownMenuItem(
                             value: s.featureKey,

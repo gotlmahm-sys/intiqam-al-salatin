@@ -581,7 +581,7 @@ extension _WarDialogsPart on _WarManagementScreenState {
                     },
                     icon: const Icon(Icons.refresh, size: 14),
                     label: const Text(
-                      'تصفير الأرقام',
+                      'مسح الكميات',
                       style: TextStyle(fontSize: 12),
                     ),
                   ),
@@ -782,11 +782,8 @@ extension _WarDialogsPart on _WarManagementScreenState {
     final nameController = TextEditingController();
     final aliasController = TextEditingController();
     final uidController = TextEditingController();
-    final armyController = TextEditingController(text: '1500000');
-    final speedupController = TextEditingController(text: '1200');
-    final coinsController = TextEditingController(text: '500');
-    final resController = TextEditingController(text: '80');
-    final budgetPctController = TextEditingController(text: '50');
+    double? armyValue, speedupValue, coinsValue, resValue, budgetPctValue;
+    String? accountId, selectedUid;
     var isExternal = false;
 
     showDialog(
@@ -820,11 +817,8 @@ extension _WarDialogsPart on _WarManagementScreenState {
                             key: const Key('participant_clear_fields_btn'),
                             onPressed: () {
                               setDialogState(() {
-                                armyController.text = '0';
-                                budgetPctController.text = '0';
-                                speedupController.text = '0';
-                                coinsController.text = '0';
-                                resController.text = '0';
+                                armyValue = speedupValue = coinsValue =
+                                    resValue = budgetPctValue = null;
                                 aliasController.clear();
                                 errorMessage = null;
                               });
@@ -849,8 +843,7 @@ extension _WarDialogsPart on _WarManagementScreenState {
                               setDialogState(() {
                                 nameController.text = rec.castleName;
                                 uidController.text = rec.playerUid;
-                                armyController.text =
-                                    '${rec.troops.totalTroops}';
+                                armyValue = rec.troops.totalTroops.toDouble();
                                 errorMessage =
                                     'مقترح من لقطة الجيش المشتركة: ${rec.castleName}';
                               });
@@ -884,6 +877,26 @@ extension _WarDialogsPart on _WarManagementScreenState {
                           ),
                         ),
                       ],
+                      if (DemoModeConfig.isEnabled)
+                        TextButton.icon(
+                          icon: const Icon(Icons.group_outlined, size: 18),
+                          label: const Text('اختيار لاعب من المملكة'),
+                          onPressed: () async {
+                            final n = await chooseDemoPlayer(context);
+                            if (n == null || !context.mounted) return;
+                            final players = await DemoDataSeedService.roster();
+                            if (!context.mounted) return;
+                            setDialogState(() {
+                              accountId = players[n - 1].userId;
+                              selectedUid = DemoDataSeedService.uidFor(n);
+                              uidController.text = selectedUid!;
+                              nameController.text = players[n - 1].name;
+                              armyValue = speedupValue = coinsValue = resValue =
+                                  budgetPctValue = null;
+                              isExternal = false;
+                            });
+                          },
+                        ),
                       TextFormField(
                         key: const Key('participant_name_input'),
                         controller: nameController,
@@ -912,39 +925,41 @@ extension _WarDialogsPart on _WarManagementScreenState {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: speedupController,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'ساعات التسريع',
-                                border: OutlineInputBorder(),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextFormField(
-                              controller: coinsController,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'العملات',
-                                border: OutlineInputBorder(),
-                              ),
-                            ),
-                          ),
-                        ],
+                      UnifiedQuantityField(
+                        label: 'جيش البداية',
+                        enableUnitSelector: true,
+                        value: armyValue,
+                        onChanged: (x) => setDialogState(() => armyValue = x),
                       ),
                       const SizedBox(height: 8),
-                      TextFormField(
-                        controller: resController,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'الموارد الأولية (مليون)',
-                          border: OutlineInputBorder(),
-                        ),
+                      UnifiedQuantityField(
+                        label: 'نسبة المشاركة (%)',
+                        enableUnitSelector: false,
+                        value: budgetPctValue,
+                        onChanged: (x) =>
+                            setDialogState(() => budgetPctValue = x),
+                      ),
+                      const SizedBox(height: 8),
+                      UnifiedQuantityField(
+                        label: 'ساعات التسريع',
+                        enableUnitSelector: true,
+                        value: speedupValue,
+                        onChanged: (x) =>
+                            setDialogState(() => speedupValue = x),
+                      ),
+                      const SizedBox(height: 8),
+                      UnifiedQuantityField(
+                        label: 'العملات',
+                        enableUnitSelector: true,
+                        value: coinsValue,
+                        onChanged: (x) => setDialogState(() => coinsValue = x),
+                      ),
+                      const SizedBox(height: 8),
+                      UnifiedQuantityField(
+                        label: 'الموارد الأولية (مليون)',
+                        enableUnitSelector: true,
+                        value: resValue,
+                        onChanged: (x) => setDialogState(() => resValue = x),
                       ),
                       const SizedBox(height: 8),
                       SwitchListTile(
@@ -977,7 +992,18 @@ extension _WarDialogsPart on _WarManagementScreenState {
                       }
 
                       final rawUid = uidController.text.trim();
-                      final targetUid = rawUid.isEmpty
+                      if (DemoModeConfig.isEnabled &&
+                          !isExternal &&
+                          rawUid == 'DEMO-1001') {
+                        accountId = 'demo_player';
+                        selectedUid = rawUid;
+                      }
+                      final targetUid =
+                          !isExternal &&
+                              selectedUid == rawUid &&
+                              accountId != null
+                          ? accountId!
+                          : rawUid.isEmpty
                           ? 'uid_${DateTime.now().millisecondsSinceEpoch}'
                           : rawUid;
 
@@ -1004,18 +1030,23 @@ extension _WarDialogsPart on _WarManagementScreenState {
                         return;
                       }
 
-                      final army =
-                          int.tryParse(armyController.text.trim()) ?? 0;
-                      final budget =
-                          double.tryParse(budgetPctController.text.trim()) ??
-                          0.0;
-                      final spd =
-                          double.tryParse(speedupController.text.trim()) ?? 0.0;
-                      final coins =
-                          double.tryParse(coinsController.text.trim()) ?? 0.0;
-                      final res =
-                          double.tryParse(resController.text.trim()) ?? 0.0;
-
+                      final army = armyValue?.toInt(),
+                          budget = budgetPctValue,
+                          spd = speedupValue,
+                          coins = coinsValue,
+                          res = resValue;
+                      if (army == null ||
+                          budget == null ||
+                          spd == null ||
+                          coins == null ||
+                          res == null ||
+                          army != armyValue ||
+                          budget > 100) {
+                        setDialogState(
+                          () => errorMessage = 'أدخل جميع الكميات بوضوح، والجيش عددًا صحيحًا والنسبة من 0 إلى 100.',
+                        );
+                        return;
+                      }
                       if (army < 0 ||
                           budget < 0 ||
                           spd < 0 ||
@@ -2099,51 +2130,33 @@ extension _WarDialogsPart on _WarManagementScreenState {
     );
   }
 
-  void _triggerEnemyMarch(WarOpponentKingdom opp) async {
-    final durationSec = 300; // مسيرة 5 دقائق
-    final now = DateTime.now();
-    final arrival = now.add(Duration(seconds: durationSec));
-
-    final updated = WarOpponentKingdom(
-      id: opp.id,
-      warId: opp.warId,
-      kingdomNumber: opp.kingdomNumber,
-      leaderName: opp.leaderName,
-      allianceTag: opp.allianceTag,
-      initialTraits: opp.initialTraits,
-      currentTraits: opp.currentTraits,
-      marchStatus: MarchStatus.marching,
-      marchDurationSeconds: durationSec,
-      marchStartTime: now,
-      marchArrivalTime: arrival,
-      coordinatorNotes: opp.coordinatorNotes,
+  Future<void> _triggerEnemyMarch(WarOpponentKingdom opp) async {
+    if (!_canManageOpponents || opp.marchStatus == MarchStatus.marching) return;
+    final updated = opp.changeMarch(
+      now: DateTime.now().toUtc(),
+      actor: SupabaseAuthService.instance.currentSession.userId,
+      seconds: _selectedWar!.marchDefaultMinutes * 60,
     );
-
     await _repository.saveOpponent(updated);
-    await _loadWarDetails(_selectedWar!.id);
+    if (mounted) await _loadWarDetails(opp.warId);
   }
 
-  void _stopEnemyMarch(WarOpponentKingdom opp, MarchStatus finalStatus) async {
-    final updated = WarOpponentKingdom(
-      id: opp.id,
-      warId: opp.warId,
-      kingdomNumber: opp.kingdomNumber,
-      leaderName: opp.leaderName,
-      allianceTag: opp.allianceTag,
-      initialTraits: opp.initialTraits,
-      currentTraits: opp.currentTraits,
-      marchStatus: finalStatus,
-      marchDurationSeconds: null,
-      marchStartTime: null,
-      marchArrivalTime: null,
-      coordinatorNotes: opp.coordinatorNotes,
+  Future<void> _stopEnemyMarch(
+    WarOpponentKingdom opp,
+    MarchStatus finalStatus,
+  ) async {
+    if (!_canManageOpponents || opp.marchStatus != MarchStatus.marching) return;
+    final updated = opp.changeMarch(
+      now: DateTime.now().toUtc(),
+      actor: SupabaseAuthService.instance.currentSession.userId,
+      stop: finalStatus,
     );
-
     await _repository.saveOpponent(updated);
-    await _loadWarDetails(_selectedWar!.id);
+    if (mounted) await _loadWarDetails(opp.warId);
   }
 
   void _consumeOpponentTrait(WarOpponentKingdom opp, String troopType) async {
+    if (!_canManageOpponents) return;
     var cur = opp.currentTraits;
     if (troopType == 'infantry' && cur.infantry > 0) {
       cur = cur.copyWith(infantry: cur.infantry - 1);
@@ -2161,6 +2174,7 @@ extension _WarDialogsPart on _WarManagementScreenState {
       allianceTag: opp.allianceTag,
       initialTraits: opp.initialTraits,
       currentTraits: cur,
+      estimates:opp.estimates,marchHistory: opp.marchHistory,
       marchStatus: opp.marchStatus,
       marchDurationSeconds: opp.marchDurationSeconds,
       marchStartTime: opp.marchStartTime,

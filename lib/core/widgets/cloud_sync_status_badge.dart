@@ -29,9 +29,9 @@ class CloudSyncStatusBadge extends StatelessWidget {
         if (isDemoMode) {
           badgeColor = AppColors.lightPrimary;
           badgeIcon = Icons.science_outlined;
-          statusLabel = 'معاينة محلية';
+          statusLabel = 'وضع المعاينة المحلية';
           detailedDescription =
-              'وضع المعاينة التجريبي (Demo Mode): البيانات تجريبية ومحلية فقط، وقاعدة Supabase Live معزولة تماماً.';
+              'وضع المعاينة المحلية نشط: البيانات تجريبية ومحلية فقط، والاتصال الفعلي بـ Supabase معطل تماماً.';
         } else if (isConfigured && isAvailable) {
           if (isAuthenticated) {
             badgeColor = AppColors.statusSuccess;

@@ -11,6 +11,7 @@ import '../../features/services/unified_feature_service.dart';
 import '../../rbac/models/rbac_models.dart';
 import '../../rbac/services/audit_repository.dart';
 import '../../theme.dart';
+import '../widgets/owner_definitions_manager_tab.dart';
 import '../widgets/owner_evolution_management_tab.dart';
 
 /// نموذج بيانات ترخيص المملكة في لوحة المالك
@@ -90,7 +91,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
     _authService = widget.authService ?? SupabaseAuthService.instance;
     _auditRepo = widget.auditRepository ?? LocalAuditRepository();
 
@@ -550,6 +551,11 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
                 icon: Icon(Icons.table_view_outlined),
                 text: 'جداول التطوير والخبراء',
               ),
+              const Tab(
+                key: Key('owner_definitions_tab'),
+                icon: Icon(Icons.category_outlined),
+                text: 'الفئات والحقول والحقيبة',
+              ),
             ],
           ),
         ),
@@ -666,6 +672,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen>
                   _buildPendingUsersTab(cardBg, textMuted),
                   _buildAuditTrailTab(cardBg, textMuted),
                   const OwnerEvolutionManagementTab(),
+                  const OwnerDefinitionsManagerTab(),
                 ],
               ),
             ),

@@ -17,7 +17,15 @@ class OpponentRosterPlayer {
   final String opponentId;
   final String name;
   final String? uid;
-  final Map<String, ({double? value, WarValueConfidence confidence, String source, DateTime updatedAtUtc})>
+  final Map<
+    String,
+    ({
+      double? value,
+      WarValueConfidence confidence,
+      String source,
+      DateTime updatedAtUtc,
+    })
+  >
   metrics;
 
   const OpponentRosterPlayer({
@@ -43,7 +51,16 @@ class OpponentRosterPlayer {
 
   factory OpponentRosterPlayer.fromMap(Map<String, dynamic> map) {
     final rawMetrics = map['metrics'] as Map? ?? const {};
-    final parsed = <String, ({double? value, WarValueConfidence confidence, String source, DateTime updatedAtUtc})>{};
+    final parsed =
+        <
+          String,
+          ({
+            double? value,
+            WarValueConfidence confidence,
+            String source,
+            DateTime updatedAtUtc,
+          })
+        >{};
     rawMetrics.forEach((k, v) {
       if (v is Map) {
         parsed[k.toString()] = (
@@ -54,7 +71,8 @@ class OpponentRosterPlayer {
           ),
           source: v['source']?.toString() ?? 'manual',
           updatedAtUtc:
-              DateTime.tryParse(v['updated_at_utc']?.toString() ?? '')?.toUtc() ??
+              DateTime.tryParse(v['updated_at_utc']?.toString() ?? '')
+                  ?.toUtc() ??
               DateTime.now().toUtc(),
         );
       }
@@ -161,7 +179,8 @@ class OpponentMarchTimerEntry {
   }
 
   OpponentMarchStatus effectiveStatusAt(DateTime nowUtc) {
-    if (status == OpponentMarchStatus.running && remainingSecondsAt(nowUtc) == 0) {
+    if (status == OpponentMarchStatus.running &&
+        remainingSecondsAt(nowUtc) == 0) {
       return OpponentMarchStatus.expiredUnconfirmed;
     }
     return status;
@@ -201,7 +220,8 @@ class OpponentMarchTimerEntry {
         opponentPlayerId: map['opponent_player_id']?.toString() ?? '',
         opponentName: map['opponent_name']?.toString() ?? '',
         startedAtUtc:
-            DateTime.tryParse(map['started_at_utc']?.toString() ?? '')?.toUtc() ??
+            DateTime.tryParse(map['started_at_utc']?.toString() ?? '')
+                ?.toUtc() ??
             DateTime.now().toUtc(),
         baseDurationSeconds:
             (map['base_duration_seconds'] as num?)?.toInt() ?? 300,
@@ -224,7 +244,9 @@ class SuperAbilityRecord {
   const SuperAbilityRecord({required this.playerId, this.activatedAtUtc});
 
   SuperState stateAt(DateTime nowUtc) {
-    if (activatedAtUtc == null) return SuperState.unknown; // لا يفترض التوفر عند غياب الإدخال
+    if (activatedAtUtc == null) {
+      return SuperState.unknown;
+    } // لا يفترض التوفر عند غياب الإدخال
     final elapsed = nowUtc.toUtc().difference(activatedAtUtc!.toUtc());
     if (elapsed.inSeconds < 0) return SuperState.unknown;
     if (elapsed < const Duration(hours: 1)) return SuperState.active;
@@ -352,26 +374,29 @@ class WarTacticalOrder {
     'execute_at_utc': executeAtUtc?.toUtc().toIso8601String(),
   };
 
-  factory WarTacticalOrder.fromMap(Map<String, dynamic> map) => WarTacticalOrder(
-    orderId: map['order_id']?.toString() ?? '',
-    warId: map['war_id']?.toString() ?? '',
-    title: map['title']?.toString() ?? '',
-    orderType: TacticalOrderType.values.firstWhere(
-      (e) => e.name == map['order_type'],
-      orElse: () => TacticalOrderType.general,
-    ),
-    description: map['description']?.toString() ?? '',
-    targetScope: map['target_scope']?.toString() ?? 'all',
-    targetIds: (map['target_ids'] as List? ?? const []).map((e) => '$e').toList(),
-    troopType: map['troop_type']?.toString(),
-    troopCount: (map['troop_count'] as num?)?.toInt(),
-    requiredReserve: (map['required_reserve'] as num?)?.toInt(),
-    consumptionLimit: (map['consumption_limit'] as num?)?.toDouble(),
-    sortOrder: (map['sort_order'] as num?)?.toInt() ?? 0,
-    executeAtUtc: map['execute_at_utc'] != null
-        ? DateTime.tryParse(map['execute_at_utc'].toString())?.toUtc()
-        : null,
-  );
+  factory WarTacticalOrder.fromMap(Map<String, dynamic> map) =>
+      WarTacticalOrder(
+        orderId: map['order_id']?.toString() ?? '',
+        warId: map['war_id']?.toString() ?? '',
+        title: map['title']?.toString() ?? '',
+        orderType: TacticalOrderType.values.firstWhere(
+          (e) => e.name == map['order_type'],
+          orElse: () => TacticalOrderType.general,
+        ),
+        description: map['description']?.toString() ?? '',
+        targetScope: map['target_scope']?.toString() ?? 'all',
+        targetIds: (map['target_ids'] as List? ?? const [])
+            .map((e) => '$e')
+            .toList(),
+        troopType: map['troop_type']?.toString(),
+        troopCount: (map['troop_count'] as num?)?.toInt(),
+        requiredReserve: (map['required_reserve'] as num?)?.toInt(),
+        consumptionLimit: (map['consumption_limit'] as num?)?.toDouble(),
+        sortOrder: (map['sort_order'] as num?)?.toInt() ?? 0,
+        executeAtUtc: map['execute_at_utc'] != null
+            ? DateTime.tryParse(map['execute_at_utc'].toString())?.toUtc()
+            : null,
+      );
 }
 
 class WarOrderAttempt {
@@ -461,7 +486,11 @@ class WarOperationsHubService {
     final raw = prefs.getString(key);
     if (raw == null || raw.isEmpty) return [];
     return (jsonDecode(raw) as List)
-        .map((e) => OpponentMarchTimerEntry.fromMap(Map<String, dynamic>.from(e as Map)))
+        .map(
+          (e) => OpponentMarchTimerEntry.fromMap(
+            Map<String, dynamic>.from(e as Map),
+          ),
+        )
         .toList();
   }
 
@@ -471,10 +500,7 @@ class WarOperationsHubService {
   ) async {
     final prefs = await SharedPreferences.getInstance();
     final key = StorageScopeResolver().buildSharedWarKey(_marchesKey, warId);
-    await prefs.setString(
-      key,
-      jsonEncode(list.map((e) => e.toMap()).toList()),
-    );
+    await prefs.setString(key, jsonEncode(list.map((e) => e.toMap()).toList()));
   }
 
   Future<OpponentMarchTimerEntry> startOpponentMarch({
@@ -493,7 +519,8 @@ class WarOperationsHubService {
     }
 
     final entry = OpponentMarchTimerEntry(
-      marchId: 'march_${opponentPlayerId}_${DateTime.now().microsecondsSinceEpoch}',
+      marchId:
+          'march_${opponentPlayerId}_${DateTime.now().microsecondsSinceEpoch}',
       warId: warId,
       opponentPlayerId: opponentPlayerId,
       opponentName: opponentName,
@@ -537,13 +564,21 @@ class WarOperationsHubService {
   }
 
   // --- 2. هويات لاعبي الخصم الموحدة ---
-  Future<List<OpponentRosterPlayer>> getOpponentRoster(int kingdomNumber) async {
+  Future<List<OpponentRosterPlayer>> getOpponentRoster(
+    int kingdomNumber,
+  ) async {
     final prefs = await SharedPreferences.getInstance();
-    final key = StorageScopeResolver().buildSharedKingdomKey(_opponentsKey, kingdomNumber);
+    final key = StorageScopeResolver().buildSharedKingdomKey(
+      _opponentsKey,
+      kingdomNumber,
+    );
     final raw = prefs.getString(key);
     if (raw == null || raw.isEmpty) return [];
     return (jsonDecode(raw) as List)
-        .map((e) => OpponentRosterPlayer.fromMap(Map<String, dynamic>.from(e as Map)))
+        .map(
+          (e) =>
+              OpponentRosterPlayer.fromMap(Map<String, dynamic>.from(e as Map)),
+        )
         .toList();
   }
 
@@ -559,8 +594,16 @@ class WarOperationsHubService {
       list.add(player);
     }
     final prefs = await SharedPreferences.getInstance();
-    final key = StorageScopeResolver().buildSharedKingdomKey(_opponentsKey, kingdomNumber);
-    await prefs.setString(key, jsonEncode(list.map((e) => e.toMap()).toList()));
+    final key = StorageScopeResolver().buildSharedKingdomKey(
+      _opponentsKey,
+      kingdomNumber,
+    );
+    if (!await prefs.setString(
+      key,
+      jsonEncode(list.map((e) => e.toMap()).toList()),
+    )) {
+      throw StateError('تعذر حفظ السجل');
+    }
   }
 
   // --- 3. مسودات الحرب عند انقطاع الإنترنت (D-3B-03) ---
@@ -570,7 +613,9 @@ class WarOperationsHubService {
     final raw = prefs.getString(key);
     if (raw == null || raw.isEmpty) return [];
     return (jsonDecode(raw) as List)
-        .map((e) => WarOfflineDraft.fromMap(Map<String, dynamic>.from(e as Map)))
+        .map(
+          (e) => WarOfflineDraft.fromMap(Map<String, dynamic>.from(e as Map)),
+        )
         .toList();
   }
 
@@ -591,7 +636,10 @@ class WarOperationsHubService {
     drafts.insert(0, draft);
     final prefs = await SharedPreferences.getInstance();
     final key = StorageScopeResolver().buildSharedWarKey(_draftsKey, warId);
-    await prefs.setString(key, jsonEncode(drafts.map((e) => e.toMap()).toList()));
+    await prefs.setString(
+      key,
+      jsonEncode(drafts.map((e) => e.toMap()).toList()),
+    );
     return draft;
   }
 
@@ -615,7 +663,10 @@ class WarOperationsHubService {
     drafts[idx] = confirmed;
     final prefs = await SharedPreferences.getInstance();
     final key = StorageScopeResolver().buildSharedWarKey(_draftsKey, warId);
-    await prefs.setString(key, jsonEncode(drafts.map((e) => e.toMap()).toList()));
+    await prefs.setString(
+      key,
+      jsonEncode(drafts.map((e) => e.toMap()).toList()),
+    );
     return confirmed;
   }
 
@@ -626,7 +677,9 @@ class WarOperationsHubService {
     final raw = prefs.getString(key);
     if (raw == null || raw.isEmpty) return [];
     return (jsonDecode(raw) as List)
-        .map((e) => WarTacticalOrder.fromMap(Map<String, dynamic>.from(e as Map)))
+        .map(
+          (e) => WarTacticalOrder.fromMap(Map<String, dynamic>.from(e as Map)),
+        )
         .toList();
   }
 
@@ -638,7 +691,8 @@ class WarOperationsHubService {
       throw UnauthorizedOperationException(
         operation: 'create_war_order',
         role: actorRole,
-        message: 'غير مصرح: إنشاء التعليمات الحربية مقصور على المنسق وقائد المملكة.',
+        message:
+            'غير مصرح: إنشاء التعليمات الحربية مقصور على المنسق وقائد المملكة.',
       );
     }
     final list = await getTacticalOrders(order.warId);
@@ -646,8 +700,16 @@ class WarOperationsHubService {
     list.add(order);
     list.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
     final prefs = await SharedPreferences.getInstance();
-    final key = StorageScopeResolver().buildSharedWarKey(_ordersKey, order.warId);
-    await prefs.setString(key, jsonEncode(list.map((e) => e.toMap()).toList()));
+    final key = StorageScopeResolver().buildSharedWarKey(
+      _ordersKey,
+      order.warId,
+    );
+    if (!await prefs.setString(
+      key,
+      jsonEncode(list.map((e) => e.toMap()).toList()),
+    )) {
+      throw StateError('تعذر حفظ السجل');
+    }
   }
 
   Future<List<WarOrderAttempt>> getOrderAttempts(String warId) async {
@@ -656,7 +718,9 @@ class WarOperationsHubService {
     final raw = prefs.getString(key);
     if (raw == null || raw.isEmpty) return [];
     return (jsonDecode(raw) as List)
-        .map((e) => WarOrderAttempt.fromMap(Map<String, dynamic>.from(e as Map)))
+        .map(
+          (e) => WarOrderAttempt.fromMap(Map<String, dynamic>.from(e as Map)),
+        )
         .toList();
   }
 
@@ -665,10 +729,26 @@ class WarOperationsHubService {
     list.insert(0, attempt);
     final prefs = await SharedPreferences.getInstance();
     final key = StorageScopeResolver().buildSharedWarKey(_attemptsKey, warId);
-    await prefs.setString(key, jsonEncode(list.map((e) => e.toMap()).toList()));
+    if (!await prefs.setString(
+      key,
+      jsonEncode(list.map((e) => e.toMap()).toList()),
+    )) {
+      throw StateError('تعذر حفظ السجل');
+    }
   }
 
   // --- 5. التسوية التلقائية الذرية للجيش (D-3B-01) ---
+  final _settling = <String>{};
+  Future<Set<String>> settledPlayers(String warId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(
+      StorageScopeResolver().buildSharedWarKey(_settlementsKey, warId),
+    );
+    return raw == null
+        ? <String>{}
+        : (jsonDecode(raw) as Map).keys.cast<String>().toSet();
+  }
+
   Future<WarArmySettlementResult> confirmAndSettlePlayerArmy({
     required String warId,
     required String playerUserId,
@@ -678,75 +758,82 @@ class WarOperationsHubService {
     required CastleTroopInventory finalConfirmedTroops,
     required PlayerProfileRepository profileRepo,
     bool forceOverwriteConflict = false,
+    DateTime? reviewedAt,
   }) async {
-    final prefs = await SharedPreferences.getInstance();
-    final settleKey = StorageScopeResolver().buildSharedWarKey(
-      _settlementsKey,
-      warId,
-    );
-    final raw = prefs.getString(settleKey);
-    final settledMap = raw != null && raw.isNotEmpty
-        ? Map<String, dynamic>.from(jsonDecode(raw) as Map)
-        : <String, dynamic>{};
-
-    // 1. Idempotency Check: منع إعادة تطبيق التسوية عند تكرار الطلب أو لنفس اللاعب في نفس الحرب
-    if (settledMap.containsKey(playerUserId) ||
-        settledMap.values.any((v) => v is Map && v['idempotency_key'] == idempotencyKey)) {
-      final prev = settledMap[playerUserId] as Map?;
-      return WarArmySettlementResult(
-        status: SettlementOutcomeStatus.alreadySettledIdempotent,
-        idempotencyKey: idempotencyKey,
-        previousTotalTroops: (prev?['previous_total'] as num?)?.toInt(),
-        settledTotalTroops: (prev?['settled_total'] as num?)?.toInt(),
-        messageArabic: 'تمت تسوية هذا اللاعب مسبقاً ولا يُعاد خصم الخسائر مرتين.',
-      );
+    if (!_settling.add(warId)) {
+      throw StateError('التسوية جارية');
     }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final settleKey = StorageScopeResolver().buildSharedWarKey(
+        _settlementsKey,
+        warId,
+      );
+      final raw = prefs.getString(settleKey);
+      final settledMap = raw != null && raw.isNotEmpty
+          ? Map<String, dynamic>.from(jsonDecode(raw) as Map)
+          : <String, dynamic>{};
 
-    // 2. Conflict Check: لا يُستبدل تحديث أحدث للجيش بعد انتهاء الحرب بلقطة حرب قديمة
-    final currentProfile = await profileRepo.getProfile(
-      userId: playerUserId,
-      kingdomNumber: kingdomNumber,
-    );
-    if (!forceOverwriteConflict &&
-        currentProfile.isInitialized &&
-        currentProfile.updatedAt.toUtc().isAfter(warEndedAtUtc.toUtc())) {
+      // 1. Idempotency Check: منع إعادة تطبيق التسوية عند تكرار الطلب أو لنفس اللاعب في نفس الحرب
+      if (settledMap.containsKey(playerUserId) ||
+          settledMap.values.any(
+            (v) => v is Map && v['idempotency_key'] == idempotencyKey,
+          )) {
+        final prev = settledMap[playerUserId] as Map?;
+        return WarArmySettlementResult(
+          status: SettlementOutcomeStatus.alreadySettledIdempotent,
+          idempotencyKey: idempotencyKey,
+          previousTotalTroops: (prev?['previous_total'] as num?)?.toInt(),
+          settledTotalTroops: (prev?['settled_total'] as num?)?.toInt(),
+          messageArabic:
+              'تمت تسوية هذا اللاعب مسبقاً ولا يُعاد خصم الخسائر مرتين.',
+        );
+      }
+
+      // 2. Conflict Check: لا يُستبدل تحديث أحدث للجيش بعد انتهاء الحرب بلقطة حرب قديمة
+      final currentProfile = await profileRepo.getProfile(
+        userId: playerUserId,
+        kingdomNumber: kingdomNumber,
+      );
+      if (reviewedAt != null &&
+          !currentProfile.updatedAt.isAtSameMomentAs(reviewedAt)) {
+        throw StateError('تغير الملف أثناء المراجعة');
+      }
+      if (!forceOverwriteConflict &&
+          currentProfile.isInitialized &&
+          currentProfile.updatedAt.toUtc().isAfter(warEndedAtUtc.toUtc())) {
+        return WarArmySettlementResult(
+          status: SettlementOutcomeStatus.conflictNewerProfileExists,
+          idempotencyKey: idempotencyKey,
+          previousTotalTroops: currentProfile.troops.totalTroops,
+          messageArabic: 'تم رصد تحديث أحدث للجيش في ملف اللاعب بعد انتهاء الحرب؛ يتطلب الأمر معالجة التعارض.',
+        );
+      }
+
+      // 3. تسجيل نتيجة تسوية الحرب في سجل الحرب والأرشيف دون تعديل الجيش الأساسي للاعب تلقائياً (قرار 27 ديسمبر)
+      final prevTotal = currentProfile.troops.totalTroops;
+      final nowUtc = DateTime.now().toUtc();
+      settledMap[playerUserId] = {
+        'idempotency_key': idempotencyKey,
+        'previous_total': prevTotal,
+        'settled_total': finalConfirmedTroops.totalTroops,
+        'settled_at_utc': nowUtc.toIso8601String(),
+        'base_profile_preserved': true,
+      };
+      final ok = await prefs.setString(settleKey, jsonEncode(settledMap));
+      if (!ok) throw StateError('فشل حفظ سجل التسوية.');
+
       return WarArmySettlementResult(
-        status: SettlementOutcomeStatus.conflictNewerProfileExists,
+        status: SettlementOutcomeStatus.settled,
         idempotencyKey: idempotencyKey,
-        previousTotalTroops: currentProfile.troops.totalTroops,
+        previousTotalTroops: prevTotal,
+        settledTotalTroops: finalConfirmedTroops.totalTroops,
+        settledAtUtc: nowUtc,
         messageArabic:
-            'تم رصد تحديث أحدث للجيش في ملف اللاعب بعد انتهاء الحرب؛ يتطلب الأمر معالجة التعارض.',
+            'تمت تسوية الحرب وحفظ النتيجة في سجل الحرب دون المساس بالجيش الأساسي.',
       );
+    } finally {
+      _settling.remove(warId);
     }
-
-    // 3. Atomic Update & Settlement Record
-    final prevTotal = currentProfile.troops.totalTroops;
-    final updatedProfile = currentProfile.copyWith(
-      troops: finalConfirmedTroops,
-      updatedAt: DateTime.now().toUtc(),
-    );
-    await profileRepo.saveProfile(
-      updatedProfile,
-      userId: playerUserId,
-      kingdomNumber: kingdomNumber,
-    );
-
-    final nowUtc = DateTime.now().toUtc();
-    settledMap[playerUserId] = {
-      'idempotency_key': idempotencyKey,
-      'previous_total': prevTotal,
-      'settled_total': finalConfirmedTroops.totalTroops,
-      'settled_at_utc': nowUtc.toIso8601String(),
-    };
-    await prefs.setString(settleKey, jsonEncode(settledMap));
-
-    return WarArmySettlementResult(
-      status: SettlementOutcomeStatus.settled,
-      idempotencyKey: idempotencyKey,
-      previousTotalTroops: prevTotal,
-      settledTotalTroops: finalConfirmedTroops.totalTroops,
-      settledAtUtc: nowUtc,
-      messageArabic: 'تمت تسوية الجيش وحفظ النتيجة بنجاح.',
-    );
   }
 }

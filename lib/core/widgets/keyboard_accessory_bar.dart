@@ -373,9 +373,50 @@ class _KeyboardAwareFormScopeState extends State<KeyboardAwareFormScope> {
 
   @override
   Widget build(BuildContext context) {
-    // تمت إزالة شريط الأدوات المخصص (تم / التالي / مسح) بالكامل بناءً على مراجعة المستخدم
-    // مع الإبقاء على وظائف لوحة مفاتيح الجهاز الأصلية دون أي تعطيل.
-    return widget.child;
+    final hasFocused =
+        _focusedIndex >= 0 && _focusedIndex < widget.fields.length;
+    if (!hasFocused) {
+      return widget.child;
+    }
+
+    final currentEntry = widget.fields[_focusedIndex];
+    final canPrev = _focusedIndex > 0;
+    final canNext = _focusedIndex < widget.fields.length - 1;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return Stack(
+      children: [
+        widget.child,
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: bottomInset,
+          child: SafeArea(
+            top: false,
+            child: KeyboardAccessoryBar(
+              onPrevious: canPrev
+                  ? () => widget.fields[_focusedIndex - 1].focusNode
+                      .requestFocus()
+                  : null,
+              onNext: canNext
+                  ? () => widget.fields[_focusedIndex + 1].focusNode
+                      .requestFocus()
+                  : null,
+              onClear: () {
+                currentEntry.controller.clear();
+                currentEntry.onCleared?.call();
+              },
+              onDone: () {
+                currentEntry.focusNode.unfocus();
+                FocusScope.of(context).unfocus();
+                SystemChannels.textInput.invokeMethod('TextInput.hide');
+                widget.onDoneCallback?.call();
+              },
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -417,7 +458,7 @@ class _UnifiedDecimalFieldState extends State<UnifiedDecimalField> {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) {
       if (_errorText != null) setState(() => _errorText = null);
-      widget.onValidChanged?.call(0.0);
+      widget.onValidChanged?.call(null);
       return;
     }
 

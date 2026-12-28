@@ -9,6 +9,7 @@ import '../../theme.dart';
 /// - مخصصة لتجربة الحسابات الخمسة والواجهات محلياً دون اتصال بقاعدة Live.
 /// - ليست حماية أمنية حقيقية؛ بيانات المعاينة عامة واصطناعية.
 class DemoRoleSelectorScreen extends StatefulWidget {
+  final ValueChanged<int>? onPlayer;
   final ValueChanged<AppRole> onSelectRole;
   final VoidCallback onToggleTheme;
   final bool isDarkMode;
@@ -16,6 +17,7 @@ class DemoRoleSelectorScreen extends StatefulWidget {
   const DemoRoleSelectorScreen({
     super.key,
     required this.onSelectRole,
+    this.onPlayer,
     required this.onToggleTheme,
     required this.isDarkMode,
   });
@@ -269,6 +271,20 @@ class _DemoRoleSelectorScreenState extends State<DemoRoleSelectorScreen> {
                           }).toList(),
                         ),
                         const SizedBox(height: 10),
+                        if (widget.onPlayer != null)
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.people_outline, size: 18),
+                            label: const Text(
+                              'اختيار لاعب أو تغيير عدد اللاعبين',
+                            ),
+                            onPressed: () async {
+                              final n = await chooseDemoPlayer(
+                                context,
+                                resize: true,
+                              );
+                              if (n != null && mounted) widget.onPlayer!(n);
+                            },
+                          ),
                         Directionality(
                           textDirection: TextDirection.ltr,
                           child: TextField(
@@ -423,4 +439,87 @@ class _DemoRoleSelectorScreenState extends State<DemoRoleSelectorScreen> {
       ),
     );
   }
+}
+
+Future<int?> chooseDemoPlayer(
+  BuildContext context, {
+  bool resize = false,
+}) async {
+  var players = await DemoDataSeedService.roster();
+  if (!context.mounted) return null;
+  String query = '';
+  return showModalBottomSheet<int>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (ctx) => StatefulBuilder(
+      builder: (context, refresh) {
+        final matches = [
+          for (int i = 0; i < players.length; i++)
+            if (players[i].name.contains(query) ||
+                DemoDataSeedService.uidFor(i + 1).contains(query.toUpperCase()))
+              i,
+        ];
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: FractionallySizedBox(
+            heightFactor: 0.82,
+            child: Column(
+              children: [
+                ListTile(
+                  title: Text('لاعبو المملكة • ${players.length}'),
+                  trailing: resize
+                      ? PopupMenuButton<int>(
+                          tooltip: 'عدد اللاعبين',
+                          onSelected: (n) async {
+                            await DemoDataSeedService.setCount(n);
+                            players = await DemoDataSeedService.roster();
+                            if (context.mounted) refresh(() {});
+                          },
+                          itemBuilder: (_) => [
+                            for (final n in [3, 10, 30, 100, 300])
+                              PopupMenuItem(value: n, child: Text('$n لاعب')),
+                          ],
+                          child: const Text('تغيير العدد ▾'),
+                        )
+                      : null,
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: TextField(
+                    onChanged: (s) => refresh(() => query = s.trim()),
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      labelText: 'الاسم أو المعرّف',
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: matches.isEmpty
+                      ? const Center(child: Text('لا توجد نتائج'))
+                      : ListView.builder(
+                          itemCount: matches.length,
+                          itemBuilder: (_, j) {
+                            final i = matches[j];
+                            return ListTile(
+                              dense: true,
+                              title: Text(players[i].name),
+                              trailing: Text(
+                                DemoDataSeedService.uidFor(i + 1),
+                                textDirection: TextDirection.ltr,
+                              ),
+                              onTap: () => Navigator.pop(ctx, i + 1),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
 }

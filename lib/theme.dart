@@ -34,6 +34,9 @@ class AppColors {
 
   // Status & Semantics
   static const Color statusSuccess = Color(0xFF065F46);
+  static const Color confirmGreen = Color(0xFF15803D);
+  static const Color confirmGreenDark = Color(0xFF166534);
+  static const Color powerAccent = Color(0xFF1746A2);
   static const Color statusWarning = Color(0xFFB45309);
   static const Color statusDanger = Color(0xFF991B1B);
   static const Color statusInfo = lightPrimaryActive;

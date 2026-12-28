@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "IntiqamTableImportBundle",
+  "type": "object",
+  "required": ["tables"],
+  "properties": {
+    "tables": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "table_type", "columns", "rows"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "category": { "type": "string" },
+          "subcategory": { "type": "string" },
+          "table_type": {
+            "type": "string",
+            "enum": [
+              "referenceInfo",
+              "evolutionCost",
+              "tierTransition",
+              "levelUnlock",
+              "requirementsConditions",
+              "ratesAndDiscounts",
+              "textGuide",
+              "referenceImage",
+              "mixed"
+            ]
+          },
+          "source": { "type": "string" },
+          "source_id": { "type": "string" },
+          "owner_or_expert_name": { "type": "string" },
+          "status": { "type": "string", "enum": ["draft"] },
+          "usable_in_calculations": { "type": "boolean" },
+          "notes": { "type": "string" },
+          "text_body": { "type": "string" },
+          "original_text": { "type": "string" },
+          "translated_text": { "type": "string" },
+          "original_image_ref": { "type": "string" },
+          "uncertain_cells": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["column_key", "name", "data_type"],
+              "properties": {
+                "column_key": { "type": "string" },
+                "name": { "type": "string" },
+                "data_type": {
+                  "type": "string",
+                  "enum": [
+                    "integer",
+                    "decimal",
+                    "text",
+                    "level",
+                    "tier",
+                    "percentage",
+                    "duration",
+                    "choice",
+                    "boolean",
+                    "imageRef",
+                    "conditionalReq"
+                  ]
+                },
+                "unit": { "type": "string" },
+                "allow_decimal": { "type": "boolean" },
+                "summable": { "type": "boolean" },
+                "calculable": { "type": "boolean" },
+                "linked_bag_item_key": { "type": ["string", "null"] },
+                "role_in_calculation": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "levelOrTier",
+                    "cost",
+                    "material",
+                    "condition",
+                    "referenceValue",
+                    "percentage",
+                    "time"
+                  ]
+                }
+              }
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "order", "cells"],
+              "properties": {
+                "id": { "type": "string" },
+                "order": { "type": "integer" },
+                "cells": { "type": "object" },
+                "notes": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

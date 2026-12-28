@@ -392,8 +392,8 @@ void main() {
       );
       final bounds = await repo.getLevelBounds();
 
-      expect(bounds.maxCastleLevel, equals(40));
-      expect(bounds.maxPrinceLevel, equals(60));
+      expect(bounds.maxCastleLevel, equals(30));
+      expect(bounds.maxPrinceLevel, equals(110));
       expect(bounds.maxGloryLevel, equals(70));
 
       // محاكاة تنظيف الإدخالات السالبة وتطبيق السقوف
@@ -408,9 +408,9 @@ void main() {
       }
 
       expect(cleanLevel(-5, bounds.maxCastleLevel), equals(1));
-      expect(cleanLevel(999, bounds.maxCastleLevel), equals(40));
+      expect(cleanLevel(999, bounds.maxCastleLevel), equals(30));
       expect(cleanLevel(50, bounds.maxPrinceLevel), equals(50));
-      expect(cleanLevel(100, bounds.maxPrinceLevel), equals(60));
+      expect(cleanLevel(150, bounds.maxPrinceLevel), equals(110));
       expect(cleanPositive(-500000.0), equals(0.0));
       expect(cleanPositive(1200000.0), equals(1200000.0));
     });

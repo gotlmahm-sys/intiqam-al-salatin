@@ -329,8 +329,8 @@ class UnifiedSaveConfirmButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bgColor = isDark
-        ? AppColors.lightPrimaryActive
-        : AppColors.lightPrimary;
+        ? AppColors.confirmGreenDark
+        : AppColors.confirmGreen;
     final btn = ElevatedButton.icon(
       onPressed: isLoading ? null : onPressed,
       icon: isLoading
@@ -342,7 +342,7 @@ class UnifiedSaveConfirmButton extends StatelessWidget {
                 color: Colors.white,
               ),
             )
-          : Icon(icon, size: 18),
+          : Icon(icon, size: 17),
       label: Text(
         label,
         maxLines: 1,
@@ -352,11 +352,11 @@ class UnifiedSaveConfirmButton extends StatelessWidget {
       style: ElevatedButton.styleFrom(
         backgroundColor: bgColor,
         foregroundColor: Colors.white,
-        disabledBackgroundColor: bgColor.withValues(alpha: 0.5),
+        disabledBackgroundColor: bgColor.withValues(alpha: 0.45),
         disabledForegroundColor: Colors.white70,
         elevation: 0,
-        minimumSize: const Size(88, 44),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        minimumSize: const Size(96, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
         ),
@@ -366,7 +366,7 @@ class UnifiedSaveConfirmButton extends StatelessWidget {
     if (fullWidth) {
       return SizedBox(width: double.infinity, child: btn);
     }
-    return btn;
+    return Center(child: btn);
   }
 }
 

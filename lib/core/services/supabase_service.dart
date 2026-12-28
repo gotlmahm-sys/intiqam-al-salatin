@@ -51,9 +51,9 @@ class SupabaseService {
     }
   }
 
-  /// الحصول على العميل الحالي إن وجد
+  /// الحصول على العميل الحالي إن وجد (معطل تماماً في وضع المعاينة)
   static SupabaseClient? get client {
-    if (!_isInitialized) return null;
+    if (DemoModeConfig.isEnabled || !_isInitialized) return null;
     try {
       return Supabase.instance.client;
     } catch (_) {
