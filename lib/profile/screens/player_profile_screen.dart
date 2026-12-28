@@ -1,4 +1,5 @@
 import '../../core/widgets/unified_arabic_number.dart';
+import '../../core/widgets/unified_form_fields.dart';
 
 import 'package:flutter/material.dart';
 
@@ -548,7 +549,8 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
       'player_resources',
       'player_speedups',
       'player_troops',
-    ][_activeSection.clamp(0, 3)];
+      'player_other',
+    ][_activeSection.clamp(0, 4)];
     final uid = SupabaseAuthService.instance.currentSession.userId.isNotEmpty
         ? SupabaseAuthService.instance.currentSession.userId
         : 'local_player';
@@ -563,7 +565,8 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
       'wheat',
       'universal_speedup_hours',
       'total_troops',
-    ][_activeSection.clamp(0, 3)];
+      'other',
+    ][_activeSection.clamp(0, 4)];
     return Container(
       key: const Key('profile_feature_footer_actions'),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -575,69 +578,71 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
           ),
         ),
       ),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 6,
-        alignment: WrapAlignment.spaceEvenly,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          OutlinedButton.icon(
-            key: const Key('profile_leaderboard_btn'),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => UnifiedLeaderboardScreen(
-                    initialFeatureKey: contextFieldKey,
-                    onToggleTheme: widget.onToggleTheme,
-                    isDarkMode: widget.isDarkMode,
+      child: UnifiedSectionActionsBar(
+        rankingLabel: 'ترتيب المملكة',
+        statsLabel: 'الإحصائيات',
+        sharingLabel: 'المشاركة والصلاحيات',
+        onRanking: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => UnifiedLeaderboardScreen(
+                initialFeatureKey: contextFieldKey,
+                onToggleTheme: widget.onToggleTheme,
+                isDarkMode: widget.isDarkMode,
+              ),
+            ),
+          );
+        },
+        onStats: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => PersonalProgressScreen(
+                initialFieldKey: contextFieldKey,
+                onToggleTheme: widget.onToggleTheme,
+                isDarkMode: widget.isDarkMode,
+              ),
+            ),
+          );
+        },
+        onSharing: () {
+          showModalBottomSheet<void>(
+            context: context,
+            showDragHandle: true,
+            builder: (_) => Directionality(
+              textDirection: TextDirection.rtl,
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'المشاركة والصلاحيات',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Center(
+                        child: WorkflowActionMenu(
+                          featureKeys: [featureKey],
+                          viewerUserId: uid,
+                          viewerUserName: name,
+                          viewerRole: role,
+                          kingdomNumber: kd,
+                          targetOwnerUserId: uid,
+                          targetOwnerName: name,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              );
-            },
-            icon: const Icon(Icons.leaderboard_outlined, size: 16),
-            label: const Text(
-              'الترتيب بالمملكة',
-              style: TextStyle(fontSize: 12),
-            ),
-          ),
-          OutlinedButton.icon(
-            key: const Key('profile_personal_progress_btn'),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => PersonalProgressScreen(
-                    initialFieldKey: contextFieldKey,
-                    onToggleTheme: widget.onToggleTheme,
-                    isDarkMode: widget.isDarkMode,
-                  ),
-                ),
-              );
-            },
-            icon: const Icon(Icons.timeline, size: 16),
-            label: const Text(
-              'الإحصائيات والسجل',
-              style: TextStyle(fontSize: 12),
-            ),
-          ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              WorkflowActionMenu(
-                featureKeys: [featureKey],
-                viewerUserId: uid,
-                viewerUserName: name,
-                viewerRole: role,
-                kingdomNumber: kd,
-                targetOwnerUserId: uid,
-                targetOwnerName: name,
               ),
-              const Text(
-                'المشاركة والصلاحيات',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-              ),
-            ],
-          ),
-        ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -650,7 +655,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
           profile: _profile!,
           onSave: _saveCastle,
           isSaving: _isSaving,
-          footer: null,
+          footer: footer,
         );
       case 1:
         return PlayerResourcesSection(

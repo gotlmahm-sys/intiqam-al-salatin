@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/services/storage_scope_resolver.dart';
 import '../../core/services/supabase_auth_service.dart';
 import '../../core/widgets/keyboard_accessory_bar.dart';
+import '../../core/widgets/unified_form_fields.dart';
 import '../../kingdom/services/active_kingdom_service.dart';
 import '../../rbac/models/rbac_models.dart';
 import '../../theme.dart';
@@ -59,6 +60,7 @@ class PlayerCastleSection extends StatefulWidget {
 class _PlayerCastleSectionState extends State<PlayerCastleSection> {
   // ===== 1. البيانات الأساسية =====
   late final TextEditingController _castleNameCtrl;
+  late final TextEditingController _tempNameCtrl;
   late final TextEditingController _uidCtrl;
   late final TextEditingController _kingdomNumCtrl;
   late final TextEditingController _allianceCtrl;
@@ -90,14 +92,6 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
     'rally_super',
     'rally_super_decor',
   ];
-  static const Map<String, String> _legionFieldLabels = {
-    'legion_no_super': 'حجم الفيالق بدون سوبر',
-    'legion_super': 'حجم الفيالق بسوبر',
-    'legion_super_decor': 'حجم الفيالق بسوبر وزينات',
-    'rally_no_super': 'حجم الحشد بدون سوبر',
-    'rally_super': 'حجم الحشد بسوبر',
-    'rally_super_decor': 'حجم الحشد بسوبر وزينات',
-  };
   final Map<String, TextEditingController> _legionCtrls = {};
   final Map<String, FocusNode> _legionFocusNodes = {};
   final Map<String, double?> _legionRawValues = {};
@@ -192,6 +186,7 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
   void initState() {
     super.initState();
     _castleNameCtrl = TextEditingController();
+    _tempNameCtrl = TextEditingController();
     _uidCtrl = TextEditingController();
     _kingdomNumCtrl = TextEditingController();
     _allianceCtrl = TextEditingController();
@@ -246,6 +241,7 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
   void dispose() {
     _liveCountdownTimer?.cancel();
     _castleNameCtrl.dispose();
+    _tempNameCtrl.dispose();
     _uidCtrl.dispose();
     _kingdomNumCtrl.dispose();
     _allianceCtrl.dispose();
@@ -270,6 +266,7 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
     final cf = p.customFields;
 
     _castleNameCtrl.text = init ? p.castleName : '';
+    _tempNameCtrl.text = (cf['temporary_name']?.toString() ?? '').trim();
     _uidCtrl.text = p.playerUid;
     _kingdomNumCtrl.text = init && p.kingdomNumber > 0
         ? '${p.kingdomNumber}'
@@ -473,6 +470,12 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
     }
 
     final nextCustom = Map<String, dynamic>.from(widget.profile.customFields);
+    final tempName = _tempNameCtrl.text.trim();
+    if (tempName.isEmpty) {
+      nextCustom.remove('temporary_name');
+    } else {
+      nextCustom['temporary_name'] = tempName;
+    }
     double nextPower = widget.profile.combatPower;
     if (_powerCtrl.text.trim().isEmpty) {
       nextPower = 0.0;
@@ -634,13 +637,14 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
     widget.onSave(updated);
   }
 
-  /// الإطار الموحد للأقسام بخلفية زرقاء ملكية ونص وأيقونة بيضاء
+  /// الإطار الموحد للأقسام بخلفية قابلة للتخصيص (البيانات الأساسية أخضر، والباقي أزرق ملكي)
   Widget _buildRoyalSection({
     Key? sectionKey,
     required String title,
     required IconData icon,
     required bool isExpanded,
     required VoidCallback onToggleExpand,
+    Color? headerColor,
     Widget? headerTrailing,
     required List<Widget> children,
   }) {
@@ -653,7 +657,7 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            color: AppColors.lightPrimary,
+            color: headerColor ?? AppColors.lightPrimary,
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             child: Row(
               children: [
@@ -881,11 +885,13 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
   }
 
   Widget _buildBasicSection(int displayKingdom) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final canSaveBasic = _basicDirty && !widget.isSaving;
     return _buildRoyalSection(
       sectionKey: const Key('castle_basic_section'),
       title: 'البيانات الأساسية',
       icon: Icons.castle_outlined,
+      headerColor: isDark ? AppColors.confirmGreenDark : AppColors.confirmGreen,
       isExpanded: _basicOpen,
       onToggleExpand: () => setState(() => _basicOpen = !_basicOpen),
       children: [
@@ -1048,6 +1054,17 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
         ),
         const SizedBox(height: 8),
         // خط القلعة (قائمة منبثقة رأسية)
+        const SizedBox(height: 8),
+        TextFormField(
+          key: const Key('castle_temp_name_field'),
+          controller: _tempNameCtrl,
+          onChanged: (_) => setState(() => _basicDirty = true),
+          decoration: const InputDecoration(
+            labelText: 'الاسم المؤقت (اختياري)',
+            isDense: true,
+          ),
+        ),
+        const SizedBox(height: 8),
         DropdownButtonFormField<String>(
           key: const Key('castle_line_dropdown'),
           initialValue: const [
@@ -1084,23 +1101,12 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
           },
         ),
         const SizedBox(height: 10),
-        FilledButton(
+        UnifiedSaveConfirmButton(
           key: const Key('save_castle_btn'),
+          label: 'حفظ التعديلات',
+          isLoading: widget.isSaving,
+          fullWidth: true,
           onPressed: canSaveBasic ? _saveBasicSection : null,
-          style: FilledButton.styleFrom(
-            backgroundColor: canSaveBasic
-                ? AppColors.lightPrimary
-                : Colors.grey.shade400,
-            disabledBackgroundColor: Colors.grey.shade300,
-            disabledForegroundColor: Colors.grey.shade700,
-          ),
-          child: widget.isSaving
-              ? const SizedBox(
-                  height: 18,
-                  width: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Text('حفظ التعديلات'),
         ),
       ],
     );
@@ -1462,58 +1468,158 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
         ),
       ),
       children: [
-        for (final key in _legionFieldKeys)
-          if (_tabConfig.isFieldVisible(key))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 7),
-              child: Row(
-                children: [
-                  Expanded(
-                    flex: 5,
-                    child: Text(
-                      _legionFieldLabels[key]!,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
+        Builder(
+          builder: (ctx) {
+            final isDark = Theme.of(ctx).brightness == Brightness.dark;
+            final borderColor =
+                isDark ? AppColors.darkBorder : AppColors.lightBorder;
+            final headerBg = isDark
+                ? AppColors.darkSurfaceSubtle
+                : AppColors.lightPrimarySoft.withValues(alpha: 0.65);
+
+            final rows = <({String label, String legionKey, String rallyKey})>[
+              (
+                label: 'بدون سوبر',
+                legionKey: 'legion_no_super',
+                rallyKey: 'rally_no_super',
+              ),
+              (
+                label: 'بسوبر',
+                legionKey: 'legion_super',
+                rallyKey: 'rally_super',
+              ),
+              (
+                label: 'بسوبر وزينات',
+                legionKey: 'legion_super_decor',
+                rallyKey: 'rally_super_decor',
+              ),
+            ];
+
+            Widget buildCellField(String key) {
+              if (!_tabConfig.isFieldVisible(key)) {
+                return const Center(
+                  child: Text('—', style: TextStyle(fontSize: 12)),
+                );
+              }
+              return Directionality(
+                textDirection: TextDirection.ltr,
+                child: TextFormField(
+                  key: Key('field_$key'),
+                  controller: _legionCtrls[key],
+                  focusNode: _legionFocusNodes[key],
+                  textAlign: TextAlign.right,
+                  textInputAction: TextInputAction.done,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [SingleDecimalTextInputFormatter()],
+                  onChanged: (_) {
+                    _legionEditedSinceFocus.add(key);
+                    if (!_contentDirty) {
+                      setState(() => _contentDirty = true);
+                    }
+                  },
+                  onFieldSubmitted: (_) => _applyLegionMultiplierOnBlur(key),
+                  style: AppTheme.numericStyle(ctx, fontSize: 13),
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 8,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 4,
-                    child: Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: TextFormField(
-                        key: Key('field_$key'),
-                        controller: _legionCtrls[key],
-                        focusNode: _legionFocusNodes[key],
-                        textAlign: TextAlign.right,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        inputFormatters: [SingleDecimalTextInputFormatter()],
-                        onChanged: (_) {
-                          _legionEditedSinceFocus.add(key);
-                          if (!_contentDirty) {
-                            setState(() => _contentDirty = true);
-                          }
-                        },
-                        onFieldSubmitted: (_) =>
-                            _applyLegionMultiplierOnBlur(key),
-                        style: AppTheme.numericStyle(context, fontSize: 13),
-                        decoration: const InputDecoration(
-                          isDense: true,
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 8,
+                ),
+              );
+            }
+
+            return Container(
+              decoration: BoxDecoration(
+                border: Border.all(color: borderColor),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Table(
+                columnWidths: const {
+                  0: FlexColumnWidth(1.15),
+                  1: FlexColumnWidth(1.25),
+                  2: FlexColumnWidth(1.25),
+                },
+                border: TableBorder.symmetric(
+                  inside: BorderSide(color: borderColor),
+                ),
+                defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                children: [
+                  TableRow(
+                    decoration: BoxDecoration(color: headerBg),
+                    children: const [
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'الحالة',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
                           ),
                         ),
                       ),
-                    ),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'حجم الفيالق',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'حجم الحشد',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
+                  for (final row in rows)
+                    if (_tabConfig.isFieldVisible(row.legionKey) ||
+                        _tabConfig.isFieldVisible(row.rallyKey))
+                      TableRow(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 8,
+                            ),
+                            child: Text(
+                              row.label,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: buildCellField(row.legionKey),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: buildCellField(row.rallyKey),
+                          ),
+                        ],
+                      ),
                 ],
               ),
-            ),
+            );
+          },
+        ),
       ],
     );
   }
@@ -1790,23 +1896,12 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
             if (_tabConfig.isSectionVisible(secKey))
               _buildSectionByKey(secKey, displayKingdom),
           const SizedBox(height: 6),
-          FilledButton(
+          UnifiedSaveConfirmButton(
             key: const Key('save_castle_content_btn'),
+            label: 'حفظ التعديلات',
+            isLoading: widget.isSaving,
+            fullWidth: true,
             onPressed: canSaveContent ? _saveCastleContent : null,
-            style: FilledButton.styleFrom(
-              backgroundColor: canSaveContent
-                  ? AppColors.lightPrimary
-                  : Colors.grey.shade400,
-              disabledBackgroundColor: Colors.grey.shade300,
-              disabledForegroundColor: Colors.grey.shade700,
-            ),
-            child: widget.isSaving
-                ? const SizedBox(
-                    height: 18,
-                    width: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text('حفظ التعديلات'),
           ),
           if (widget.footer != null) ...[
             const SizedBox(height: 8),

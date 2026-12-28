@@ -307,3 +307,268 @@ class UnifiedConfirmDialog {
     return result ?? false;
   }
 }
+
+/// زر حفظ وتأكيد موحد باللون الأزرق الملكي عبر كافة واجهات اللاعب
+class UnifiedSaveConfirmButton extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final bool isLoading;
+  final bool fullWidth;
+
+  const UnifiedSaveConfirmButton({
+    super.key,
+    this.label = 'حفظ',
+    this.icon = Icons.check_rounded,
+    this.onPressed,
+    this.isLoading = false,
+    this.fullWidth = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = isDark
+        ? AppColors.lightPrimaryActive
+        : AppColors.lightPrimary;
+    final btn = ElevatedButton.icon(
+      onPressed: isLoading ? null : onPressed,
+      icon: isLoading
+          ? const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+              ),
+            )
+          : Icon(icon, size: 18),
+      label: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+      ),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: bgColor,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: bgColor.withValues(alpha: 0.5),
+        disabledForegroundColor: Colors.white70,
+        elevation: 0,
+        minimumSize: const Size(88, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+    );
+
+    if (fullWidth) {
+      return SizedBox(width: double.infinity, child: btn);
+    }
+    return btn;
+  }
+}
+
+/// شريط الإجراءات المشترك أسفل أقسام اللاعب (ترتيب المملكة / الإحصائيات / المشاركة والصلاحيات)
+class UnifiedSectionActionsBar extends StatelessWidget {
+  final VoidCallback onRanking;
+  final VoidCallback onStats;
+  final VoidCallback onSharing;
+  final String rankingLabel;
+  final String statsLabel;
+  final String sharingLabel;
+
+  const UnifiedSectionActionsBar({
+    super.key,
+    required this.onRanking,
+    required this.onStats,
+    required this.onSharing,
+    this.rankingLabel = 'ترتيب المملكة',
+    this.statsLabel = 'الإحصائيات',
+    this.sharingLabel = 'المشاركة والصلاحيات',
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final borderColor =
+        isDark ? AppColors.darkBorder : AppColors.lightBorder;
+    final primaryColor =
+        isDark ? const Color(0xFF5A9DF2) : AppColors.lightPrimary;
+    final textColor =
+        isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: onRanking,
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                side: BorderSide(color: borderColor),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.leaderboard_outlined, size: 14, color: primaryColor),
+                    const SizedBox(width: 3),
+                    Text(
+                      rankingLabel,
+                      maxLines: 1,
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: textColor),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: OutlinedButton(
+              onPressed: onStats,
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                side: BorderSide(color: borderColor),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.analytics_outlined, size: 14, color: primaryColor),
+                    const SizedBox(width: 3),
+                    Text(
+                      statsLabel,
+                      maxLines: 1,
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: textColor),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: OutlinedButton(
+              onPressed: onSharing,
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                backgroundColor: isDark
+                    ? const Color(0xFF1A2D4A)
+                    : AppColors.lightPrimarySoft.withValues(alpha: 0.55),
+                side: BorderSide(color: primaryColor, width: 1.4),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.share_outlined, size: 14, color: primaryColor),
+                    const SizedBox(width: 3),
+                    Text(
+                      sharingLabel,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: primaryColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// نافذة اختيار سفلية مناسبة للهاتف للفئات ذات الخيارات المحدودة
+class UnifiedBottomSheetPicker {
+  static Future<T?> show<T>({
+    required BuildContext context,
+    required String title,
+    required List<({T value, String label, String? subtitle})> options,
+    T? selectedValue,
+  }) {
+    return showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.65,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: options.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (_, idx) {
+                      final opt = options[idx];
+                      final isSelected = opt.value == selectedValue;
+                      return ListTile(
+                        title: Text(
+                          opt.label,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight:
+                                isSelected ? FontWeight.w700 : FontWeight.w500,
+                            color: isSelected
+                                ? AppColors.lightPrimary
+                                : null,
+                          ),
+                        ),
+                        subtitle: opt.subtitle != null
+                            ? Text(opt.subtitle!, style: const TextStyle(fontSize: 12))
+                            : null,
+                        trailing: isSelected
+                            ? const Icon(Icons.check_rounded, color: AppColors.lightPrimary)
+                            : null,
+                        onTap: () => Navigator.of(ctx).pop(opt.value),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
