@@ -1,12 +1,47 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/config/supabase_config.dart';
+import '../../core/services/storage_scope_resolver.dart';
 import '../../core/services/supabase_service.dart';
 import '../../profile/models/player_profile.dart';
 import '../../profile/models/resource_boxes_and_speedups.dart';
 import '../../profile/services/player_profile_repository.dart';
 import '../speedup_converter_engine.dart';
 import '../training_calculator_engine.dart';
+
+class AtomicMultiRateItem {
+  final String rateId;
+  final DateTime rateVersionUtc;
+  final String troopKind;
+  final String troopSubtype;
+  final int unitsCount;
+  final Map<String, int> requiredResources;
+  final double requiredSpeedupMinutes;
+  final int requiredCoins;
+
+  const AtomicMultiRateItem({
+    required this.rateId,
+    required this.rateVersionUtc,
+    required this.troopKind,
+    required this.troopSubtype,
+    required this.unitsCount,
+    this.requiredResources = const {},
+    this.requiredSpeedupMinutes = 0,
+    this.requiredCoins = 0,
+  });
+
+  Map<String, dynamic> toRpcMap() => {
+        'rate_id': rateId,
+        'rate_version': rateVersionUtc.toUtc().toIso8601String(),
+        'troop_kind': troopKind,
+        'troop_subtype': troopSubtype,
+        'units': unitsCount,
+      };
+}
 
 class CloudPlayerRateRecord {
   final String troopKind;
@@ -138,11 +173,35 @@ class CalculatorCloudOperationsService {
       CalculatorCloudOperationsService._();
   CalculatorCloudOperationsService._();
 
-  final Set<String> _localCommittedIdempotencyKeys = {};
+  static const _idemStorageBaseKey = 'calc_committed_idempotency_v1';
+  final Map<String, String> _localCommittedIdempotency = {};
+
+  @visibleForTesting
+  Future<void> Function(String key, String value)? persistOverride;
 
   void clearForTesting() {
-    _localCommittedIdempotencyKeys.clear();
+    _localCommittedIdempotency.clear();
+    persistOverride = null;
   }
+
+  static final Random _rng = Random.secure();
+
+  /// توليد معرف UUID v4 صالح لعقد confirm_calculation_v2
+  static String generateUuidV4() {
+    final bytes = List<int>.generate(16, (_) => _rng.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    String hex(int b) => b.toRadixString(16).padLeft(2, '0');
+    final h = bytes.map(hex).join();
+    return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20, 32)}';
+  }
+
+  static final RegExp _uuidRegex = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
+  );
+
+  static bool isValidUuid(String? value) =>
+      value != null && _uuidRegex.hasMatch(value.trim());
 
   /// 1. قراءة معدلات اللاعب الحالي من جدول player_rates في Supabase (مع احترام RLS)
   Future<CloudRatesLoadResult> loadCloudPlayerRates({
@@ -296,6 +355,146 @@ class CalculatorCloudOperationsService {
     return sum;
   }
 
+  /// 4b. تنفيذ الاعتماد الذري متعدد المعدلات (confirm_calculation_v3)
+  /// يجمع الموارد والتسريعات عبر جميع العناصر مرة واحدة دون خصم جزئي أو مزدوج.
+  Future<AtomicExecutionResult> executeAtomicMultiRateCalculation({
+    required String ownerUserId,
+    String? kingdomId,
+    required String idempotencyKey,
+    required String operationType, // 'training' | 'healing'
+    required List<AtomicMultiRateItem> items,
+    int? inventoryRevision,
+    List<String> resourceSources = const ['direct', 'bag'],
+    List<String>? speedupPools,
+    bool allowBoxes2h = false,
+    String? extraHealingCategory,
+    PlayerProfileRepository? localProfileRepo,
+  }) async {
+    if (idempotencyKey.trim().isEmpty) {
+      return const AtomicExecutionResult(
+        success: false,
+        message: 'مفتاح عدم التكرار (idempotency_key) مطلوب.',
+      );
+    }
+    if (operationType != 'training' && operationType != 'healing') {
+      return const AtomicExecutionResult(
+        success: false,
+        message: 'نوع العملية غير معتمد.',
+      );
+    }
+    if (items.isEmpty) {
+      return const AtomicExecutionResult(
+        success: false,
+        message: 'يجب تحديد معدل واحد على الأقل للاعتماد.',
+      );
+    }
+    for (final item in items) {
+      if (item.unitsCount <= 0) {
+        return const AtomicExecutionResult(
+          success: false,
+          message: 'عدد الوحدات في كل معدل يجب أن يكون أكبر من صفر.',
+        );
+      }
+      if (operationType == 'training') {
+        try {
+          TrainingCalculatorEngine.assertTrainableTier(item.troopSubtype);
+        } catch (e) {
+          return AtomicExecutionResult(success: false, message: '$e');
+        }
+      }
+    }
+
+    final resolvedPools = speedupPools ?? [operationType, 'universal'];
+    final allowedExtra = operationType == 'healing' &&
+        extraHealingCategory != null &&
+        extraHealingCategory.trim().isNotEmpty;
+    for (final p in resolvedPools) {
+      final okBase = p == 'universal' || p == operationType;
+      final okBoxes = allowBoxes2h && p == 'boxes2h';
+      final okExtra = allowedExtra && p == extraHealingCategory;
+      if (!okBase && !okBoxes && !okExtra) {
+        return AtomicExecutionResult(
+          success: false,
+          message: 'فئة التسريع ($p) غير مؤهلة أو غير مختارة صراحة لهذه العملية.',
+        );
+      }
+    }
+
+    // المسار السحابي (confirm_calculation_v3)
+    if (SupabaseConfig.isConfigured && SupabaseService.client != null) {
+      if (!isValidUuid(kingdomId) ||
+          !isValidUuid(idempotencyKey) ||
+          inventoryRevision == null ||
+          items.any((e) => !isValidUuid(e.rateId))) {
+        return const AtomicExecutionResult(
+          success: false,
+          message:
+              'تعذر الاعتماد السحابي متعدد المعدلات: يلزم UUID صحيح للمملكة والعملية وكل معدل مع inventory_revision.',
+        );
+      }
+      try {
+        final res = await SupabaseService.client!.rpc(
+          'confirm_calculation_v3',
+          params: {
+            'p_kingdom': kingdomId,
+            'p_operation': idempotencyKey,
+            'p_revision': inventoryRevision,
+            'p_mode': operationType,
+            'p_items': items.map((e) => e.toRpcMap()).toList(),
+            'p_sources': resourceSources,
+            'p_pools': resolvedPools,
+            'p_allow_boxes2h': allowBoxes2h,
+            'p_extra_healing_category': extraHealingCategory,
+          },
+        );
+        if (res is Map) {
+          final hit = res['idempotency_hit'] == true;
+          return AtomicExecutionResult(
+            success: true,
+            idempotencyHit: hit,
+            executionId: res['id']?.toString(),
+            message: hit
+                ? 'العملية نُفذت سابقاً بنفس المفتاح (تم منع الخصم المكرر).'
+                : 'تم اعتماد العملية متعددة المعدلات ذرياً من السحابة.',
+          );
+        }
+      } catch (e) {
+        return AtomicExecutionResult(
+          success: false,
+          message: 'فشل الاعتماد السحابي متعدد المعدلات دون خصم: $e',
+        );
+      }
+    }
+
+    // المسار المحلي المجمع: تجميع كل الموارد والأوقات مرة واحدة ثم تمريرها للعقد الذري
+    final aggregatedResources = <String, int>{};
+    double totalMinutes = 0;
+    int totalCoins = 0;
+    for (final item in items) {
+      for (final entry in item.requiredResources.entries) {
+        aggregatedResources[entry.key] =
+            (aggregatedResources[entry.key] ?? 0) + entry.value;
+      }
+      totalMinutes += item.requiredSpeedupMinutes;
+      totalCoins += item.requiredCoins;
+    }
+
+    return executeAtomicTrainingOrHealing(
+      ownerUserId: ownerUserId,
+      kingdomId: kingdomId,
+      idempotencyKey: idempotencyKey,
+      operationType: operationType,
+      unitsCount: items.fold<int>(0, (acc, e) => acc + e.unitsCount),
+      requiredResources: aggregatedResources,
+      requiredSpeedupMinutes: totalMinutes,
+      requiredCoins: totalCoins,
+      inventoryRevision: inventoryRevision,
+      resourceSources: resourceSources,
+      speedupPools: resolvedPools.where((p) => p == 'universal' || p == operationType).toList(),
+      localProfileRepo: localProfileRepo,
+    );
+  }
+
   /// 4. تنفيذ الخصم الذري المعتمد عبر confirm_calculation_v2 مع Idempotency-Key
   Future<AtomicExecutionResult> executeAtomicTrainingOrHealing({
     required String ownerUserId,
@@ -306,6 +505,7 @@ class CalculatorCloudOperationsService {
     required int unitsCount,
     required Map<String, int> requiredResources,
     required double requiredSpeedupMinutes,
+    int requiredCoins = 0,
     int? inventoryRevision,
     String? rateId,
     DateTime? rateVersionUtc,
@@ -317,6 +517,12 @@ class CalculatorCloudOperationsService {
       return const AtomicExecutionResult(
         success: false,
         message: 'مفتاح عدم التكرار (idempotency_key) مطلوب.',
+      );
+    }
+    if (operationType != 'training' && operationType != 'healing') {
+      return const AtomicExecutionResult(
+        success: false,
+        message: 'نوع العملية غير معتمد.',
       );
     }
     if (operationType == 'training' && armyTier != null) {
@@ -332,21 +538,27 @@ class CalculatorCloudOperationsService {
         message: 'عدد الوحدات يجب أن يكون أكبر من صفر.',
       );
     }
+    final resolvedPools = speedupPools ?? [operationType, 'universal'];
+    if (resolvedPools.any((p) => p != 'universal' && p != operationType)) {
+      return const AtomicExecutionResult(
+        success: false,
+        message: 'فئة التسريع غير مؤهلة لهذه العملية.',
+      );
+    }
 
     // المسار السحابي الحقيقي (confirm_calculation_v2: مراجعة المخزون + إصدار المعدل + مصادر الخصم)
     if (SupabaseConfig.isConfigured && SupabaseService.client != null) {
-      if (kingdomId == null ||
+      if (!isValidUuid(kingdomId) ||
+          !isValidUuid(idempotencyKey) ||
+          !isValidUuid(rateId) ||
           inventoryRevision == null ||
-          rateId == null ||
           rateVersionUtc == null) {
         return const AtomicExecutionResult(
           success: false,
           message:
-              'تعذر الاعتماد السحابي: يلزم تمرير معرف المملكة ومراجعة المخزون ومعرف المعدل وإصداره.',
+              'تعذر الاعتماد السحابي: يلزم معدل محفوظ بصيغة UUID وإصدار ومراجعة مخزون صحيحة.',
         );
       }
-      final resolvedPools =
-          speedupPools ?? [operationType, 'universal'];
       try {
         final res = await SupabaseService.client!.rpc(
           'confirm_calculation_v2',
@@ -390,8 +602,33 @@ class CalculatorCloudOperationsService {
       );
     }
 
-    final idemComposite = '$ownerUserId:$idempotencyKey';
-    if (_localCommittedIdempotencyKeys.contains(idemComposite)) {
+    final profile = await repo.getProfile(userId: ownerUserId);
+    final scopeKey = StorageScopeResolver().buildKingdomKey(
+      _idemStorageBaseKey,
+      kingdomNumber: profile.kingdomNumber,
+      overrideUserId: ownerUserId,
+    );
+    final persistedIdem = await _loadPersistedIdempotency(scopeKey);
+    final requestSig = jsonEncode({
+      'op': operationType,
+      'units': unitsCount,
+      'res': requiredResources,
+      'min': requiredSpeedupMinutes,
+      'coins': requiredCoins,
+      'pools': resolvedPools,
+      'rate': rateId,
+      'ver': rateVersionUtc?.toUtc().toIso8601String(),
+    });
+    final existingSig =
+        persistedIdem[idempotencyKey] ??
+        _localCommittedIdempotency['$scopeKey:$idempotencyKey'];
+    if (existingSig != null) {
+      if (existingSig != requestSig) {
+        return const AtomicExecutionResult(
+          success: false,
+          message: 'تم استخدام معرف العملية لطلب مختلف (تم رفض التعديل).',
+        );
+      }
       return const AtomicExecutionResult(
         success: true,
         idempotencyHit: true,
@@ -399,10 +636,8 @@ class CalculatorCloudOperationsService {
       );
     }
 
-    final profile = await repo.getProfile(userId: ownerUserId);
     if (inventoryRevision != null &&
-        inventoryRevision > 0 &&
-        profile.updatedAt.millisecondsSinceEpoch != inventoryRevision) {
+        profile.inventoryRevision != inventoryRevision) {
       return const AtomicExecutionResult(
         success: false,
         message: 'تغير رصيد المخزون بعد الحساب؛ يرجى إعادة الحساب قبل الاعتماد.',
@@ -435,17 +670,59 @@ class CalculatorCloudOperationsService {
 
     if (!requiredSpeedupMinutes.isFinite ||
         requiredSpeedupMinutes < 0 ||
+        requiredCoins < 0 ||
         requiredResources.values.any((amount) => amount < 0)) {
       return const AtomicExecutionResult(
         success: false,
         message: 'تكلفة العملية غير صالحة.',
       );
     }
-    if (requiredSpeedupMinutes > profile.speedups.totalMinutes) {
+    if (requiredCoins > 0 && profile.gloryCoins < requiredCoins) {
       return AtomicExecutionResult(
         success: false,
         message:
-            'رصيد التسريعات غير كافٍ: المطلوب ${requiredSpeedupMinutes.toStringAsFixed(0)}د والمتاح ${profile.speedups.totalMinutes}د.',
+            'رصيد عملات المجد غير كافٍ: المطلوب $requiredCoins والمتاح ${profile.gloryCoins}.',
+      );
+    }
+
+    final detailedStock = await repo.getDetailedSpeedupStock(
+      userId: ownerUserId,
+      kingdomNumber: profile.kingdomNumber,
+    );
+    final useDetailedStock =
+        (detailedStock.universalHours +
+            detailedStock.trainingHours +
+            detailedStock.healingHours +
+            detailedStock.boxHours) >
+        0;
+    final requiredMinutesCeil = requiredSpeedupMinutes.ceil();
+
+    int eligibleDetailedMinutes() {
+      var sum = 0;
+      for (final pool in resolvedPools) {
+        final poolMap = pool == 'training'
+            ? detailedStock.training
+            : pool == 'healing'
+                ? detailedStock.healing
+                : detailedStock.universal;
+        for (final tier in kSpeedupTimeTiers) {
+          sum += (poolMap[tier.key] ?? 0) * tier.minutes;
+        }
+      }
+      if (resolvedPools.contains('universal')) {
+        sum += detailedStock.boxes2h * 120;
+      }
+      return sum;
+    }
+
+    final availableSpeedupMin = useDetailedStock
+        ? eligibleDetailedMinutes()
+        : profile.speedups.totalMinutes;
+    if (requiredMinutesCeil > availableSpeedupMin) {
+      return AtomicExecutionResult(
+        success: false,
+        message:
+            'رصيد التسريعات المؤهلة غير كافٍ: المطلوب $requiredMinutesCeilد والمتاح $availableSpeedupMinد.',
       );
     }
 
@@ -458,7 +735,12 @@ class CalculatorCloudOperationsService {
       direct -= fromDirect;
       rem -= fromDirect;
       bag = (bag - rem) < 0 ? 0.0 : (bag - rem);
-      return ResourceBalance(direct: direct, bag: bag, boxes: b.boxes);
+      return b.copyWith(
+        direct: direct,
+        bag: bag,
+        directSet: b.directSet || direct > 0,
+        bagSet: b.bagSet || bag > 0,
+      );
     }
 
     final nextResources = CastleResourceInventory(
@@ -471,46 +753,193 @@ class CalculatorCloudOperationsService {
       antidote: deductBalance(res.antidote, requiredResources['antidote'] ?? 0),
     );
 
-    // Local inventory stores whole minutes. Keep untouched packs intact.
-    final stock = profile.speedups.toMap();
-    var minutes = requiredSpeedupMinutes.ceil();
-    const tiers = {
-      'h24': 1440,
-      'h12': 720,
-      'h8': 480,
-      'h2': 120,
-      'boxes2h': 120,
-      'h1': 60,
-      'm30': 30,
-      'm15': 15,
-      'm5': 5,
-      'm1': 1,
-    };
-    for (final tier in tiers.entries) {
-      final count = stock[tier.key] as int;
-      final used = (minutes ~/ tier.value).clamp(0, count);
-      stock[tier.key] = count - used;
-      minutes -= used * tier.value;
-    }
-    if (minutes > 0) {
-      final pack = tiers.entries.toList().reversed.firstWhere(
-        (tier) => (stock[tier.key] as int) > 0 && tier.value > minutes,
+    DetailedSpeedupStock? nextDetailedStock;
+    CastleSpeedupInventory nextSpeedups;
+    if (useDetailedStock) {
+      final univ = Map<String, int>.from(detailedStock.universal);
+      final train = Map<String, int>.from(detailedStock.training);
+      final heal = Map<String, int>.from(detailedStock.healing);
+      var boxes2h = detailedStock.boxes2h;
+      var remMin = requiredMinutesCeil;
+      final sortedTiers = List<SpeedupTimeTier>.from(kSpeedupTimeTiers)
+        ..sort((a, b) => b.minutes.compareTo(a.minutes));
+
+      for (final pool in resolvedPools) {
+        if (remMin <= 0) break;
+        final targetMap = pool == 'training'
+            ? train
+            : pool == 'healing'
+                ? heal
+                : univ;
+        for (final tier in sortedTiers) {
+          if (remMin <= 0) break;
+          final count = targetMap[tier.key] ?? 0;
+          final used = (remMin ~/ tier.minutes).clamp(0, count);
+          if (used > 0) {
+            targetMap[tier.key] = count - used;
+            remMin -= used * tier.minutes;
+          }
+        }
+        if (pool == 'universal' && remMin > 0 && boxes2h > 0) {
+          final usedBoxes = (remMin ~/ 120).clamp(0, boxes2h);
+          if (usedBoxes > 0) {
+            boxes2h -= usedBoxes;
+            remMin -= usedBoxes * 120;
+          }
+        }
+      }
+      // إذا تبقّت دقائق أقل من أصغر قطعة متاحة في الحزم المؤهلة
+      if (remMin > 0) {
+        for (final pool in resolvedPools) {
+          if (remMin <= 0) break;
+          final targetMap = pool == 'training'
+              ? train
+              : pool == 'healing'
+                  ? heal
+                  : univ;
+          final ascTiers = sortedTiers.reversed;
+          for (final tier in ascTiers) {
+            final count = targetMap[tier.key] ?? 0;
+            if (count > 0 && tier.minutes > remMin) {
+              targetMap[tier.key] = count - 1;
+              targetMap['m1'] = (targetMap['m1'] ?? 0) + (tier.minutes - remMin);
+              remMin = 0;
+              break;
+            }
+          }
+          if (remMin > 0 && pool == 'universal' && boxes2h > 0 && 120 > remMin) {
+            boxes2h -= 1;
+            univ['m1'] = (univ['m1'] ?? 0) + (120 - remMin);
+            remMin = 0;
+          }
+        }
+      }
+      nextDetailedStock = DetailedSpeedupStock(
+        universal: univ,
+        training: train,
+        healing: heal,
+        boxes2h: boxes2h,
+        marchSpeedup25: detailedStock.marchSpeedup25,
+        marchSpeedup50: detailedStock.marchSpeedup50,
+        gloryCoins: (detailedStock.gloryCoins - requiredCoins)
+            .clamp(0, detailedStock.gloryCoins),
       );
-      stock[pack.key] -= 1;
-      stock['m1'] += pack.value - minutes;
+      nextSpeedups = CastleSpeedupInventory(
+        m1: (univ['m1'] ?? 0) + (train['m1'] ?? 0) + (heal['m1'] ?? 0),
+        m5: (univ['m5'] ?? 0) + (train['m5'] ?? 0) + (heal['m5'] ?? 0),
+        m15: (univ['m15'] ?? 0) + (train['m15'] ?? 0) + (heal['m15'] ?? 0),
+        m30: (univ['m30'] ?? 0) + (train['m30'] ?? 0) + (heal['m30'] ?? 0),
+        h1: (univ['h1'] ?? 0) + (train['h1'] ?? 0) + (heal['h1'] ?? 0),
+        h2: (univ['h2'] ?? 0) + (train['h2'] ?? 0) + (heal['h2'] ?? 0),
+        h8: (univ['h8'] ?? 0) + (train['h8'] ?? 0) + (heal['h8'] ?? 0),
+        h12: (univ['h12'] ?? 0) + (train['h12'] ?? 0) + (heal['h12'] ?? 0),
+        h24: (univ['h24'] ?? 0) + (train['h24'] ?? 0) + (heal['h24'] ?? 0),
+        boxes2h: boxes2h,
+      );
+    } else {
+      final stock = profile.speedups.toMap();
+      var minutes = requiredMinutesCeil;
+      const tiers = {
+        'h24': 1440,
+        'h12': 720,
+        'h8': 480,
+        'h2': 120,
+        'boxes2h': 120,
+        'h1': 60,
+        'm30': 30,
+        'm15': 15,
+        'm5': 5,
+        'm1': 1,
+      };
+      for (final tier in tiers.entries) {
+        final count = stock[tier.key] as int;
+        final used = (minutes ~/ tier.value).clamp(0, count);
+        stock[tier.key] = count - used;
+        minutes -= used * tier.value;
+      }
+      if (minutes > 0) {
+        final pack = tiers.entries.toList().reversed.firstWhere(
+          (tier) => (stock[tier.key] as int) > 0 && tier.value > minutes,
+        );
+        stock[pack.key] -= 1;
+        stock['m1'] += pack.value - minutes;
+      }
+      nextSpeedups = CastleSpeedupInventory.fromMap(stock);
     }
+
     final updatedProfile = profile.copyWith(
-      speedups: CastleSpeedupInventory.fromMap(stock),
+      speedups: nextSpeedups,
       resources: nextResources,
+      gloryCoins: profile.gloryCoins - requiredCoins,
       updatedAt: DateTime.now().toUtc(),
     );
-    await repo.saveProfile(updatedProfile, userId: ownerUserId);
-    _localCommittedIdempotencyKeys.add(idemComposite);
+
+    try {
+      persistedIdem[idempotencyKey] = requestSig;
+      await _persistIdempotency(scopeKey, persistedIdem);
+      if (nextDetailedStock != null) {
+        await repo.saveDetailedSpeedupStock(
+          nextDetailedStock,
+          userId: ownerUserId,
+          kingdomNumber: profile.kingdomNumber,
+        );
+      }
+      await repo.saveProfile(updatedProfile, userId: ownerUserId);
+      _localCommittedIdempotency['$scopeKey:$idempotencyKey'] = requestSig;
+    } catch (e) {
+      // تراجع كامل عند فشل أي خطوة تخزين
+      persistedIdem.remove(idempotencyKey);
+      try {
+        await _persistIdempotency(scopeKey, persistedIdem);
+      } catch (_) {}
+      try {
+        if (useDetailedStock) {
+          await repo.saveDetailedSpeedupStock(
+            detailedStock,
+            userId: ownerUserId,
+            kingdomNumber: profile.kingdomNumber,
+          );
+        }
+        await repo.saveProfile(profile, userId: ownerUserId);
+      } catch (_) {}
+      return AtomicExecutionResult(
+        success: false,
+        message: 'فشل حفظ الاعتماد وتم التراجع عن الخصم: $e',
+      );
+    }
 
     return const AtomicExecutionResult(
       success: true,
       idempotencyHit: false,
       message: 'تم اعتماد العملية وخصم المخزون ذرياً بنجاح.',
     );
+  }
+
+  Future<Map<String, String>> _loadPersistedIdempotency(String scopeKey) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(scopeKey);
+      if (raw == null || raw.isEmpty) return {};
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return decoded.map((k, v) => MapEntry(k, v.toString()));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> _persistIdempotency(
+    String scopeKey,
+    Map<String, String> data,
+  ) async {
+    final payload = jsonEncode(data);
+    if (persistOverride != null) {
+      await persistOverride!(scopeKey, payload);
+      return;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final ok = await prefs.setString(scopeKey, payload);
+    if (!ok) {
+      throw StateError('فشل حفظ سجل عدم التكرار.');
+    }
   }
 }

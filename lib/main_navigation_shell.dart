@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'auth/widgets/auth_gate.dart';
-import 'calculators/screens/evolution_calculator_screen.dart';
 import 'calculators/screens/healing_calculator_screen.dart';
 import 'calculators/screens/march_speedup_screen.dart';
 import 'calculators/training_calculator_screen.dart';
+import 'evolution/screens/published_tables_explorer_screen.dart';
 import 'coordinator/screens/coordinator_workspace_screen.dart';
 import 'evolution/screens/hero_knowledge_library_screen.dart';
 import 'evolution/screens/unified_reference_catalog_screen.dart';
@@ -53,6 +53,7 @@ class MainNavigationShell extends StatefulWidget {
 class _MainNavigationShellState extends State<MainNavigationShell> {
   int _currentIndex = 2; // الافتراضي هو قسم الرئيسية في المنتصف (Index 2)
   final List<int> _tabHistory = [2];
+  late final Set<int> _activatedTabs;
 
   @override
   void initState() {
@@ -61,7 +62,9 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       _currentIndex = widget.initialIndex!;
       _tabHistory.clear();
       _tabHistory.add(_currentIndex);
-    } else {
+    }
+    _activatedTabs = {_currentIndex};
+    if (widget.initialIndex == null) {
       _restoreLastTab();
     }
   }
@@ -75,6 +78,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       if (mounted) {
         setState(() {
           _currentIndex = tab.index;
+          _activatedTabs.add(tab.index);
           if (_tabHistory.isEmpty || _tabHistory.last != tab.index) {
             _tabHistory.add(tab.index);
           }
@@ -87,6 +91,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     if (_currentIndex != index) {
       setState(() {
         _currentIndex = index;
+        _activatedTabs.add(index);
         _tabHistory.add(index);
       });
       final userId = SupabaseAuthService.instance.currentSession.userId;
@@ -348,27 +353,40 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   }
 
   Widget _buildTabsStack() {
-    return IndexedStack(
-      index: _currentIndex,
-      children: [
-        WarManagementScreen(
-          onToggleTheme: widget.onToggleTheme,
-          isDarkMode: widget.isDarkMode,
-          onGlobalHome: () => _onDestinationSelected(AppTab.home.index),
-        ),
-        _buildCastleEvolutionHub(),
-        HomeScreen(
-          onToggleTheme: widget.onToggleTheme,
-          isDarkMode: widget.isDarkMode,
-          onNavigateTab: _onDestinationSelected,
-        ),
-        PlayerProfileScreen(
-          onToggleTheme: widget.onToggleTheme,
-          isDarkMode: widget.isDarkMode,
-          onGlobalHome: () => _onDestinationSelected(AppTab.home.index),
-        ),
-        _buildSettingsTab(),
-      ],
+    return SafeArea(
+      bottom: false,
+      child: IndexedStack(
+        index: _currentIndex,
+        children: [
+          _activatedTabs.contains(0)
+              ? WarManagementScreen(
+                  onToggleTheme: widget.onToggleTheme,
+                  isDarkMode: widget.isDarkMode,
+                  onGlobalHome: () => _onDestinationSelected(AppTab.home.index),
+                )
+              : const SizedBox.shrink(),
+          _activatedTabs.contains(1)
+              ? _buildCastleEvolutionHub()
+              : const SizedBox.shrink(),
+          _activatedTabs.contains(2)
+              ? HomeScreen(
+                  onToggleTheme: widget.onToggleTheme,
+                  isDarkMode: widget.isDarkMode,
+                  onNavigateTab: _onDestinationSelected,
+                )
+              : const SizedBox.shrink(),
+          _activatedTabs.contains(3)
+              ? PlayerProfileScreen(
+                  onToggleTheme: widget.onToggleTheme,
+                  isDarkMode: widget.isDarkMode,
+                  onGlobalHome: () => _onDestinationSelected(AppTab.home.index),
+                )
+              : const SizedBox.shrink(),
+          _activatedTabs.contains(4)
+              ? _buildSettingsTab()
+              : const SizedBox.shrink(),
+        ],
+      ),
     );
   }
 
@@ -877,13 +895,13 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
                 const SizedBox(height: 18),
 
-                // بطاقة حاسبة مراحل التطور والأبحاث (REQ Evolution Lookup)
+                // بطاقة موحدة مدمجة: التطوير والأبحاث وجداول المعلومات (دمج §36)
                 InkWell(
-                  key: const Key('evolution_calculator_card'),
+                  key: const Key('published_tables_explorer_card'),
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
-                        builder: (_) => EvolutionCalculatorScreen(
+                        builder: (_) => PublishedTablesExplorerScreen(
                           onToggleTheme: widget.onToggleTheme,
                           isDarkMode: widget.isDarkMode,
                         ),
@@ -892,51 +910,40 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                   },
                   borderRadius: BorderRadius.circular(12),
                   child: Container(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: cardBg,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: AppColors.primaryBronze.withValues(alpha: 0.5),
-                        width: 1.5,
+                        color: AppColors.lightPrimary.withValues(alpha: 0.35),
                       ),
                     ),
                     child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryBronze.withValues(
-                              alpha: 0.12,
-                            ),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Icon(
-                            Icons.auto_awesome_outlined,
-                            color: AppColors.primaryBronze,
-                            size: 26,
-                          ),
+                        const Icon(
+                          Icons.auto_awesome_outlined,
+                          color: AppColors.lightPrimary,
+                          size: 22,
                         ),
-                        const SizedBox(width: 14),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text(
-                                'حاسبة مراحل التطور والأبحاث',
+                                'معلومات وتطوير القلعة',
                                 style: TextStyle(
-                                  fontSize: 15,
+                                  fontSize: 14,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 2),
                               Text(
-                                'حساب تكاليف الترقية والتخفيضات حسب المستوى',
+                                'جداول المشاهير والأقسام وحاسبة مراحل التطور والأبحاث',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 11.5,
                                   color: textMuted,
                                 ),
                               ),
@@ -947,8 +954,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                           Directionality.of(context) == TextDirection.rtl
                               ? Icons.arrow_back_ios_new
                               : Icons.arrow_forward_ios,
-                          size: 16,
-                          color: AppColors.primaryBronze,
+                          size: 15,
+                          color: AppColors.lightPrimary,
                         ),
                       ],
                     ),
@@ -956,9 +963,6 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                 ),
 
                 const SizedBox(height: 18),
-
-                // بطاقة مكتبة المعلومات معزولة ومؤجلة (D-108)
-                const SizedBox.shrink(),
 
                 // بطاقة حاسبة تسريعات المسيرة والوصول (March Speedups & Boosts)
                 InkWell(

@@ -8,6 +8,20 @@
 ---
 
 ## الحالة الحالية (Current Status)
+**المرحلة الثانية (Phase 2) — العقود الذرية متعددة المعدلات وأساس معلومات وتطوير القلعة — 28 ديسمبر 2026 (`2026.12.28-phase2`)**
+
+- **العقد الذري متعدد المعدلات (`confirm_calculation_v3`):**
+  - إنشاء الهجرة الآمنة [20261228000004_confirm_calculation_v3_multi_rate.sql](file:///c:/Users/DELL/Desktop/انتقام جديد/supabase/migrations/20261228000004_confirm_calculation_v3_multi_rate.sql) (دون تعديل أي Migration تاريخية ودون تفعيل `confirm_return_v2`).
+  - إضافة `AtomicMultiRateItem` و`executeAtomicMultiRateCalculation` في [calculator_cloud_operations_service.dart](file:///c:/Users/DELL/Desktop/انتقام جديد/lib/calculators/services/calculator_cloud_operations_service.dart) لتجميع الموارد والتسريعات عبر عدة معدلات في معاملة واحدة، مع فحص `inventory_revision` و`rate_version` و`idempotency_key` والأهلية الصريحة لـ `boxes2h` وفئات العلاج الإضافية.
+- **أساس قسم «معلومات وتطوير القلعة» (مؤجل المحتوى تنفيذياً):**
+  - توحيد عنوان المدخل والشاشة في [main_navigation_shell.dart](file:///c:/Users/DELL/Desktop/انتقام جديد/lib/main_navigation_shell.dart) و[published_tables_explorer_screen.dart](file:///c:/Users/DELL/Desktop/انتقام جديد/lib/evolution/screens/published_tables_explorer_screen.dart) مع الحفاظ على الناشرين الأربعة (`هبوب النود`, `عيوش`, `أمولة`, `ملح`) وإعادة استخدام `InternalSmartSearchService`.
+  - توثيق المواصفات الكاملة في [CASTLE_INFO_AND_EVOLUTION_SPEC.md](file:///c:/Users/DELL/Desktop/انتقام جديد/docs/product/CASTLE_INFO_AND_EVOLUTION_SPEC.md).
+- **التحقق:** `dart analyze` (`0` أخطاء على ملفات الإنتاج المعدلة) + `test/phase2_multi_rate_and_castle_info_test.dart` (`3/3` ناجح) + `test/fix_05_rates_and_inventory_test.dart` (`4/4` ناجح).
+- **المرحلة التالية:** `Phase 3` — نواة الحرب وغرفة عمليات المنسق (300 لاعب) ومساعد المنسق.
+
+---
+
+## حالة الدفعة السابقة (`2026.12.28-phase1`)
 **المرحلة الأولى (Phase 1) — توحيد المعمارية وإصلاحات الهوية البصرية والعقود — 28 ديسمبر 2026 (`2026.12.28-phase1`)**
 
 - **توحيد القرارات (`DECISIONS_LOG.md`):** فك تكرار المعرفات الثمانية (`D-17`, `D-62`, `D-63`, `D-64`, `D-65`, `D-66`, `D-121`, `D-122`) مع حفظ التاريخ وتوثيق القرارات الحاكمة `P1-01` .. `P1-11` وإلغاء `D-3A-03` و`D-3B-01` (التسوية التلقائية للجيش).
