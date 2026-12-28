@@ -32,6 +32,9 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
 
   bool _showChests = false;
   bool _isLoadingPrefs = true;
+  bool _historyExpanded = false;
+  ResourceHistoryEntry? _selectedHistoryEntry;
+  final Set<String> _hiddenResources = {};
 
   // resourceKey -> mode ('manual', '1', '10000', '100000', '1000000', '1000000000')
   Map<String, String> _activeModes = {
@@ -42,12 +45,14 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
 
   final Map<String, TextEditingController> _directCtrls = {};
   final Map<String, TextEditingController> _bagCtrls = {};
+  late final TextEditingController _antidoteLegendaryCtrl;
   final Map<String, FocusNode> _directFocus = {};
   final Map<String, FocusNode> _bagFocus = {};
 
   @override
   void initState() {
     super.initState();
+    _antidoteLegendaryCtrl = TextEditingController();
     for (final r in kApprovedResources) {
       _directCtrls[r.key] = TextEditingController();
       _bagCtrls[r.key] = TextEditingController();
@@ -68,6 +73,7 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
 
   @override
   void dispose() {
+    _antidoteLegendaryCtrl.dispose();
     for (final c in _directCtrls.values) {
       c.dispose();
     }
@@ -110,7 +116,9 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
     };
     for (final r in kApprovedResources) {
       final bal = map[r.key] ?? const ResourceBalance();
-      final factor = ResourceMultiplierPreset.factorForMode(_activeModes[r.key]);
+      final factor = ResourceMultiplierPreset.factorForMode(
+        _activeModes[r.key],
+      );
       _directCtrls[r.key]!.text = (bal.directSet || bal.direct > 0)
           ? _formatInputValue(bal.direct / factor)
           : '';
@@ -122,23 +130,28 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
 
   void _applyNewActiveModes(Map<String, String> nextModes) {
     for (final r in kApprovedResources) {
-      final oldFactor =
-          ResourceMultiplierPreset.factorForMode(_activeModes[r.key]).toDouble();
-      final newFactor =
-          ResourceMultiplierPreset.factorForMode(nextModes[r.key]).toDouble();
+      final oldFactor = ResourceMultiplierPreset.factorForMode(
+        _activeModes[r.key],
+      ).toDouble();
+      final newFactor = ResourceMultiplierPreset.factorForMode(nextModes[r.key])
+          .toDouble();
       if (oldFactor != newFactor && newFactor > 0) {
         final dRaw = _directCtrls[r.key]!.text.trim();
         if (dRaw.isNotEmpty) {
           final parsed = DecimalInputParser.parse(dRaw);
           if (parsed != null) {
-            _directCtrls[r.key]!.text = _formatInputValue((parsed * oldFactor) / newFactor);
+            _directCtrls[r.key]!.text = _formatInputValue(
+              (parsed * oldFactor) / newFactor,
+            );
           }
         }
         final bRaw = _bagCtrls[r.key]!.text.trim();
         if (bRaw.isNotEmpty) {
           final parsed = DecimalInputParser.parse(bRaw);
           if (parsed != null) {
-            _bagCtrls[r.key]!.text = _formatInputValue((parsed * oldFactor) / newFactor);
+            _bagCtrls[r.key]!.text = _formatInputValue(
+              (parsed * oldFactor) / newFactor,
+            );
           }
         }
       }
@@ -146,7 +159,9 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
     setState(() => _activeModes = nextModes);
   }
 
-  Future<void> _showSingleResourceMultiplierDialog(ApprovedResourceDef res) async {
+  Future<void> _showSingleResourceMultiplierDialog(
+    ApprovedResourceDef res,
+  ) async {
     var selected = _activeModes[res.key] ?? '1';
     final picked = await showDialog<String>(
       context: context,
@@ -188,14 +203,18 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
       ),
     );
     if (picked == null || picked == _activeModes[res.key]) return;
-    final nextModes = Map<String, String>.from(_activeModes)..[res.key] = picked;
+    final nextModes = Map<String, String>.from(_activeModes)
+      ..[res.key] = picked;
     await _prefs.saveActiveResourceModes(nextModes);
     if (mounted) _applyNewActiveModes(nextModes);
   }
 
   String _formatInputValue(double v) {
     if (v == v.roundToDouble()) return v.round().toString();
-    return v.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
+    final text = v.toString();
+    if (!text.contains('e-')) return text;
+    final parts = text.split('e-');
+    return '0.${'0' * (int.parse(parts.last) - 1)}${parts.first.replaceAll('.', '')}';
   }
 
   Future<void> _confirmReset() async {
@@ -224,6 +243,7 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
       _directCtrls[r.key]!.clear();
       _bagCtrls[r.key]!.clear();
     }
+    _antidoteLegendaryCtrl.clear();
     if (mounted) setState(() {});
   }
 
@@ -513,8 +533,12 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
                   },
                 ),
                 const Divider(height: 20),
-                Text('إجمالي السجل الأول: ${formatNumberReadable(first.totalAvailable)}'),
-                Text('إجمالي السجل الثاني: ${formatNumberReadable(second.totalAvailable)}'),
+                Text(
+                  'إجمالي السجل الأول: ${formatNumberReadable(first.totalAvailable)}',
+                ),
+                Text(
+                  'إجمالي السجل الثاني: ${formatNumberReadable(second.totalAvailable)}',
+                ),
                 const SizedBox(height: 6),
                 Text(
                   'الفرق: $diffLabel',
@@ -549,16 +573,19 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
               DataColumn(label: Text('الإجمالي')),
             ],
             rows: kApprovedResources.map((r) {
-              final vals = entry.perResourceValues[r.key] ?? const {};
-              final direct = vals['direct'] ?? 0.0;
-              final bag = vals['bag'] ?? 0.0;
-              final total = direct + bag;
+              final direct = entry.directValueOrNull(r.key);
+              final bag = entry.bagValueOrNull(r.key);
+              final total = entry.totalValueOrNull(r.key);
               return DataRow(
                 cells: [
                   DataCell(Text(r.label)),
-                  DataCell(Text(formatNumberReadable(direct))),
-                  DataCell(Text(formatNumberReadable(bag))),
-                  DataCell(Text(formatNumberReadable(total))),
+                  DataCell(
+                    Text(direct == null ? '—' : formatNumberReadable(direct)),
+                  ),
+                  DataCell(Text(bag == null ? '—' : formatNumberReadable(bag))),
+                  DataCell(
+                    Text(total == null ? '—' : formatNumberReadable(total)),
+                  ),
                 ],
               );
             }).toList(),
@@ -577,6 +604,7 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
   Future<void> _handleSaveResources() async {
     final balances = <String, ResourceBalance>{};
     final perResMap = <String, Map<String, double>>{};
+    final perResPresence = <String, Map<String, bool>>{};
     var totalAvailable = 0.0;
 
     for (final r in kApprovedResources) {
@@ -596,8 +624,8 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
         return;
       }
 
-      final factor =
-          ResourceMultiplierPreset.factorForMode(_activeModes[r.key]).toDouble();
+      final factor = ResourceMultiplierPreset.factorForMode(_activeModes[r.key])
+          .toDouble();
       final directVal = (parsedDirect ?? 0.0) * factor;
       if (directVal > 2000000000.0) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -631,6 +659,10 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
         boxesSet: existing.boxesSet,
       );
       perResMap[r.key] = {'direct': directVal, 'bag': bagVal};
+      perResPresence[r.key] = {
+        'direct': rawDirect.trim().isNotEmpty,
+        'bag': rawBag.trim().isNotEmpty,
+      };
     }
 
     final updatedInventory = CastleResourceInventory(
@@ -651,6 +683,7 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
         isWarMeasurement: false,
         totalAvailable: totalAvailable,
         perResourceValues: perResMap,
+        perResourcePresence: perResPresence,
       ),
     );
     final updatedHistory = await _prefs.getResourceHistory();
@@ -733,7 +766,7 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // 1. أعلى الشاشة: الإعدادات ووحدات الإدخال والوظائف المرتبطة بالميزة
+                        // 1. أعلى الشاشة: إعدادات | السجل | مسح الإدخالات
                         Wrap(
                           spacing: 8,
                           runSpacing: 8,
@@ -741,29 +774,67 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
                             OutlinedButton.icon(
                               key: const Key('resources_input_settings_btn'),
                               onPressed: _showInputSettingsSheet,
-                              icon: const Icon(Icons.settings_outlined, size: 16),
-                              label: const Text('إعدادات الإدخال', style: TextStyle(fontSize: 12)),
+                              icon: const Icon(
+                                Icons.settings_outlined,
+                                size: 16,
+                              ),
+                              label: const Text(
+                                'إعدادات التخصيص',
+                                style: TextStyle(fontSize: 12),
+                              ),
                             ),
                             OutlinedButton.icon(
                               key: const Key('resources_history_btn'),
-                              onPressed: _showHistorySheet,
-                              icon: const Icon(Icons.history, size: 16),
-                              label: const Text('السجل', style: TextStyle(fontSize: 12)),
+                              onPressed: () {
+                                setState(() {
+                                  _historyExpanded = !_historyExpanded;
+                                  if (!_historyExpanded) {
+                                    _selectedHistoryEntry = null;
+                                  }
+                                });
+                              },
+                              icon: Icon(
+                                _historyExpanded
+                                    ? Icons.expand_less
+                                    : Icons.history,
+                                size: 16,
+                              ),
+                              label: const Text(
+                                'السجل',
+                                style: TextStyle(fontSize: 12),
+                              ),
                             ),
                             OutlinedButton.icon(
                               key: const Key('resources_reset_btn'),
                               onPressed: _confirmReset,
-                              icon: const Icon(Icons.cleaning_services_outlined, size: 16),
-                              label: const Text('مسح المدخلات', style: TextStyle(fontSize: 12)),
+                              icon: const Icon(
+                                Icons.cleaning_services_outlined,
+                                size: 16,
+                              ),
+                              label: const Text(
+                                'التصفير',
+                                style: TextStyle(fontSize: 12),
+                              ),
                             ),
                           ],
                         ),
+                        if (_historyExpanded) _buildInlineHistoryPanel(),
+                        if (_historyExpanded && _selectedHistoryEntry != null)
+                          _buildHistoricalSummaryBanner(_selectedHistoryEntry!),
                         const SizedBox(height: 10),
 
-                        // 2. منتصف الشاشة: جدول الإدخال المضغوط (المباشر | الحقيبة)
+                        // 2. إدخالات الموارد في بطاقات منفصلة بوضوح
                         _buildCompactResourcesInputTable(context),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 12),
 
+                        // 3. ملخص الموارد في موضعه المعتمد أسفل المدخلات
+                        const CompactSectionHeader(
+                          title: 'ملخص الموارد',
+                        ),
+                        _buildLiveResourcesSummaryTable(),
+                        const SizedBox(height: 12),
+
+                        // 4. زر الحفظ في آخر القسم
                         FilledButton.icon(
                           key: const Key('save_resources_btn'),
                           onPressed: widget.isSaving
@@ -778,16 +849,8 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
                                   ),
                                 )
                               : const Icon(Icons.save_outlined, size: 18),
-                          label: const Text('حفظ الموارد'),
+                          label: const Text('حفظ'),
                         ),
-                        const SizedBox(height: 16),
-
-                        // 3. أسفل الشاشة: جدول الإجماليات والملخص اللحظي
-                        const CompactSectionHeader(
-                          title: 'ملخص وإجماليات الموارد',
-                          subtitle: 'يتحدث فورياً أثناء الإدخال دون احتساب الصناديق مرتين',
-                        ),
-                        _buildLiveResourcesSummaryTable(),
                         if (widget.footer != null) ...[
                           const SizedBox(height: 12),
                           widget.footer!,
@@ -801,41 +864,154 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
     );
   }
 
+  Widget _buildInlineHistoryPanel() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final border = isDark ? AppColors.darkBorder : AppColors.lightBorder;
+    return Container(
+      key: const Key('resources_inline_history_panel'),
+      margin: const EdgeInsets.only(top: 8),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: border),
+      ),
+      child: _history.isEmpty
+          ? const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text(
+                'لا توجد سجلات موارد محفوظة بعد.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12),
+              ),
+            )
+          : ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 200),
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: _history.length,
+                separatorBuilder: (_, _) => Divider(height: 1, color: border),
+                itemBuilder: (_, idx) {
+                  final entry = _history[idx];
+                  final selected = _selectedHistoryEntry?.id == entry.id;
+                  final dt = entry.recordedAtUtc.toLocal();
+                  final dateLabel =
+                      '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} '
+                      '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+                  return ListTile(
+                    dense: true,
+                    selected: selected,
+                    leading: const Icon(Icons.history, size: 16),
+                    title: Text(
+                      dateLabel,
+                      textDirection: TextDirection.ltr,
+                      style: AppTheme.numericStyle(context, fontSize: 12),
+                    ),
+                    trailing: const Icon(Icons.visibility_outlined, size: 16),
+                    onTap: () => setState(() => _selectedHistoryEntry = entry),
+                  );
+                },
+              ),
+            ),
+    );
+  }
+
+  Widget _buildHistoricalSummaryBanner(ResourceHistoryEntry entry) {
+    final dt = entry.recordedAtUtc.toLocal();
+    final dateLabel =
+        '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+    final rows = <List<String>>[];
+    for (final r in kApprovedResources) {
+      final resMap = entry.perResourceValues[r.key];
+      final presence = entry.perResourcePresence?[r.key];
+      final hasD = presence?['direct'] ?? (resMap?['direct'] != null);
+      final hasB = presence?['bag'] ?? (resMap?['bag'] != null);
+      if (!hasD && !hasB) {
+        rows.add([r.label, '—', '—', '—']);
+      } else {
+        final dv = resMap?['direct'] ?? 0.0;
+        final bv = resMap?['bag'] ?? 0.0;
+        rows.add([
+          r.label,
+          hasD ? DecimalInputParser.formatWithSeparators(dv) : '—',
+          hasB ? DecimalInputParser.formatWithSeparators(bv) : '—',
+          DecimalInputParser.formatWithSeparators(dv + bv),
+        ]);
+      }
+    }
+    return Container(
+      key: const Key('resources_historical_summary_banner'),
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppColors.lightPrimarySoft.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.lightPrimary.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'ملخص تاريخي ($dateLabel) — عرض فقط دون تعديل الحالي',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close, size: 16),
+                onPressed: () => setState(() => _selectedHistoryEntry = null),
+              ),
+            ],
+          ),
+          CompactSummaryTable(
+            headers: const ['المورد', 'الشريط العلوي', 'الحقيبة', 'الإجمالي'],
+            rows: rows,
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildLiveResourcesSummaryTable() {
-    final inv = widget.profile.resources;
-    final profileMap = <String, ResourceBalance>{
-      'wheat': inv.wheat,
-      'wood': inv.wood,
-      'iron': inv.iron,
-      'silver': inv.silver,
-      'crystal': inv.crystal,
-      'meteor': inv.meteor,
-      'antidote': inv.antidote,
-    };
     final rows = <List<String>>[];
     for (final r in kApprovedResources) {
       final modeKey = _activeModes[r.key] ?? '1';
       final factor = ResourceMultiplierPreset.factorForMode(modeKey);
+      final hasDirect = _directCtrls[r.key]!.text.trim().isNotEmpty;
+      final hasBag = _bagCtrls[r.key]!.text.trim().isNotEmpty;
       final dVal = DecimalInputParser.parse(_directCtrls[r.key]!.text) ?? 0.0;
       final bVal = DecimalInputParser.parse(_bagCtrls[r.key]!.text) ?? 0.0;
-      final directPlusBag = (dVal + bVal) * factor;
-      final existing = profileMap[r.key] ?? const ResourceBalance();
-      final boxesOnly = existing.boxes;
-      final withBoxes = directPlusBag + boxesOnly;
+      final directActual = dVal * factor;
+      final bagActual = bVal * factor;
+      final totalActual = directActual + bagActual;
 
-      final hasDirectOrBag = _directCtrls[r.key]!.text.trim().isNotEmpty ||
-          _bagCtrls[r.key]!.text.trim().isNotEmpty;
-      final hasBoxes = existing.boxesSet || boxesOnly > 0;
-      final directBagStr = hasDirectOrBag
-          ? DecimalInputParser.formatWithSeparators(directPlusBag)
-          : '—';
-      final boxesStr = (hasDirectOrBag || hasBoxes)
-          ? DecimalInputParser.formatWithSeparators(withBoxes)
-          : '—';
-      rows.add([r.label, directBagStr, boxesStr]);
+      rows.add([
+        r.label,
+        hasDirect ? DecimalInputParser.formatWithSeparators(directActual) : '—',
+        hasBag ? DecimalInputParser.formatWithSeparators(bagActual) : '—',
+        (hasDirect || hasBag)
+            ? DecimalInputParser.formatWithSeparators(totalActual)
+            : '—',
+      ]);
+      if (r.key == 'antidote') {
+        final hasLeg = _antidoteLegendaryCtrl.text.trim().isNotEmpty;
+        final legActual =
+            (DecimalInputParser.parse(_antidoteLegendaryCtrl.text) ?? 0.0) *
+                factor;
+        rows.add([
+          'ترياق أسطوري',
+          '—',
+          '—',
+          hasLeg ? DecimalInputParser.formatWithSeparators(legActual) : '—',
+        ]);
+      }
     }
     return CompactSummaryTable(
-      headers: const ['المورد', 'مباشر + حقيبة', 'الشامل للصناديق'],
+      headers: const ['المورد', 'الشريط العلوي', 'الحقيبة', 'الإجمالي'],
       rows: rows,
     );
   }
@@ -843,182 +1019,164 @@ class _PlayerResourcesSectionState extends State<PlayerResourcesSection> {
   Widget _buildCompactResourcesInputTable(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final border = isDark ? AppColors.darkBorder : AppColors.lightBorder;
-    final headerBg =
-        isDark ? AppColors.darkSurfaceSubtle : AppColors.lightSurfaceSubtle;
-    final rowBg = isDark ? AppColors.darkSurface : AppColors.lightSurface;
-    final altBg = isDark ? const Color(0xFF192231) : const Color(0xFFFAFBFD);
-    final labelColor =
-        isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
-    final numColor =
-        isDark ? AppColors.darkTextPrimary : const Color(0xFF111827);
+    final numColor = isDark
+        ? AppColors.darkNumericText
+        : AppColors.lightNumericText;
+    final visibleResources = kApprovedResources
+        .where((r) => !_hiddenResources.contains(r.key))
+        .toList();
 
-    return Container(
-      decoration: BoxDecoration(
-        color: rowBg,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          Container(
-            color: headerBg,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  flex: 2,
-                  child: Text(
-                    'المورد',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: labelColor,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  flex: 3,
-                  child: Text(
-                    'الشريط العلوي',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: labelColor,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  flex: 3,
-                  child: Text(
-                    'الحقيبة',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: labelColor,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  flex: 2,
-                  child: Text(
-                    'الإجمالي',
-                    textAlign: TextAlign.end,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: labelColor,
-                    ),
-                  ),
-                ),
-              ],
+    Widget buildMultChip(ApprovedResourceDef r, String multLabel) {
+      return InkWell(
+        key: Key('res_mult_label_${r.key}'),
+        onTap: () => _showSingleResourceMultiplierDialog(r),
+        borderRadius: BorderRadius.circular(6),
+        child: Container(
+          margin: const EdgeInsets.all(4),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.darkSurface : Colors.white,
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: border),
+          ),
+          child: Text(
+            multLabel,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: numColor,
             ),
           ),
-          Divider(height: 1, thickness: 1, color: border),
-          for (var i = 0; i < kApprovedResources.length; i++) ...[
-            Builder(
-              builder: (_) {
-                final r = kApprovedResources[i];
-                final modeKey = _activeModes[r.key] ?? '1';
-                final factor = ResourceMultiplierPreset.factorForMode(modeKey);
-                final multLabel = ResourceMultiplierPreset.labelForMode(modeKey);
-                final dVal =
-                    DecimalInputParser.parse(_directCtrls[r.key]!.text) ?? 0.0;
-                final bVal =
-                    DecimalInputParser.parse(_bagCtrls[r.key]!.text) ?? 0.0;
-                final hasAny = _directCtrls[r.key]!.text.trim().isNotEmpty ||
-                    _bagCtrls[r.key]!.text.trim().isNotEmpty;
-                final rowTotal = (dVal + bVal) * factor;
-                final rowTotalStr = hasAny
-                    ? DecimalInputParser.formatWithSeparators(rowTotal)
-                    : '—';
+        ),
+      );
+    }
 
-                return Container(
-                  color: i.isOdd ? altBg : rowBg,
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                  child: Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final r in visibleResources)
+          Builder(
+            builder: (_) {
+              final modeKey = _activeModes[r.key] ?? '1';
+              final factor = ResourceMultiplierPreset.factorForMode(modeKey);
+              final multLabel = ResourceMultiplierPreset.labelForMode(modeKey);
+              final dVal =
+                  DecimalInputParser.parse(_directCtrls[r.key]!.text) ?? 0.0;
+              final bVal =
+                  DecimalInputParser.parse(_bagCtrls[r.key]!.text) ?? 0.0;
+              final hasAny =
+                  _directCtrls[r.key]!.text.trim().isNotEmpty ||
+                  _bagCtrls[r.key]!.text.trim().isNotEmpty;
+              final rowTotal = (dVal + bVal) * factor;
+              final rowTotalStr = hasAny
+                  ? DecimalInputParser.formatWithSeparators(rowTotal)
+                  : '—';
+
+              final isAntidote = r.key == 'antidote';
+              return Card(
+                margin: const EdgeInsets.only(bottom: 10),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        flex: 2,
-                        child: InkWell(
-                          key: Key('res_label_tap_${r.key}'),
-                          borderRadius: BorderRadius.circular(6),
-                          onTap: () => _showSingleResourceMultiplierDialog(r),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  r.label,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                Text(
-                                  multLabel,
-                                  key: Key('res_mult_label_${r.key}'),
-                                  style: TextStyle(fontSize: 10, color: labelColor),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        flex: 3,
-                        child: UnifiedDecimalField(
-                          key: Key('res_direct_${r.key}'),
-                          controller: _directCtrls[r.key]!,
-                          focusNode: _directFocus[r.key],
-                          onValidChanged: (_) => setState(() {}),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        flex: 3,
-                        child: UnifiedDecimalField(
-                          key: Key('res_bag_${r.key}'),
-                          controller: _bagCtrls[r.key]!,
-                          focusNode: _bagFocus[r.key],
-                          onValidChanged: (_) => setState(() {}),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        flex: 2,
-                        child: Directionality(
-                          textDirection: TextDirection.ltr,
-                          child: Text(
-                            rowTotalStr,
-                            key: Key('res_row_total_${r.key}'),
-                            textAlign: TextAlign.start,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
+                      // [ اسم المورد | المضاعف المستخدم | الإجمالي اللحظي ]
+                      Row(
+                        children: [
+                          Text(
+                            r.label,
+                            style: const TextStyle(
+                              fontSize: 13.5,
                               fontWeight: FontWeight.w700,
-                              color: numColor,
-                              fontFeatures: const [FontFeature.tabularFigures()],
                             ),
                           ),
-                        ),
+                          const SizedBox(width: 8),
+                          buildMultChip(r, multLabel),
+                          const Spacer(),
+                          Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Text(
+                              rowTotalStr,
+                              key: Key('res_row_total_${r.key}'),
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: numColor,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
+                      const SizedBox(height: 8),
+                      if (isAntidote)
+                        // الترياق: 3 خانات متجاورة (مباشر | حقيبة | أسطوري)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: UnifiedDecimalField(
+                                key: Key('res_direct_${r.key}'),
+                                labelText: 'مباشر',
+                                controller: _directCtrls[r.key]!,
+                                focusNode: _directFocus[r.key],
+                                onValidChanged: (_) => setState(() {}),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: UnifiedDecimalField(
+                                key: Key('res_bag_${r.key}'),
+                                labelText: 'حقيبة',
+                                controller: _bagCtrls[r.key]!,
+                                focusNode: _bagFocus[r.key],
+                                onValidChanged: (_) => setState(() {}),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: UnifiedDecimalField(
+                                key: const Key('res_antidote_legendary'),
+                                labelText: 'أسطوري',
+                                controller: _antidoteLegendaryCtrl,
+                                onValidChanged: (_) => setState(() {}),
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                        // بقية الموارد: [ المباشر | الحقيبة ] أفقياً
+                        Row(
+                          children: [
+                            Expanded(
+                              child: UnifiedDecimalField(
+                                key: Key('res_direct_${r.key}'),
+                                labelText: 'المباشر',
+                                controller: _directCtrls[r.key]!,
+                                focusNode: _directFocus[r.key],
+                                onValidChanged: (_) => setState(() {}),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: UnifiedDecimalField(
+                                key: Key('res_bag_${r.key}'),
+                                labelText: 'الحقيبة',
+                                controller: _bagCtrls[r.key]!,
+                                focusNode: _bagFocus[r.key],
+                                onValidChanged: (_) => setState(() {}),
+                              ),
+                            ),
+                          ],
+                        ),
                     ],
                   ),
-                );
-              },
-            ),
-            if (i < kApprovedResources.length - 1)
-              Divider(height: 1, thickness: 1, color: border),
-          ],
-        ],
-      ),
+                ),
+              );
+            },
+          ),
+      ],
     );
   }
 

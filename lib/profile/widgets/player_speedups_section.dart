@@ -68,12 +68,15 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
   ];
 
   static const _typeLabels = <String, String>{
-    'universal': 'التسريعات الحرة',
-    'training': 'تسريعات التدريب',
-    'healing': 'تسريعات العلاج',
-    'boxes2h': 'صناديق الساعتين',
-    'march_glory': 'المسيرة والمجد',
+    'universal': 'حرة',
+    'training': 'تدريب',
+    'healing': 'علاج',
+    'boxes2h': 'صناديق ساعتين',
+    'march_glory': 'أحجار المجد',
   };
+
+  bool _historyExpanded = false;
+  SpeedupHistoryEntry? _selectedHistoryEntry;
 
   @override
   void initState() {
@@ -566,14 +569,9 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
       ),
       (
         key: 'march',
-        label: 'تسريعات المسيرة',
+        label: 'عدد المسيرة',
         value:
             '${(int.tryParse(_march25Ctrl.text.trim()) ?? 0) + (int.tryParse(_march50Ctrl.text.trim()) ?? 0) + _extraMarchSpeedups.fold<int>(0, (s, e) => s + e.count * e.multiplier)} بطاقة',
-      ),
-      (
-        key: 'glory',
-        label: 'عملات المجد',
-        value: DecimalInputParser.formatWithSeparators(_effectiveGloryCoins()),
       ),
     ];
 
@@ -617,13 +615,11 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
                     textDirection: TextDirection.ltr,
                     child: Text(
                       item.value,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                        color: isDark
-                            ? AppColors.darkNumericText
-                            : AppColors.lightNumericText,
+                        fontWeight: FontWeight.w400,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: Color(0xFF111827),
                       ),
                     ),
                   ),
@@ -684,29 +680,90 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
 
     return Column(
       children: [
-        // التبويبات الفرعية الأربعة (التسريعات الحرة هي الافتراضية)
+        // شريط أنواع التسريعات الخمسة أفقياً مع الإجمالي أسفل كل نوع
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 4),
+          child: Row(
             children: _typeLabels.entries.map((entry) {
               final selected = _selectedType == entry.key;
-              return ChoiceChip(
-                key: Key('speedup_type_${entry.key}'),
-                label: Text(
-                  entry.value,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: selected
-                        ? context.appColors.textPrimary
-                        : Theme.of(context).textTheme.bodyMedium?.color,
+              final String totalText;
+              if (entry.key == 'boxes2h') {
+                final count =
+                    DecimalInputParser.parse(_boxes2hCtrl.text)?.round() ?? 0;
+                totalText = count > 0
+                    ? '${DecimalInputParser.formatWithSeparators(count)} صندوق'
+                    : '—';
+              } else if (entry.key == 'march_glory') {
+                final coins = _effectiveGloryCoins();
+                totalText = coins > 0
+                    ? DecimalInputParser.formatWithSeparators(coins)
+                    : '—';
+              } else {
+                final hrs = _currentTotalHoursFor(entry.key);
+                totalText = hrs > 0
+                    ? '${formatNumberReadable(hrs)} ساعة'
+                    : '—';
+              }
+              return Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: InkWell(
+                    key: Key('speedup_type_${entry.key}'),
+                    onTap: () => setState(() => _selectedType = entry.key),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 3,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? AppColors.lightPrimarySoft
+                            : AppColors.lightSurface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: selected
+                              ? AppColors.lightPrimary
+                              : AppColors.lightBorder,
+                          width: selected ? 1.5 : 1.0,
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            entry.value,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: selected
+                                  ? AppColors.lightPrimary
+                                  : AppColors.lightTextPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Text(
+                              totalText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.lightNumericText,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-                selected: selected,
-                selectedColor: context.appColors.primarySoft,
-                checkmarkColor: context.appColors.textPrimary,
-                onSelected: (_) => setState(() => _selectedType = entry.key),
               );
             }).toList(),
           ),
@@ -715,16 +772,10 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
           child: KeyboardAwareFormScope(
             fields: fields,
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const CompactSectionHeader(
-                    title: 'ملخص التسريعات اللحظي',
-                    subtitle: 'يتحدث فورياً أثناء الإدخال دون حفظ تلقائي',
-                  ),
-                  _buildLiveSummaryBoxes(context),
-                  const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -739,8 +790,18 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
                         ),
                       OutlinedButton.icon(
                         key: const Key('speedups_history_btn'),
-                        onPressed: _showHistorySheet,
-                        icon: const Icon(Icons.history, size: 16),
+                        onPressed: () {
+                          setState(() {
+                            _historyExpanded = !_historyExpanded;
+                            if (!_historyExpanded) {
+                              _selectedHistoryEntry = null;
+                            }
+                          });
+                        },
+                        icon: Icon(
+                          _historyExpanded ? Icons.expand_less : Icons.history,
+                          size: 16,
+                        ),
                         label: const Text('السجل', style: TextStyle(fontSize: 12)),
                       ),
                       OutlinedButton.icon(
@@ -750,10 +811,13 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
                           Icons.cleaning_services_outlined,
                           size: 16,
                         ),
-                        label: const Text('تصفير', style: TextStyle(fontSize: 12)),
+                        label: const Text('التصفير', style: TextStyle(fontSize: 12)),
                       ),
                     ],
                   ),
+                  if (_historyExpanded) _buildInlineHistoryPanel(),
+                  if (_historyExpanded && _selectedHistoryEntry != null)
+                    _buildHistoricalSummaryBanner(_selectedHistoryEntry!),
                   const SizedBox(height: 10),
 
                   if (_selectedType == 'boxes2h')
@@ -778,65 +842,19 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: UnifiedDecimalField(
-                                    key: const Key('speedup_march25_field'),
-                                    controller: _march25Ctrl,
-                                    focusNode: _march25Focus,
-                                    allowDecimal: false,
-                                    labelText: 'تسريع مسيرة 25%',
-                                    onValidChanged: (_) => setState(() {}),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: UnifiedDecimalField(
-                                    key: const Key('speedup_march50_field'),
-                                    controller: _march50Ctrl,
-                                    focusNode: _march50Focus,
-                                    allowDecimal: false,
-                                    labelText: 'تسريع مسيرة 50%',
-                                    onValidChanged: (_) => setState(() {}),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            OutlinedButton.icon(
-                              key: const Key('add_extra_march_speedup_btn'),
-                              onPressed: _showAddExtraMarchDialog,
-                              icon: const Icon(Icons.add, size: 16),
-                              label: const Text('إضافة نوع مسيرة آخر (الأسطوري/السحاب/الهرم/الأطلال)'),
-                            ),
-                            if (_extraMarchSpeedups.isNotEmpty) ...[
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 6,
-                                runSpacing: 6,
-                                children: _extraMarchSpeedups
-                                    .map(
-                                      (e) => InputChip(
-                                        label: Text(
-                                          '${e.label}: ${DecimalInputParser.formatWithSeparators(e.count * e.multiplier)}',
-                                          style: const TextStyle(fontSize: 11.5),
-                                        ),
-                                        onDeleted: () => setState(
-                                          () => _extraMarchSpeedups.remove(e),
-                                        ),
-                                      ),
-                                    )
-                                    .toList(),
+                            const Text(
+                              'أحجار المجد',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
                               ),
-                            ],
-                            const SizedBox(height: 12),
+                            ),
+                            const SizedBox(height: 6),
                             UnifiedDecimalField(
                               key: const Key('speedup_glory_coins_field'),
                               controller: _gloryCoinsCtrl,
                               focusNode: _gloryCoinsFocus,
                               allowDecimal: false,
-                              labelText: 'عملات علاج المجد (Glory Coins)',
                               onValidChanged: (_) => setState(() {}),
                             ),
                             const SizedBox(height: 8),
@@ -866,11 +884,12 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              'الإجمالي الفعلي: ${formatNumberReadable(_effectiveGloryCoins().toDouble())} عملة مجد',
+                              'الإجمالي: ${formatNumberReadable(_effectiveGloryCoins().toDouble())}',
                               style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.lightNumericText,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                                color: Color(0xFF111827),
                               ),
                             ),
                           ],
@@ -878,10 +897,10 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
                       ),
                     )
                   else
-                    // مكون جدول واحد قابل لإعادة الاستخدام للأنواع الثلاثة (الحرة / التدريب / العلاج)
+                    // مكون جدول واحد قابل لإعادة الاستخدام للأنواع الثلاثة (حرة / تدريب / علاج)
                     _buildReusableTierGrid(visibleTiers),
 
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
                   FilledButton.icon(
                     key: const Key('save_speedups_btn'),
                     onPressed: widget.isSaving ? null : _handleSaveSpeedups,
@@ -892,7 +911,7 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.check),
-                    label: const Text('حفظ التسريعات'),
+                    label: const Text('حفظ'),
                   ),
                   if (widget.footer != null) ...[
                     const SizedBox(height: 12),
@@ -904,6 +923,99 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildInlineHistoryPanel() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final border = isDark ? AppColors.darkBorder : AppColors.lightBorder;
+    return Container(
+      key: const Key('speedups_inline_history_panel'),
+      margin: const EdgeInsets.only(top: 8),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: border),
+      ),
+      child: _history.isEmpty
+          ? const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text(
+                'لا توجد سجلات تسريعات محفوظة بعد.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12),
+              ),
+            )
+          : ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 200),
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: _history.length,
+                separatorBuilder: (_, _) => Divider(height: 1, color: border),
+                itemBuilder: (_, idx) {
+                  final entry = _history[idx];
+                  final dt = entry.recordedAtUtc.toLocal();
+                  final dateLabel =
+                      '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} '
+                      '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+                  return ListTile(
+                    dense: true,
+                    selected: _selectedHistoryEntry?.id == entry.id,
+                    leading: const Icon(Icons.history, size: 16),
+                    title: Text(
+                      dateLabel,
+                      textDirection: TextDirection.ltr,
+                      style: AppTheme.numericStyle(context, fontSize: 12),
+                    ),
+                    trailing: const Icon(Icons.visibility_outlined, size: 16),
+                    onTap: () => setState(() => _selectedHistoryEntry = entry),
+                  );
+                },
+              ),
+            ),
+    );
+  }
+
+  Widget _buildHistoricalSummaryBanner(SpeedupHistoryEntry entry) {
+    final dt = entry.recordedAtUtc.toLocal();
+    final dateLabel =
+        '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+    final catLabel = _typeLabels[entry.category] ?? entry.category;
+    final rows = [
+      [catLabel, '${DecimalInputParser.formatWithSeparators(entry.totalHours)} س'],
+    ];
+    return Container(
+      key: const Key('speedups_historical_summary_banner'),
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppColors.lightPrimarySoft.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.lightPrimary.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'ملخص تاريخي ($dateLabel) — عرض فقط دون تعديل الحالي',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close, size: 16),
+                onPressed: () => setState(() => _selectedHistoryEntry = null),
+              ),
+            ],
+          ),
+          CompactSummaryTable(
+            headers: const ['الفئة', 'الإجمالي'],
+            rows: rows,
+          ),
+        ],
+      ),
     );
   }
 
@@ -925,30 +1037,19 @@ class _PlayerSpeedupsSectionState extends State<PlayerSpeedupsSection> {
             return SizedBox(
               width: itemWidth,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.timer_outlined,
-                        size: 14,
-                        color: AppColors.lightPrimary,
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          tier.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
+                  Text(
+                    tier.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
                   UnifiedDecimalField(
                     key: Key('speedup_tier_${_selectedType}_${tier.key}'),
                     controller: _tierCtrls[_selectedType]![tier.key]!,

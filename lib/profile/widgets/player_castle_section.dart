@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/services/storage_scope_resolver.dart';
 import '../../core/services/supabase_auth_service.dart';
 import '../../core/widgets/keyboard_accessory_bar.dart';
 import '../../kingdom/services/active_kingdom_service.dart';
@@ -60,7 +63,7 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
   late final TextEditingController _kingdomNumCtrl;
   late final TextEditingController _allianceCtrl;
   late final TextEditingController _powerCtrl;
-  bool _powerUnitIsBillion = false;
+  int _powerMultiplier = 1000000; // 1 | 1000 | 1000000 | 1000000000
   String _castleLine = '';
   String? _uidWarning;
   bool _basicDirty = false;
@@ -275,14 +278,19 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
 
     final hasPower = init && (p.combatPower > 0 || cf['power_entered'] == true);
     if (hasPower) {
-      _powerUnitIsBillion = p.combatPower >= 1000000000;
-      final divisor = _powerUnitIsBillion ? 1000000000.0 : 1000000.0;
-      final scaled = p.combatPower >= 10000
-          ? p.combatPower / divisor
-          : p.combatPower;
+      if (p.combatPower >= 1000000000) {
+        _powerMultiplier = 1000000000;
+      } else if (p.combatPower >= 1000000) {
+        _powerMultiplier = 1000000;
+      } else if (p.combatPower >= 1000) {
+        _powerMultiplier = 1000;
+      } else {
+        _powerMultiplier = 1;
+      }
+      final scaled = p.combatPower / _powerMultiplier;
       _powerCtrl.text = _formatCleanDecimal(scaled);
     } else {
-      _powerUnitIsBillion = false;
+      _powerMultiplier = 1000000;
       _powerCtrl.text = '';
     }
     _castleLine = p.castleLine;
@@ -479,9 +487,9 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
         }
         return;
       }
-      final factor = _powerUnitIsBillion ? 1000000000.0 : 1000000.0;
-      nextPower = rawPower * factor;
+      nextPower = rawPower * _powerMultiplier;
       nextCustom['power_entered'] = true;
+      await _appendPowerHistory(nextPower);
     }
 
     final updated = widget.profile.copyWith(
@@ -693,6 +701,185 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
     );
   }
 
+  Future<String> _powerHistoryStorageKey() async {
+    return StorageScopeResolver().buildKingdomKey(
+      'combat_power_history_v1',
+      kingdomNumber: ActiveKingdomService.instance.activeKingdomNumber,
+    );
+  }
+
+  Future<void> _appendPowerHistory(double value) async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = await _powerHistoryStorageKey();
+    final raw = prefs.getString(key);
+    final list = <Map<String, dynamic>>[];
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        list.addAll(
+          (jsonDecode(raw) as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e)),
+        );
+      } catch (_) {}
+    }
+    list.insert(0, {
+      'value': value,
+      'recorded_at_utc': DateTime.now().toUtc().toIso8601String(),
+      'source': 'castle_basic',
+    });
+    if (list.length > 200) list.removeRange(200, list.length);
+    await prefs.setString(key, jsonEncode(list));
+  }
+
+  Future<void> _showPowerHistoryDialog() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(await _powerHistoryStorageKey());
+    final history = <Map<String, dynamic>>[];
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        history.addAll(
+          (jsonDecode(raw) as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e)),
+        );
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    String range = 'last2';
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) {
+          final now = DateTime.now().toUtc();
+          final filtered = history.where((e) {
+            final dt = DateTime.tryParse(e['recorded_at_utc']?.toString() ?? '');
+            if (dt == null) return false;
+            switch (range) {
+              case '7d':
+                return now.difference(dt).inDays <= 7;
+              case '30d':
+                return now.difference(dt).inDays <= 30;
+              case 'month':
+                return dt.year == now.year && dt.month == now.month;
+              default:
+                return true;
+            }
+          }).toList();
+          final shown =
+              range == 'last2' ? filtered.take(2).toList() : filtered;
+          double? diff;
+          if (shown.length >= 2) {
+            diff = ((shown.first['value'] as num?)?.toDouble() ?? 0) -
+                ((shown.last['value'] as num?)?.toDouble() ?? 0);
+          }
+          String dateOnly(String iso) {
+            final dt = DateTime.tryParse(iso)?.toLocal();
+            if (dt == null) return '—';
+            return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+          }
+
+          return AlertDialog(
+            title: const Text(
+              'سجل قوة القتال',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+            ),
+            content: SizedBox(
+              width: 360,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: range,
+                    isDense: true,
+                    decoration: const InputDecoration(labelText: 'المقارنة'),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'last2',
+                        child: Text('آخر إدخالين'),
+                      ),
+                      DropdownMenuItem(value: '7d', child: Text('آخر 7 أيام')),
+                      DropdownMenuItem(
+                        value: '30d',
+                        child: Text('آخر 30 يومًا'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'month',
+                        child: Text('من بداية الشهر الحالي'),
+                      ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setDlg(() => range = v);
+                    },
+                  ),
+                  if (diff != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'الفرق: ${diff >= 0 ? '+' : ''}${DecimalInputParser.formatWithSeparators(diff, maxDecimals: 2)}',
+                      style: AppTheme.numericStyle(
+                        context,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  if (shown.isEmpty)
+                    const Text(
+                      'لا توجد سجلات محفوظة لهذه الفترة.',
+                      style: TextStyle(fontSize: 12),
+                    )
+                  else
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 220),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: shown.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (_, i) {
+                          final row = shown[i];
+                          final val = (row['value'] as num?)?.toDouble() ?? 0;
+                          return ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: Text(
+                                DecimalInputParser.formatWithSeparators(
+                                  val,
+                                  maxDecimals: 2,
+                                ),
+                                style: AppTheme.numericStyle(
+                                  context,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                            trailing: Text(
+                              dateOnly(
+                                row['recorded_at_utc']?.toString() ?? '',
+                              ),
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إغلاق'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildBasicSection(int displayKingdom) {
     final canSaveBasic = _basicDirty && !widget.isSaving;
     return _buildRoyalSection(
@@ -786,54 +973,115 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
           ],
         ),
         const SizedBox(height: 8),
-        // قوة القتال (مرتبطة بالصفحة الرئيسية مباشرة)
+        // قوة القتال (المضاعف داخل إطار الإدخال + زر السجل بجوار العنوان)
         Row(
           children: [
-            Expanded(
-              child: Directionality(
-                textDirection: TextDirection.ltr,
-                child: TextFormField(
-                  key: const Key('castle_power_field'),
-                  controller: _powerCtrl,
-                  textAlign: TextAlign.right,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  inputFormatters: [SingleDecimalTextInputFormatter()],
-                  onChanged: (_) => setState(() => _basicDirty = true),
-                  style: AppTheme.numericStyle(context, fontSize: 13.5),
-                  decoration: const InputDecoration(
-                    labelText: 'قوة القتال',
-                    isDense: true,
+            const Expanded(
+              child: Text(
+                'قوة القتال',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              ),
+            ),
+            TextButton.icon(
+              key: const Key('castle_power_history_btn'),
+              onPressed: _showPowerHistoryDialog,
+              icon: const Icon(Icons.history, size: 15),
+              label: const Text('السجل', style: TextStyle(fontSize: 12)),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+              ),
+            ),
+          ],
+        ),
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: TextFormField(
+            key: const Key('castle_power_field'),
+            controller: _powerCtrl,
+            textAlign: TextAlign.right,
+            keyboardType: const TextInputType.numberWithOptions(
+              decimal: true,
+            ),
+            inputFormatters: [SingleDecimalTextInputFormatter()],
+            onChanged: (_) => setState(() => _basicDirty = true),
+            style: AppTheme.numericStyle(context, fontSize: 13.5),
+            decoration: InputDecoration(
+              isDense: true,
+              suffixIcon: Padding(
+                padding: const EdgeInsetsDirectional.only(end: 4),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<int>(
+                    key: const Key('castle_power_multiplier_dropdown'),
+                    value: _powerMultiplier,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.lightTextPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 1, child: Text('واحد')),
+                      DropdownMenuItem(value: 1000, child: Text('ألف')),
+                      DropdownMenuItem(value: 1000000, child: Text('مليون')),
+                      DropdownMenuItem(
+                        value: 1000000000,
+                        child: Text('مليار'),
+                      ),
+                    ],
+                    onChanged: (v) {
+                      if (v == null || v == _powerMultiplier) return;
+                      final cur = DecimalInputParser.parse(_powerCtrl.text);
+                      setState(() {
+                        if (cur != null) {
+                          final raw = cur * _powerMultiplier;
+                          _powerCtrl.text = _formatCleanDecimal(raw / v);
+                        }
+                        _powerMultiplier = v;
+                        _basicDirty = true;
+                      });
+                    },
                   ),
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-            ToggleButtons(
-              isSelected: [!_powerUnitIsBillion, _powerUnitIsBillion],
-              onPressed: (idx) {
-                final nextIsBillion = idx == 1;
-                if (nextIsBillion == _powerUnitIsBillion) return;
-                final cur = DecimalInputParser.parse(_powerCtrl.text);
-                setState(() {
-                  _powerUnitIsBillion = nextIsBillion;
-                  if (cur != null) {
-                    final converted =
-                        nextIsBillion ? cur / 1000.0 : cur * 1000.0;
-                    _powerCtrl.text = _formatCleanDecimal(converted);
-                  }
-                  _basicDirty = true;
-                });
-              },
-              borderRadius: BorderRadius.circular(8),
-              constraints: const BoxConstraints(minHeight: 38, minWidth: 50),
-              children: const [
-                Text('مليون', style: TextStyle(fontSize: 11.5)),
-                Text('مليار', style: TextStyle(fontSize: 11.5)),
-              ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        // خط القلعة (قائمة منبثقة رأسية)
+        DropdownButtonFormField<String>(
+          key: const Key('castle_line_dropdown'),
+          initialValue: const [
+            'infantry',
+            'archers',
+            'dual_archers',
+            'dual_infantry',
+          ].contains(_castleLine)
+              ? _castleLine
+              : null,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'خط القلعة',
+            isDense: true,
+          ),
+          items: const [
+            DropdownMenuItem(value: 'infantry', child: Text('مشاة')),
+            DropdownMenuItem(value: 'archers', child: Text('رماة')),
+            DropdownMenuItem(
+              value: 'dual_archers',
+              child: Text('خطين – رماة أساسي'),
+            ),
+            DropdownMenuItem(
+              value: 'dual_infantry',
+              child: Text('خطين – مشاة أساسي'),
             ),
           ],
+          onChanged: (v) {
+            if (v == null) return;
+            setState(() {
+              _castleLine = v;
+              _basicDirty = true;
+            });
+          },
         ),
         const SizedBox(height: 10),
         FilledButton(

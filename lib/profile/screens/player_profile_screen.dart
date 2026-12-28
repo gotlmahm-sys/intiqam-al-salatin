@@ -632,7 +632,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                 targetOwnerName: name,
               ),
               const Text(
-                'المشاركة والمقارنة',
+                'المشاركة والصلاحيات',
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
               ),
             ],

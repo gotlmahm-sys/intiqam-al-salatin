@@ -4,7 +4,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:intiqam_flutter/core/widgets/keyboard_accessory_bar.dart';
 import 'package:intiqam_flutter/profile/models/player_profile.dart';
+import 'package:intiqam_flutter/profile/models/resource_boxes_and_speedups.dart';
+import 'package:intiqam_flutter/profile/widgets/player_army_section.dart';
 import 'package:intiqam_flutter/profile/widgets/player_castle_section.dart';
+import 'package:intiqam_flutter/profile/widgets/player_resources_section.dart';
+import 'package:intiqam_flutter/profile/widgets/player_speedups_section.dart';
 import 'package:intiqam_flutter/theme.dart';
 
 void main() {
@@ -41,82 +45,98 @@ void main() {
 
     expect(find.byType(KeyboardAccessoryBar), findsNothing);
     expect(find.text('تم'), findsNothing);
-    expect(find.text('التالي'), findsNothing);
-    expect(find.text('مسح'), findsNothing);
   });
 
-  testWidgets('Castle section renders updated structure, no UTC, and multiplier', (tester) async {
+  testWidgets('Castle section has history btn, line dropdown, no UTC', (tester) async {
     tester.view.physicalSize = const Size(430, 2600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    PlayerProfile? saved;
     final profile = PlayerProfile.empty(id: 'p1', kingdomNumber: 123).copyWith(
       isInitialized: true,
       castleName: 'قلعة النصر',
       playerUid: '123456',
       allianceTag: 'VIP',
-      combatPower: 125000000.5,
+      combatPower: 57000000,
       updatedAt: DateTime(2026, 12, 28),
     );
 
     await tester.pumpWidget(
-      wrap(
-        PlayerCastleSection(
-          profile: profile,
-          onSave: (p) => saved = p,
-        ),
-      ),
+      wrap(PlayerCastleSection(profile: profile, onSave: (_) {})),
     );
     await tester.pump(const Duration(milliseconds: 200));
 
-    // أقسام القلعة الأساسية ظاهرة
-    expect(find.text('البيانات الأساسية'), findsOneWidget);
-    expect(find.text('معلومات القلعة'), findsOneWidget);
-    expect(find.text('حجم الفيالق'), findsOneWidget);
-    expect(find.text('عدد المسيرات'), findsOneWidget);
-    expect(find.text('درع الحماية'), findsOneWidget);
-    expect(find.text('مضاد التجسس'), findsOneWidget);
-    expect(find.text('قائد المملكة وأعضاء المملكة'), findsOneWidget);
-
-    // لا يوجد UTC للمستخدم
+    expect(find.byKey(const Key('castle_power_history_btn')), findsOneWidget);
+    expect(find.byKey(const Key('castle_line_dropdown')), findsOneWidget);
+    expect(find.byKey(const Key('castle_power_multiplier_dropdown')), findsOneWidget);
     expect(find.textContaining('UTC'), findsNothing);
+  });
 
-    // إجمالي الخاصيات غير مكتمل عند عدم الإدخال (الفارغ ليس صفراً)
-    expect(find.text('الإجمالي: غير مكتمل'), findsOneWidget);
+  testWidgets('Resources shows 3 antidote inputs and updated labels', (tester) async {
+    tester.view.physicalSize = const Size(430, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
 
-    // زر الحفظ معطل عند عدم وجود تعديلات
-    final basicSaveBtn = tester.widget<FilledButton>(
-      find.byKey(const Key('save_castle_btn')),
+    final profile = PlayerProfile.empty(id: 'p1', kingdomNumber: 123).copyWith(
+      isInitialized: true,
+      updatedAt: DateTime(2026, 12, 28),
     );
-    expect(basicSaveBtn.onPressed, isNull);
 
-    // تعديل اسم القلعة يفعّل زر الحفظ
-    await tester.enterText(find.byKey(const Key('castle_name_field')), 'قلعة المجد');
-    await tester.pump();
-    final enabledBtn = tester.widget<FilledButton>(
-      find.byKey(const Key('save_castle_btn')),
+    await tester.pumpWidget(
+      wrap(PlayerResourcesSection(profile: profile, onSave: (_) async {})),
     );
-    expect(enabledBtn.onPressed, isNotNull);
+    await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('save_castle_btn')));
-    await tester.pump();
-    expect(saved?.castleName, 'قلعة المجد');
+    expect(find.text('إعدادات التخصيص'), findsOneWidget);
+    expect(find.text('التصفير'), findsOneWidget);
+    expect(find.byKey(const Key('res_antidote_legendary')), findsOneWidget);
+  });
 
-    // فتح خيار أخرى في عدد المسيرات يظهر الأنواع الإضافية
-    await tester.tap(find.byKey(const Key('march_other_toggle_chip')));
-    await tester.pump();
-    expect(find.text('سحاب'), findsOneWidget);
-    expect(find.text('أسطوري'), findsOneWidget);
-    expect(find.text('صحراء غامضة'), findsOneWidget);
-    expect(find.text('هرم'), findsOneWidget);
+  testWidgets('Speedups shows 5 types, glory stones, no duplicate summary', (tester) async {
+    tester.view.physicalSize = const Size(430, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
 
-    // درع الحماية: تبديل إلى متبقي يظهر 4 خانات فقط
-    await tester.tap(find.byKey(const Key('shield_mode_remaining')));
-    await tester.pump();
-    expect(find.byKey(const Key('shield_days_field')), findsOneWidget);
-    expect(find.byKey(const Key('shield_hours_field')), findsOneWidget);
-    expect(find.byKey(const Key('shield_mins_field')), findsOneWidget);
-    expect(find.byKey(const Key('shield_secs_field')), findsOneWidget);
+    await tester.pumpWidget(
+      wrap(
+        PlayerSpeedupsSection(
+          stock: const DetailedSpeedupStock(),
+          onSave: (_) async {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('حرة'), findsOneWidget);
+    expect(find.text('تدريب'), findsOneWidget);
+    expect(find.text('علاج'), findsOneWidget);
+    expect(find.text('صناديق ساعتين'), findsOneWidget);
+    expect(find.text('أحجار المجد'), findsOneWidget);
+    expect(find.text('ملخص التسريعات اللحظي'), findsNothing);
+    expect(find.text('عدد المسيرة'), findsNothing);
+  });
+
+  testWidgets('Army uses tabular mode, storage, tents, scope bar, no meteor card', (tester) async {
+    tester.view.physicalSize = const Size(430, 2200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      wrap(
+        PlayerArmySection(
+          troops: const CastleTroopInventory(),
+          onSave: (_) async {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('army_mode_detailed_chip')), findsNothing);
+    expect(find.byKey(const Key('army_meteor_card')), findsNothing);
+    expect(find.byKey(const Key('army_storage_section')), findsOneWidget);
+    expect(find.byKey(const Key('army_tents_section')), findsOneWidget);
+    expect(find.byKey(const Key('army_scope_castle')), findsOneWidget);
+    expect(find.byKey(const Key('army_scope_castle_storage')), findsOneWidget);
+    expect(find.byKey(const Key('army_scope_all')), findsOneWidget);
   });
 }

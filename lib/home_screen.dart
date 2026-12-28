@@ -5,8 +5,10 @@ import 'evolution/screens/unified_reference_catalog_screen.dart';
 import 'evolution/services/owner_dynamic_tables_service.dart';
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'auth/widgets/account_switcher_dialog.dart';
 import 'calculators/screens/evolution_calculator_screen.dart';
@@ -576,47 +578,10 @@ class _HomeScreenState extends State<HomeScreen> {
         title: 'الرئيسية',
         onToggleTheme: widget.onToggleTheme,
         isDarkMode: widget.isDarkMode,
+        showKingdomSelector: false,
+        showLogout: false,
         onGlobalHome: () => widget.onNavigateTab?.call(2),
         extraActions: [
-          ValueListenableBuilder<UserSessionState>(
-            valueListenable: SupabaseAuthService.instance.sessionNotifier,
-            builder: (context, s, _) {
-              if (!s.isAuthenticated || s.accountStatus != AccountStatus.active) {
-                return const SizedBox.shrink();
-              }
-              final owner = s.primaryRole == AppRole.owner;
-              if (!owner && s.primaryRole != AppRole.assistantCoordinator) {
-                return const SizedBox.shrink();
-              }
-              return IconButton(
-                key: Key(
-                  owner
-                      ? 'open_owner_dashboard_btn'
-                      : 'open_assistant_matrix_btn',
-                ),
-                tooltip: owner ? 'لوحة المالك' : 'مصفوفة المساعد',
-                icon: Icon(
-                  owner
-                      ? Icons.admin_panel_settings_outlined
-                      : Icons.shield_outlined,
-                ),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => owner
-                        ? OwnerDashboardScreen(
-                            onToggleTheme: widget.onToggleTheme,
-                            isDarkMode: widget.isDarkMode,
-                          )
-                        : AssistantWarMatrixScreen(
-                            onToggleTheme: widget.onToggleTheme,
-                            isDarkMode: widget.isDarkMode,
-                          ),
-                  ),
-                ),
-              );
-            },
-          ),
           Stack(
             alignment: Alignment.center,
             children: [
@@ -663,8 +628,8 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           IconButton(
             key: const Key('account_switcher_btn'),
-            tooltip: 'إدارة وتبديل الحسابات المحفوظة',
-            icon: const Icon(Icons.switch_account_outlined, size: 20),
+            tooltip: 'إعدادات الحساب',
+            icon: const Icon(Icons.manage_accounts_outlined, size: 20),
             onPressed: () {
               showDialog(
                 context: context,
@@ -676,7 +641,6 @@ class _HomeScreenState extends State<HomeScreen> {
             },
           ),
         ],
-        logoutButtonKey: const Key('home_logout_btn'),
       ),
       body: SafeArea(
         child: RefreshIndicator(
@@ -990,16 +954,301 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               Expanded(
-                child: _buildStatPair(
-                  context,
-                  label: 'قوة القتال',
-                  value: powerText,
-                  textMuted: textMuted,
+                child: GestureDetector(
+                  key: const Key('home_combat_power_double_tap'),
+                  onDoubleTap: () => _showPowerQuickMenu(p),
+                  child: _buildStatPair(
+                    context,
+                    label: 'قوة القتال',
+                    value: powerText,
+                    textMuted: textMuted,
+                  ),
                 ),
               ),
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  Future<String> _powerHistoryStorageKey() async {
+    return StorageScopeResolver().buildKingdomKey(
+      'combat_power_history_v1',
+      kingdomNumber: ActiveKingdomService.instance.activeKingdomNumber,
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> _loadPowerHistory() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(await _powerHistoryStorageKey());
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      return (jsonDecode(raw) as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> _appendPowerHistory(double value, String source) async {
+    final prefs = await SharedPreferences.getInstance();
+    final list = await _loadPowerHistory();
+    list.insert(0, {
+      'value': value,
+      'recorded_at_utc': DateTime.now().toUtc().toIso8601String(),
+      'source': source,
+    });
+    if (list.length > 200) list.removeRange(200, list.length);
+    await prefs.setString(await _powerHistoryStorageKey(), jsonEncode(list));
+  }
+
+  Future<void> _showPowerQuickMenu(PlayerProfile profile) async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const Key('home_power_update_action'),
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('تحديث قوة القتال'),
+              onTap: () => Navigator.pop(ctx, 'update'),
+            ),
+            ListTile(
+              key: const Key('home_power_history_action'),
+              leading: const Icon(Icons.history),
+              title: const Text('سجل قوة القتال'),
+              onTap: () => Navigator.pop(ctx, 'history'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'update') {
+      await _showUpdatePowerDialog(profile);
+    } else if (choice == 'history') {
+      await _showPowerHistoryDialog();
+    }
+  }
+
+  Future<void> _showUpdatePowerDialog(PlayerProfile profile) async {
+    final ctrl = TextEditingController();
+    int factor = 1000000;
+    final result = await showDialog<double>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: const Text(
+            'تحديث قوة القتال',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: TextField(
+                  key: const Key('home_power_input_field'),
+                  controller: ctrl,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [SingleDecimalTextInputFormatter()],
+                  decoration: const InputDecoration(
+                    labelText: 'القيمة',
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<int>(
+                key: const Key('home_power_unit_dropdown'),
+                initialValue: factor,
+                decoration: const InputDecoration(
+                  labelText: 'الوحدة',
+                  isDense: true,
+                ),
+                items: const [
+                  DropdownMenuItem(value: 1, child: Text('واحد')),
+                  DropdownMenuItem(value: 1000, child: Text('ألف')),
+                  DropdownMenuItem(value: 1000000, child: Text('مليون')),
+                  DropdownMenuItem(value: 1000000000, child: Text('مليار')),
+                ],
+                onChanged: (v) {
+                  if (v != null) setDlg(() => factor = v);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              key: const Key('home_power_confirm_btn'),
+              onPressed: () {
+                final val = DecimalInputParser.parse(ctrl.text);
+                if (val == null || val < 0) return;
+                Navigator.pop(ctx, val * factor);
+              },
+              child: const Text('تأكيد'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (result == null || !mounted) return;
+    final updated = profile.copyWith(
+      combatPower: result,
+      customFields: {
+        ...profile.customFields,
+        'power_entered': true,
+      },
+      isInitialized: true,
+      updatedAt: DateTime.now(),
+    );
+    await LocalPlayerProfileRepository().saveProfile(updated);
+    await _appendPowerHistory(result, 'home_quick_update');
+    if (mounted) {
+      setState(() => _activeProfile = updated);
+    }
+  }
+
+  Future<void> _showPowerHistoryDialog() async {
+    final history = await _loadPowerHistory();
+    if (!mounted) return;
+    String range = 'last2';
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) {
+          final now = DateTime.now().toUtc();
+          final filtered = history.where((e) {
+            final dt = DateTime.tryParse(e['recorded_at_utc']?.toString() ?? '');
+            if (dt == null) return false;
+            switch (range) {
+              case '7d':
+                return now.difference(dt).inDays <= 7;
+              case '30d':
+                return now.difference(dt).inDays <= 30;
+              case 'month':
+                return dt.year == now.year && dt.month == now.month;
+              default:
+                return true;
+            }
+          }).toList();
+          final shown = range == 'last2'
+              ? filtered.take(2).toList()
+              : filtered;
+          double? diff;
+          if (shown.length >= 2) {
+            final newest = (shown.first['value'] as num?)?.toDouble() ?? 0;
+            final oldest = (shown.last['value'] as num?)?.toDouble() ?? 0;
+            diff = newest - oldest;
+          }
+          String dateOnly(String iso) {
+            final dt = DateTime.tryParse(iso)?.toLocal();
+            if (dt == null) return '—';
+            return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+          }
+
+          return AlertDialog(
+            title: const Text(
+              'سجل قوة القتال',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+            ),
+            content: SizedBox(
+              width: 360,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: range,
+                    isDense: true,
+                    decoration: const InputDecoration(labelText: 'المقارنة'),
+                    items: const [
+                      DropdownMenuItem(value: 'last2', child: Text('آخر إدخالين')),
+                      DropdownMenuItem(value: '7d', child: Text('آخر 7 أيام')),
+                      DropdownMenuItem(value: '30d', child: Text('آخر 30 يومًا')),
+                      DropdownMenuItem(
+                        value: 'month',
+                        child: Text('من بداية الشهر الحالي'),
+                      ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setDlg(() => range = v);
+                    },
+                  ),
+                  if (diff != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'الفرق: ${diff >= 0 ? '+' : ''}${DecimalInputParser.formatWithSeparators(diff, maxDecimals: 2)}',
+                      style: AppTheme.numericStyle(
+                        context,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  if (shown.isEmpty)
+                    const Text(
+                      'لا توجد سجلات محفوظة لهذه الفترة.',
+                      style: TextStyle(fontSize: 12),
+                    )
+                  else
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 220),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: shown.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (_, i) {
+                          final row = shown[i];
+                          final val = (row['value'] as num?)?.toDouble() ?? 0;
+                          return ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: Text(
+                                DecimalInputParser.formatWithSeparators(
+                                  val,
+                                  maxDecimals: 2,
+                                ),
+                                style: AppTheme.numericStyle(
+                                  context,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                            trailing: Text(
+                              dateOnly(row['recorded_at_utc']?.toString() ?? ''),
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إغلاق'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
