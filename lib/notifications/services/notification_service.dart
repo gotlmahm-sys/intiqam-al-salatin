@@ -51,11 +51,20 @@ class NotificationService {
       } catch (_) {}
     }
 
-    // فحص تلقائي لتوليد تنبيهات درع السلام
+    // فحص تلقائي لتوليد تنبيهات درع السلام ومضاد التجسس
     if (activeProfile != null) {
+      bool changed = false;
       final shieldNotif = _checkPeaceShieldNotification(activeProfile, items);
       if (shieldNotif != null) {
         items.insert(0, shieldNotif);
+        changed = true;
+      }
+      final antiSpyNotif = _checkAntiSpyNotification(activeProfile, items);
+      if (antiSpyNotif != null) {
+        items.insert(0, antiSpyNotif);
+        changed = true;
+      }
+      if (changed) {
         await _saveNotifications(
           prefs,
           items,
@@ -219,29 +228,70 @@ class NotificationService {
     if (profile.peaceShieldExpiresAt == null) return null;
 
     final now = DateTime.now().toUtc();
+    final expiryIso = profile.peaceShieldExpiresAt!.toUtc().toIso8601String();
     final remaining = profile.peaceShieldExpiresAt!.difference(now);
+    final alertMinutes =
+        int.tryParse(profile.customFields['shield_alert_minutes']?.toString() ?? '') ??
+            30;
 
     if (remaining.isNegative) {
-      // منتهي
-      const id = 'shield_expired_alert';
+      // منتهي (مفتاح فريد يمنع التكرار لنفس وقت الانتهاء)
+      final id = 'shield_expired_$expiryIso';
       if (existing.any((n) => n.id == id)) return null;
       return AppNotification(
         id: id,
-        title: '⚠️ تحذير: درع السلام منتهٍ!',
+        title: 'تحذير: درع الحماية منتهٍ',
         message:
-            'قلعتك مكشوفة حالياً أمام الهجمات. يُرجى تفعيل درع الحماية فوراً.',
+            'انتهت مدة درع الحماية المسجلة. يرجى التحقق من حالة القلعة وتحديث العداد.',
         category: NotificationCategory.shield,
         createdAt: now,
       );
-    } else if (remaining.inHours <= 2) {
-      // يوشك على الانتهاء
-      const id = 'shield_expiring_soon_alert';
+    } else if (alertMinutes > 0 && remaining.inMinutes <= alertMinutes) {
+      final id = 'shield_soon_${alertMinutes}_$expiryIso';
       if (existing.any((n) => n.id == id)) return null;
       return AppNotification(
         id: id,
-        title: '🛡️ تذكير: درع السلام يوشك على الانتهاء',
+        title: 'تذكير: درع الحماية يوشك على الانتهاء',
         message:
-            'يتبقى أقل من ساعتين (${remaining.inMinutes} دقيقة) على انتهاء درع حماية القلعة.',
+            'يتبقى ${remaining.inMinutes} دقيقة على انتهاء مدة درع الحماية المسجلة.',
+        category: NotificationCategory.shield,
+        createdAt: now,
+      );
+    }
+    return null;
+  }
+
+  AppNotification? _checkAntiSpyNotification(
+    PlayerProfile profile,
+    List<AppNotification> existing,
+  ) {
+    if (profile.antiSpyExpiresAt == null) return null;
+
+    final now = DateTime.now().toUtc();
+    final expiryIso = profile.antiSpyExpiresAt!.toUtc().toIso8601String();
+    final remaining = profile.antiSpyExpiresAt!.difference(now);
+    final alertMinutes =
+        int.tryParse(profile.customFields['antispy_alert_minutes']?.toString() ?? '') ??
+            30;
+
+    if (remaining.isNegative) {
+      final id = 'antispy_expired_$expiryIso';
+      if (existing.any((n) => n.id == id)) return null;
+      return AppNotification(
+        id: id,
+        title: 'تحذير: مضاد التجسس منتهٍ',
+        message: 'انتهت مدة مضاد التجسس المسجلة. يرجى تحديث العداد عند التفعيل.',
+        category: NotificationCategory.shield,
+        createdAt: now,
+      );
+    } else if (alertMinutes > 0 && remaining.inMinutes <= alertMinutes) {
+      final id = 'antispy_soon_${alertMinutes}_$expiryIso';
+      if (existing.any((n) => n.id == id)) return null;
+      return AppNotification(
+        id: id,
+        title: 'تذكير: مضاد التجسس يوشك على الانتهاء',
+        message:
+            'يتبقى ${remaining.inMinutes} دقيقة على انتهاء مدة مضاد التجسس المسجلة.',
         category: NotificationCategory.shield,
         createdAt: now,
       );

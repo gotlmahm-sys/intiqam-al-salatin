@@ -1,6 +1,8 @@
 import 'core/services/storage_scope_resolver.dart';
 import 'evolution/screens/hero_knowledge_library_screen.dart';
+import 'evolution/screens/published_tables_explorer_screen.dart';
 import 'evolution/screens/unified_reference_catalog_screen.dart';
+import 'evolution/services/owner_dynamic_tables_service.dart';
 
 import 'dart:async';
 
@@ -10,12 +12,14 @@ import 'auth/widgets/account_switcher_dialog.dart';
 import 'calculators/screens/evolution_calculator_screen.dart';
 import 'calculators/screens/healing_calculator_screen.dart';
 import 'calculators/screens/march_speedup_screen.dart';
+import 'calculators/screens/saved_rates_manager_screen.dart';
 import 'calculators/training_calculator_screen.dart';
 import 'coordinator/screens/coordinator_workspace_screen.dart';
 import 'coordinator/screens/kingdom_stats_tables_screen.dart';
 import 'core/services/internal_smart_search_service.dart';
 import 'core/services/supabase_auth_service.dart';
 import 'core/widgets/app_state_view.dart';
+import 'core/widgets/keyboard_accessory_bar.dart';
 import 'core/widgets/platform_top_header.dart';
 import 'features/screens/permission_center_screen.dart';
 import 'features/screens/unified_leaderboard_screen.dart';
@@ -66,11 +70,17 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    LocalPlayerProfileRepository.profileVersion.addListener(_onProfileChanged);
+    _loadPlayerHomeData();
+  }
+
+  void _onProfileChanged() {
     _loadPlayerHomeData();
   }
 
   @override
   void dispose() {
+    LocalPlayerProfileRepository.profileVersion.removeListener(_onProfileChanged);
     _searchDebounce?.cancel();
     _searchCtrl.dispose();
     super.dispose();
@@ -120,10 +130,16 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  bool _historyOpen = false;
+  // مغلقتان افتراضياً: 'recent' | 'frequent' | null
+  String? _activeHistoryTab;
   List<Map<String, dynamic>> _history = [];
   String? _loadedScope;
-  Future<void> _loadHistory() async {
+
+  Future<void> _toggleHistoryTab(String tab) async {
+    if (_activeHistoryTab == tab && _loadedScope == _scope) {
+      setState(() => _activeHistoryTab = null);
+      return;
+    }
     final scope = _scope;
     final rows = await _search.getHistoryForAccount(scope, limit: 50);
     final items = await _search.loadDynamicEvolutionItems();
@@ -131,70 +147,147 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _history = rows;
       _loadedScope = scope;
-      _historyOpen = true;
+      _activeHistoryTab = tab;
       _dynamicItems = items;
     });
   }
 
-  Widget _historyPanel(AppRole role) {
-    final frequent = [..._history]
-      ..sort((a, b) => (b['count'] as int).compareTo(a['count']));
-    Widget row(Map<String, dynamic> e, {SmartSearchItem? item}) {
-      final query = e['query'] as String;
-      return ListTile(
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        title: Text(
-          item?.title ?? query,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: IconButton(
-          icon: const Icon(Icons.close, size: 16),
-          tooltip: 'حذف',
-          onPressed: () async {
-            if (_loadedScope != _scope) return;
-            await _search.deleteHistoryEntry(_scope, _history.indexOf(e));
-            await _loadHistory();
-          },
-        ),
-        onTap: () {
-          if (item != null) {
-            _openSearchResult(item);
-            return;
-          }
-          _searchCtrl.text = query;
-          _onSearchChanged(query, role);
-        },
-      );
-    }
+  Future<void> _reloadActiveHistory() async {
+    final scope = _scope;
+    final rows = await _search.getHistoryForAccount(scope, limit: 50);
+    if (!mounted || scope != _scope) return;
+    setState(() {
+      _history = rows;
+      _loadedScope = scope;
+    });
+  }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            const Expanded(child: Text('آخر عمليات البحث')),
-            TextButton(
-              onPressed: () async {
-                await _search.clearHistoryForAccount(_scope);
-                await _loadHistory();
-              },
-              child: const Text('مسح الكل'),
+  Widget _historyPanel(
+    AppRole role, {
+    required Color cardBg,
+    required Color borderColor,
+    required Color textMuted,
+  }) {
+    final isRecent = _activeHistoryTab == 'recent';
+    final List<Map<String, dynamic>> list = isRecent
+        ? _history
+        : ([..._history]
+            ..sort((a, b) => ((b['count'] as int?) ?? 1)
+                .compareTo((a['count'] as int?) ?? 1)));
+
+    return Container(
+      key: Key('home_history_panel_${_activeHistoryTab ?? 'none'}'),
+      margin: const EdgeInsets.only(top: 8),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    isRecent ? 'آخر عمليات البحث' : 'الأكثر بحثًا',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                if (list.isNotEmpty)
+                  TextButton(
+                    onPressed: () async {
+                      await _search.clearHistoryForAccount(_scope);
+                      await _reloadActiveHistory();
+                    },
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(44, 34),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    child: const Text('مسح الكل', style: TextStyle(fontSize: 12)),
+                  ),
+              ],
             ),
-          ],
-        ),
-        for (final e in _history.take(4)) row(e),
-        if (frequent.any((e) => e['count'] > 1)) const Text('الأكثر استخدامًا'),
-        for (final e in frequent.where((e) => e['count'] > 1).take(3)) row(e),
-        if (_history.any((e) => e['openedItemId'] != null))
-          const Text('آخر العناصر المفتوحة'),
-        for (final e
-            in _history.where((e) => e['openedItemId'] != null).take(4))
-          if (_search.resolvePublished(e['openedItemId'], role, _dynamicItems)
-              case final item?)
-            row(e, item: item),
-      ],
+          ),
+          Divider(height: 1, color: borderColor),
+          if (list.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Text(
+                'لا توجد عمليات بحث محفوظة لهذا اللاعب بعد.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: textMuted),
+              ),
+            )
+          else
+            ConstrainedBox(
+              // عرض آخر 5 عمليات مبدئياً مع إمكانية التمرير لعرض المزيد
+              constraints: const BoxConstraints(maxHeight: 220),
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: list.length,
+                separatorBuilder: (_, _) =>
+                    Divider(height: 1, color: borderColor),
+                itemBuilder: (context, idx) {
+                  final e = list[idx];
+                  final query = (e['query'] as String?) ?? '';
+                  final openedId = e['openedItemId'] as String?;
+                  final item = openedId != null
+                      ? _search.resolvePublished(openedId, role, _dynamicItems)
+                      : null;
+                  final count = (e['count'] as int?) ?? 1;
+                  return ListTile(
+                    dense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                    leading: Icon(
+                      item?.icon ?? (isRecent ? Icons.history : Icons.trending_up),
+                      size: 18,
+                      color: AppColors.lightPrimary,
+                    ),
+                    title: Text(
+                      item?.title ?? query,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                    subtitle: !isRecent
+                        ? Text(
+                            'التكرار: $count',
+                            style: TextStyle(fontSize: 11, color: textMuted),
+                          )
+                        : null,
+                    trailing: IconButton(
+                      icon: const Icon(Icons.close, size: 16),
+                      tooltip: 'حذف',
+                      onPressed: () async {
+                        if (_loadedScope != _scope) return;
+                        final origIdx = _history.indexOf(e);
+                        if (origIdx >= 0) {
+                          await _search.deleteHistoryEntry(_scope, origIdx);
+                          await _reloadActiveHistory();
+                        }
+                      },
+                    ),
+                    onTap: () {
+                      if (item != null) {
+                        _openSearchResult(item);
+                        return;
+                      }
+                      _searchCtrl.text = query;
+                      _onSearchChanged(query, role);
+                    },
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -244,7 +337,7 @@ class _HomeScreenState extends State<HomeScreen> {
       openedItemId: item.id,
     );
     if (!mounted || scope != _scope) return;
-    setState(() => _historyOpen = false);
+    setState(() => _activeHistoryTab = null);
     FocusScope.of(context).unfocus();
     final session = SupabaseAuthService.instance.currentSession;
     final activeKd =
@@ -260,6 +353,18 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       case SmartSearchDestinationType.calculator:
         switch (item.targetKey) {
+          case 'training_rates':
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => const SavedRatesManagerScreen(initialTabIndex: 0),
+              ),
+            );
+          case 'healing_rates':
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => const SavedRatesManagerScreen(initialTabIndex: 1),
+              ),
+            );
           case 'training':
             Navigator.of(context).push(
               MaterialPageRoute(
@@ -307,6 +412,20 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       case SmartSearchDestinationType.utilityScreen:
         switch (item.targetKey) {
+          case 'owner_pub_tbl':
+            final tblId = item.id.substring('owner_pub_'.length);
+            final found = OwnerDynamicTablesService.instance.publishedTables
+                .where((t) => t.id == tblId)
+                .firstOrNull;
+            if (found != null) {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => OwnerDynamicTableDetailScreen(table: found),
+                ),
+              );
+            }
+            return;
           case 'hero_detail':
             Navigator.push(
               context,
@@ -621,13 +740,14 @@ class _HomeScreenState extends State<HomeScreen> {
     required Color borderColor,
     required Color textMuted,
   }) {
+    final isRecentOpen = _activeHistoryTab == 'recent';
+    final isFrequentOpen = _activeHistoryTab == 'frequent';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TextField(
           key: const Key('home_smart_search_field'),
           controller: _searchCtrl,
-          onTap: _loadHistory,
           onSubmitted: (q) async {
             if (q.trim().isNotEmpty) {
               await _search.recordSearchInteraction(
@@ -654,11 +774,75 @@ class _HomeScreenState extends State<HomeScreen> {
                 : null,
           ),
         ),
-        if (_historyOpen &&
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const Key('home_recent_searches_btn'),
+                onPressed: () => _toggleHistoryTab('recent'),
+                icon: Icon(
+                  isRecentOpen ? Icons.expand_less : Icons.history,
+                  size: 16,
+                ),
+                label: const Text(
+                  'آخر عمليات البحث',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12),
+                ),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(44, 40),
+                  backgroundColor: isRecentOpen
+                      ? AppColors.lightPrimarySoft
+                      : cardBg,
+                  side: BorderSide(
+                    color: isRecentOpen
+                        ? AppColors.lightPrimaryActive
+                        : borderColor,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const Key('home_frequent_searches_btn'),
+                onPressed: () => _toggleHistoryTab('frequent'),
+                icon: Icon(
+                  isFrequentOpen ? Icons.expand_less : Icons.trending_up,
+                  size: 16,
+                ),
+                label: const Text(
+                  'الأكثر بحثًا',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12),
+                ),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(44, 40),
+                  backgroundColor: isFrequentOpen
+                      ? AppColors.lightPrimarySoft
+                      : cardBg,
+                  side: BorderSide(
+                    color: isFrequentOpen
+                        ? AppColors.lightPrimaryActive
+                        : borderColor,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (_activeHistoryTab != null &&
             _loadedScope == _scope &&
-            _history.isNotEmpty &&
             _searchCtrl.text.isEmpty)
-          _historyPanel(role),
+          _historyPanel(
+            role,
+            cardBg: cardBg,
+            borderColor: borderColor,
+            textMuted: textMuted,
+          ),
         if (_hasSearched) ...[
           const SizedBox(height: 8),
           Material(
@@ -723,17 +907,19 @@ class _HomeScreenState extends State<HomeScreen> {
     required Color textMuted,
   }) {
     final session = SupabaseAuthService.instance.currentSession;
-    final displayName = p.playerName.trim().isNotEmpty
-        ? p.playerName.trim()
-        : (session.email.isNotEmpty
-              ? session.email.split('@').first
-              : 'اللاعب');
+    final displayName = p.castleName.trim().isNotEmpty
+        ? p.castleName.trim()
+        : (p.playerName.trim().isNotEmpty
+              ? p.playerName.trim()
+              : (session.email.isNotEmpty
+                    ? session.email.split('@').first
+                    : 'اللاعب'));
     final uidText = p.playerUid.trim().isNotEmpty ? p.playerUid.trim() : '—';
-    final hasPrestige = p.prestigeLevel != null && p.prestigeLevel! > 0;
-    final levelLabel = hasPrestige ? 'الهيبة' : 'القلعة';
-    final levelValue = hasPrestige
-        ? '${p.prestigeLevel}'
-        : (p.castleLevel > 0 ? '${p.castleLevel}' : '—');
+    final hasPower = p.combatPower > 0 ||
+        (p.isInitialized && p.customFields['power_entered'] == true);
+    final powerText = hasPower
+        ? DecimalInputParser.formatWithSeparators(p.combatPower, maxDecimals: 3)
+        : '—';
 
     return Container(
       key: const Key('home_active_castle_card'),
@@ -751,7 +937,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const Icon(
                 Icons.person_outline,
                 color: AppColors.lightPrimary,
-                size: 20,
+                size: 18,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -781,7 +967,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             style: AppTheme.numericStyle(
                               context,
                               fontSize: 12,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ),
@@ -790,12 +976,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
-              if (widget.onNavigateTab != null)
-                TextButton(
-                  key: const Key('home_open_profile_btn'),
-                  onPressed: () => widget.onNavigateTab!(3),
-                  child: const Text('بياناتي', style: TextStyle(fontSize: 13)),
-                ),
             ],
           ),
           const Divider(height: 16),
@@ -812,8 +992,8 @@ class _HomeScreenState extends State<HomeScreen> {
               Expanded(
                 child: _buildStatPair(
                   context,
-                  label: levelLabel,
-                  value: levelValue,
+                  label: 'قوة القتال',
+                  value: powerText,
                   textMuted: textMuted,
                 ),
               ),
@@ -842,7 +1022,7 @@ class _HomeScreenState extends State<HomeScreen> {
             style: AppTheme.numericStyle(
               context,
               fontSize: 14,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w400,
             ),
           ),
         ),

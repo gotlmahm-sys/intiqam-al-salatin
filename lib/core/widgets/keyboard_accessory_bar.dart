@@ -371,43 +371,11 @@ class _KeyboardAwareFormScopeState extends State<KeyboardAwareFormScope> {
     }
   }
 
-  void _moveFocus(int delta) {
-    if (_focusedIndex < 0 || widget.fields.isEmpty) return;
-    final target = _focusedIndex + delta;
-    if (target >= 0 && target < widget.fields.length) {
-      widget.fields[target].focusNode.requestFocus();
-    }
-  }
-
-  void _clearFocused() {
-    if (_focusedIndex < 0 || _focusedIndex >= widget.fields.length) return;
-    final entry = widget.fields[_focusedIndex];
-    entry.controller.clear();
-    entry.onCleared?.call();
-  }
-
-  void _done() {
-    FocusScope.of(context).unfocus();
-    widget.onDoneCallback?.call();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final hasFocus = _focusedIndex >= 0 && _focusedIndex < widget.fields.length;
-    return Column(
-      children: [
-        Expanded(child: widget.child),
-        if (hasFocus)
-          KeyboardAccessoryBar(
-            onPrevious: _focusedIndex > 0 ? () => _moveFocus(-1) : null,
-            onNext: _focusedIndex < widget.fields.length - 1
-                ? () => _moveFocus(1)
-                : null,
-            onClear: _clearFocused,
-            onDone: _done,
-          ),
-      ],
-    );
+    // تمت إزالة شريط الأدوات المخصص (تم / التالي / مسح) بالكامل بناءً على مراجعة المستخدم
+    // مع الإبقاء على وظائف لوحة مفاتيح الجهاز الأصلية دون أي تعطيل.
+    return widget.child;
   }
 }
 
@@ -487,10 +455,10 @@ class _UnifiedDecimalFieldState extends State<UnifiedDecimalField> {
           formatThousands: widget.formatThousands,
         ),
       ],
-      onChanged: _handleChanged,
+      onChanged: _handleChanged,textInputAction:TextInputAction.done,
       style: TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w700,
+        fontSize: 14,
+        fontWeight: FontWeight.normal,
         fontFeatures: const [FontFeature.tabularFigures()],
         color: isDark ? AppColors.darkNumericText : AppColors.lightNumericText,
       ),

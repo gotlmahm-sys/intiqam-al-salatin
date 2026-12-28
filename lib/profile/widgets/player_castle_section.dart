@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/services/supabase_auth_service.dart';
 import '../../core/widgets/keyboard_accessory_bar.dart';
@@ -10,13 +10,31 @@ import '../../rbac/models/rbac_models.dart';
 import '../../theme.dart';
 import '../models/player_profile.dart';
 import '../services/player_profile_repository.dart';
+import 'unified_tab_display_settings.dart';
 
-/// قسم القلعة المنظم في بطاقات واضحة:
-/// 1. الهوية والمملكة (اسم القلعة، UID، رقم المملكة، اسم التحالف، خط القلعة، Power عشري)
-/// 2. المستويات والهيبة (مستوى القلعة 1–30 أو هيبة 1–10، المجد 1–70، الأمير 1–110 + شارة ماكس)
-/// 3. درع الحماية ومضاد التجسس (أيام/ساعات/دقائق/ثوانٍ + قائمة ترتيب المملكة حسب الأقرب للانتهاء)
-/// 4. قائد المملكة وأعضاء المملكة مصنّفين حسب أدوارهم
-/// 5. السمات والوحوش
+/// تعريف مركزي لأنواع المسيرات بمعرفات ثابتة
+class MarchTypeDefinition {
+  final String id;
+  final String label;
+  final bool isCore;
+
+  const MarchTypeDefinition({
+    required this.id,
+    required this.label,
+    this.isCore = false,
+  });
+}
+
+const List<MarchTypeDefinition> kDefaultMarchTypes = [
+  MarchTypeDefinition(id: 'pct_25', label: '25%', isCore: true),
+  MarchTypeDefinition(id: 'pct_50', label: '50%', isCore: true),
+  MarchTypeDefinition(id: 'cloud', label: 'سحاب'),
+  MarchTypeDefinition(id: 'legendary', label: 'أسطوري'),
+  MarchTypeDefinition(id: 'mystic_desert', label: 'صحراء غامضة'),
+  MarchTypeDefinition(id: 'pyramid', label: 'هرم'),
+];
+
+/// قسم القلعة الموحد (معاد تنظيمه وفق مراجعة المستخدم المباشرة)
 class PlayerCastleSection extends StatefulWidget {
   final PlayerProfile profile;
   final ValueChanged<PlayerProfile> onSave;
@@ -36,67 +54,129 @@ class PlayerCastleSection extends StatefulWidget {
 }
 
 class _PlayerCastleSectionState extends State<PlayerCastleSection> {
+  // ===== 1. البيانات الأساسية =====
   late final TextEditingController _castleNameCtrl;
   late final TextEditingController _uidCtrl;
   late final TextEditingController _kingdomNumCtrl;
   late final TextEditingController _allianceCtrl;
   late final TextEditingController _powerCtrl;
-  late final TextEditingController _castleLevelCtrl;
-  late final TextEditingController _prestigeCtrl;
-  late final TextEditingController _gloryCtrl;
-  late final TextEditingController _princeCtrl;
-  late final TextEditingController _oldMonsterCtrl;
-  late final TextEditingController _newMonsterCtrl;
-  late final TextEditingController _oldTitanCtrl;
-  late final TextEditingController _newTitanCtrl;
-  late final TextEditingController _infAttrCtrl;
-  late final TextEditingController _archAttrCtrl;
-  late final TextEditingController _cavAttrCtrl;
-  late final TextEditingController _tempNameCtrl;
-  late final TextEditingController _allianceLeaderCtrl;
-  late final TextEditingController _rallyCapCtrl;
-  late final TextEditingController _reinfCapCtrl;
-  late final TextEditingController _superTypeCtrl;
-  late final TextEditingController _eagleLevelCtrl;
-  late final TextEditingController _buildingGloryCtrl;
-  late final TextEditingController _shrineInfoCtrl;
-
-  // درع الحماية ومضاد التجسس (أيام / ساعات / دقائق / ثوانٍ)
-  late final TextEditingController _shieldDaysCtrl;
-  late final TextEditingController _shieldHoursCtrl;
-  late final TextEditingController _shieldMinsCtrl;
-  late final TextEditingController _shieldSecsCtrl;
-  late final TextEditingController _antiSpyDaysCtrl;
-  late final TextEditingController _antiSpyHoursCtrl;
-  late final TextEditingController _antiSpyMinsCtrl;
-  late final TextEditingController _antiSpySecsCtrl;
-
-  int _shieldAlertMinutes = 30;
-  int _antiSpyAlertMinutes = 30;
-  Timer? _countdownTimer;
-  bool _hasUnsavedChanges = false;
-  bool _isPopulating = false;
-
-  late final FocusNode _castleNameFocus;
-  late final FocusNode _uidFocus;
-  late String _castleLine;
-  late bool _isPrestigeSelected;
-  late bool _isEditMode;
-
-  CoordinatorLevelBounds _bounds = const CoordinatorLevelBounds(
-    maxCastleLevel: 30,
-    maxPrestigeLevel: 10,
-    maxGloryLevel: 70,
-    maxPrinceLevel: 110,
-  );
-  List<Map<String, dynamic>> _kingdomMembers = const [];
+  bool _powerUnitIsBillion = false;
+  String _castleLine = '';
   String? _uidWarning;
+  bool _basicDirty = false;
 
-  static const _lineOptions = <MapEntry<String, String>>[
-    MapEntry('archers', 'رماة'),
-    MapEntry('infantry', 'مشاة'),
-    MapEntry('dual', 'خطين'),
+  // ===== 2. معلومات القلعة =====
+  int? _prestigeLevel; // 1..10 (هيبة 1 .. هيبة 10 ماكس)
+  int? _gloryLevel; // 1..70 (70 ماكس)
+  int? _princeLevel; // 1..110
+  int? _oldTitanLevel; // 1..350
+  int? _newTitanLevel; // 1..350 (مع حفظ القيم القديمة إن كانت أعلى)
+  int? _infTrait; // 0..5
+  int? _archTrait; // 0..5
+  int? _cavTrait; // 0..5
+  late final TextEditingController _eagleStarCtrl;
+  late final TextEditingController _eagleLevelCtrl;
+
+  // ===== 3. حجم الفيالق (6 صفوف رأسية + مضاعف مشترك) =====
+  int _legionMultiplier = 1; // 1 | 1000 | 100000
+  static const List<String> _legionFieldKeys = [
+    'legion_no_super',
+    'legion_super',
+    'legion_super_decor',
+    'rally_no_super',
+    'rally_super',
+    'rally_super_decor',
   ];
+  static const Map<String, String> _legionFieldLabels = {
+    'legion_no_super': 'حجم الفيالق بدون سوبر',
+    'legion_super': 'حجم الفيالق بسوبر',
+    'legion_super_decor': 'حجم الفيالق بسوبر وزينات',
+    'rally_no_super': 'حجم الحشد بدون سوبر',
+    'rally_super': 'حجم الحشد بسوبر',
+    'rally_super_decor': 'حجم الحشد بسوبر وزينات',
+  };
+  final Map<String, TextEditingController> _legionCtrls = {};
+  final Map<String, FocusNode> _legionFocusNodes = {};
+  final Map<String, double?> _legionRawValues = {};
+  final Set<String> _legionEditedSinceFocus = {};
+
+  // ===== 4. عدد المسيرات =====
+  bool _showExtraMarches = false;
+  final Map<String, TextEditingController> _marchCtrls = {};
+  final List<MarchTypeDefinition> _marchTypes = List.from(kDefaultMarchTypes);
+
+  // ===== 5. درع الحماية ومضاد التجسس =====
+  Timer? _liveCountdownTimer;
+  int _shieldAlertMinutes = 0;
+  int _antiSpyAlertMinutes = 0;
+
+  // ===== 6. أعضاء المملكة =====
+  List<Map<String, dynamic>> _kingdomMembers = const [];
+  CoordinatorLevelBounds _bounds = const CoordinatorLevelBounds();
+
+  // ===== حالة الفتح والإغلاق للأقسام =====
+  bool _basicOpen = true;
+  bool _infoOpen = true;
+  bool _legionOpen = true;
+  bool _marchCountOpen = true;
+  bool _shieldOpen = true;
+  bool _antiSpyOpen = true;
+  bool _membersOpen = false;
+  bool _contentDirty = false;
+
+  static const List<DisplaySectionSpec> _castleDisplaySections = [
+    DisplaySectionSpec(key: 'basic', label: 'البيانات الأساسية'),
+    DisplaySectionSpec(
+      key: 'info',
+      label: 'معلومات القلعة',
+      fields: [
+        DisplayFieldSpec(key: 'prestige', label: 'مستوى القلعة'),
+        DisplayFieldSpec(key: 'glory', label: 'مجد القلعة'),
+        DisplayFieldSpec(key: 'prince', label: 'مستوى الأمير'),
+        DisplayFieldSpec(key: 'old_titan', label: 'المارد القديم'),
+        DisplayFieldSpec(key: 'new_titan', label: 'المارد الجديد'),
+        DisplayFieldSpec(key: 'traits', label: 'عدد الخاصيات'),
+        DisplayFieldSpec(key: 'eagle', label: 'مستوى النسر'),
+      ],
+    ),
+    DisplaySectionSpec(
+      key: 'legion',
+      label: 'حجم الفيالق',
+      fields: [
+        DisplayFieldSpec(key: 'legion_no_super', label: 'حجم الفيالق بدون سوبر'),
+        DisplayFieldSpec(key: 'legion_super', label: 'حجم الفيالق بسوبر'),
+        DisplayFieldSpec(
+          key: 'legion_super_decor',
+          label: 'حجم الفيالق بسوبر وزينات',
+        ),
+        DisplayFieldSpec(key: 'rally_no_super', label: 'حجم الحشد بدون سوبر'),
+        DisplayFieldSpec(key: 'rally_super', label: 'حجم الحشد بسوبر'),
+        DisplayFieldSpec(
+          key: 'rally_super_decor',
+          label: 'حجم الحشد بسوبر وزينات',
+        ),
+      ],
+    ),
+    DisplaySectionSpec(
+      key: 'march_count',
+      label: 'عدد المسيرات',
+      fields: [
+        DisplayFieldSpec(key: 'march_pct_25', label: '25%'),
+        DisplayFieldSpec(key: 'march_pct_50', label: '50%'),
+        DisplayFieldSpec(key: 'march_cloud', label: 'سحاب'),
+        DisplayFieldSpec(key: 'march_legendary', label: 'أسطوري'),
+        DisplayFieldSpec(key: 'march_mystic_desert', label: 'صحراء غامضة'),
+        DisplayFieldSpec(key: 'march_pyramid', label: 'هرم'),
+      ],
+    ),
+    DisplaySectionSpec(key: 'shield', label: 'درع الحماية'),
+    DisplaySectionSpec(key: 'antispy', label: 'مضاد التجسس'),
+    DisplaySectionSpec(key: 'members', label: 'قائد المملكة وأعضاء المملكة'),
+  ];
+
+  TabDisplayConfig _tabConfig = TabDisplayConfig(
+    sectionOrder: _castleDisplaySections.map((s) => s.key).toList(),
+  );
 
   bool get _isKingdomOwner {
     final activeRole = ActiveKingdomService.instance.activeRole;
@@ -113,156 +193,223 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
     _kingdomNumCtrl = TextEditingController();
     _allianceCtrl = TextEditingController();
     _powerCtrl = TextEditingController();
-    _castleLevelCtrl = TextEditingController();
-    _prestigeCtrl = TextEditingController();
-    _gloryCtrl = TextEditingController();
-    _princeCtrl = TextEditingController();
-    _oldMonsterCtrl = TextEditingController();
-    _newMonsterCtrl = TextEditingController();
-    _oldTitanCtrl = TextEditingController();
-    _newTitanCtrl = TextEditingController();
-    _infAttrCtrl = TextEditingController();
-    _archAttrCtrl = TextEditingController();
-    _cavAttrCtrl = TextEditingController();
-    _tempNameCtrl = TextEditingController();
-    _allianceLeaderCtrl = TextEditingController();
-    _rallyCapCtrl = TextEditingController();
-    _reinfCapCtrl = TextEditingController();
-    _superTypeCtrl = TextEditingController();
+    _eagleStarCtrl = TextEditingController();
     _eagleLevelCtrl = TextEditingController();
-    _buildingGloryCtrl = TextEditingController();
-    _shrineInfoCtrl = TextEditingController();
 
-    _shieldDaysCtrl = TextEditingController();
-    _shieldHoursCtrl = TextEditingController();
-    _shieldMinsCtrl = TextEditingController();
-    _shieldSecsCtrl = TextEditingController();
-    _antiSpyDaysCtrl = TextEditingController();
-    _antiSpyHoursCtrl = TextEditingController();
-    _antiSpyMinsCtrl = TextEditingController();
-    _antiSpySecsCtrl = TextEditingController();
+    for (final key in _legionFieldKeys) {
+      final ctrl = TextEditingController();
+      final node = FocusNode();
+      node.addListener(() {
+        if (!node.hasFocus && _legionEditedSinceFocus.contains(key)) {
+          _applyLegionMultiplierOnBlur(key);
+        }
+      });
+      _legionCtrls[key] = ctrl;
+      _legionFocusNodes[key] = node;
+    }
 
-    _castleNameFocus = FocusNode();
-    _uidFocus = FocusNode();
-
-    for (final ctrl in [
-      _castleNameCtrl,
-      _uidCtrl,
-      _kingdomNumCtrl,
-      _allianceCtrl,
-      _powerCtrl,
-      _castleLevelCtrl,
-      _prestigeCtrl,
-      _gloryCtrl,
-      _princeCtrl,
-      _oldMonsterCtrl,
-      _newMonsterCtrl,
-      _oldTitanCtrl,
-      _newTitanCtrl,
-      _infAttrCtrl,
-      _archAttrCtrl,
-      _cavAttrCtrl,
-      _tempNameCtrl,
-      _allianceLeaderCtrl,
-      _rallyCapCtrl,
-      _reinfCapCtrl,
-      _superTypeCtrl,
-      _eagleLevelCtrl,
-      _buildingGloryCtrl,
-      _shrineInfoCtrl,
-      _shieldDaysCtrl,
-      _shieldHoursCtrl,
-      _shieldMinsCtrl,
-      _shieldSecsCtrl,
-      _antiSpyDaysCtrl,
-      _antiSpyHoursCtrl,
-      _antiSpyMinsCtrl,
-      _antiSpySecsCtrl,
-    ]) {
-      ctrl.addListener(_markDirty);
+    for (final t in _marchTypes) {
+      _marchCtrls[t.id] = TextEditingController();
     }
 
     _populateControllers();
+    _loadVisibilitySettings();
     _loadBoundsAndMembers();
-    _startCountdownTimerIfNeeded();
+    _startAutoCountdownTimer();
   }
 
-  void _markDirty() {
-    if (_isPopulating || !_isEditMode || _hasUnsavedChanges) return;
-    setState(() => _hasUnsavedChanges = true);
-  }
-
-  void _startCountdownTimerIfNeeded() {
-    _countdownTimer?.cancel();
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+  void _startAutoCountdownTimer() {
+    _liveCountdownTimer?.cancel();
+    _liveCountdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
-      final p = widget.profile;
-      if (p.peaceShieldExpiresAt != null || p.antiSpyExpiresAt != null) {
+      if (widget.profile.peaceShieldExpiresAt != null ||
+          widget.profile.antiSpyExpiresAt != null) {
         setState(() {});
       }
     });
   }
 
+  @override
+  void didUpdateWidget(covariant PlayerCastleSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.profile.id != widget.profile.id ||
+        oldWidget.profile.updatedAt != widget.profile.updatedAt) {
+      _populateControllers();
+      _loadVisibilitySettings();
+    }
+  }
+
+  @override
+  void dispose() {
+    _liveCountdownTimer?.cancel();
+    _castleNameCtrl.dispose();
+    _uidCtrl.dispose();
+    _kingdomNumCtrl.dispose();
+    _allianceCtrl.dispose();
+    _powerCtrl.dispose();
+    _eagleStarCtrl.dispose();
+    _eagleLevelCtrl.dispose();
+    for (final c in _legionCtrls.values) {
+      c.dispose();
+    }
+    for (final n in _legionFocusNodes.values) {
+      n.dispose();
+    }
+    for (final c in _marchCtrls.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
   void _populateControllers() {
-    _isPopulating = true;
     final p = widget.profile;
     final init = p.isInitialized;
     final cf = p.customFields;
+
     _castleNameCtrl.text = init ? p.castleName : '';
     _uidCtrl.text = p.playerUid;
     _kingdomNumCtrl.text = init && p.kingdomNumber > 0
         ? '${p.kingdomNumber}'
         : '';
     _allianceCtrl.text = p.allianceTag;
-    _powerCtrl.text = init && p.combatPower > 0 ? '${p.combatPower}' : '';
-    _isPrestigeSelected = p.prestigeLevel != null && p.prestigeLevel! > 0;
-    _castleLevelCtrl.text = init && !_isPrestigeSelected && p.castleLevel > 0
-        ? '${p.castleLevel}'
-        : '';
-    _prestigeCtrl.text = init && _isPrestigeSelected
-        ? '${p.prestigeLevel}'
-        : '';
-    _gloryCtrl.text = init && p.gloryLevel > 0 ? '${p.gloryLevel}' : '';
-    _princeCtrl.text = init && p.princeLevel > 0 ? '${p.princeLevel}' : '';
-    _oldMonsterCtrl.text = init && p.oldMonsterLevel > 0
-        ? '${p.oldMonsterLevel}'
-        : '';
-    _newMonsterCtrl.text = init && p.newMonsterLevel > 0
-        ? '${p.newMonsterLevel}'
-        : '';
-    _oldTitanCtrl.text = init && p.oldTitanLevel > 0
-        ? '${p.oldTitanLevel}'
-        : '';
-    _newTitanCtrl.text = init && p.newTitanLevel > 0
-        ? '${p.newTitanLevel}'
-        : '';
-    _infAttrCtrl.text = init && p.infantryAttributeAttack > 0
-        ? '${p.infantryAttributeAttack.toInt()}'
-        : '';
-    _archAttrCtrl.text = init && p.archersAttributeAttack > 0
-        ? '${p.archersAttributeAttack.toInt()}'
-        : '';
-    _cavAttrCtrl.text = init && p.cavalryAttributeAttack > 0
-        ? '${p.cavalryAttributeAttack.toInt()}'
-        : '';
 
-    _tempNameCtrl.text = cf['temporary_name']?.toString() ?? '';
-    _allianceLeaderCtrl.text = cf['alliance_leader']?.toString() ?? '';
-    _rallyCapCtrl.text = cf['rally_capacity']?.toString() ?? '';
-    _reinfCapCtrl.text = cf['reinforcement_capacity']?.toString() ?? '';
-    _superTypeCtrl.text = cf['super_type']?.toString() ?? '';
-    _eagleLevelCtrl.text = cf['eagle_level']?.toString() ?? '';
-    _buildingGloryCtrl.text = cf['building_glory']?.toString() ?? '';
-    _shrineInfoCtrl.text = cf['shrine_info']?.toString() ?? '';
-    _shieldAlertMinutes =
-        int.tryParse(cf['shield_alert_minutes']?.toString() ?? '') ?? 30;
-    _antiSpyAlertMinutes =
-        int.tryParse(cf['antispy_alert_minutes']?.toString() ?? '') ?? 30;
-
+    final hasPower = init && (p.combatPower > 0 || cf['power_entered'] == true);
+    if (hasPower) {
+      _powerUnitIsBillion = p.combatPower >= 1000000000;
+      final divisor = _powerUnitIsBillion ? 1000000000.0 : 1000000.0;
+      final scaled = p.combatPower >= 10000
+          ? p.combatPower / divisor
+          : p.combatPower;
+      _powerCtrl.text = _formatCleanDecimal(scaled);
+    } else {
+      _powerUnitIsBillion = false;
+      _powerCtrl.text = '';
+    }
     _castleLine = p.castleLine;
-    _isEditMode = !p.isInitialized;
-    _hasUnsavedChanges = false;
-    _isPopulating = false;
+
+    _prestigeLevel = (init && p.prestigeLevel != null && p.prestigeLevel! > 0)
+        ? p.prestigeLevel
+        : null;
+    _gloryLevel = (init && p.gloryLevel > 0) ? p.gloryLevel : null;
+    _princeLevel = (init && p.princeLevel > 0) ? p.princeLevel : null;
+    _oldTitanLevel = (init && p.oldTitanLevel > 0) ? p.oldTitanLevel : null;
+    _newTitanLevel = (init && p.newTitanLevel > 0) ? p.newTitanLevel : null;
+
+    // عدد الخاصيات: التفريق بين الصفر والقيمة المفقودة
+    final traitsMap = cf['traits_nullable'] is Map
+        ? Map<String, dynamic>.from(cf['traits_nullable'] as Map)
+        : null;
+    if (traitsMap != null) {
+      _infTrait = traitsMap['inf'] is num
+          ? (traitsMap['inf'] as num).toInt()
+          : null;
+      _archTrait = traitsMap['arch'] is num
+          ? (traitsMap['arch'] as num).toInt()
+          : null;
+      _cavTrait = traitsMap['cav'] is num
+          ? (traitsMap['cav'] as num).toInt()
+          : null;
+    } else if (init && cf['traits_entered'] == true) {
+      _infTrait = p.infantryAttributeAttack.toInt();
+      _archTrait = p.archersAttributeAttack.toInt();
+      _cavTrait = p.cavalryAttributeAttack.toInt();
+    } else {
+      _infTrait = null;
+      _archTrait = null;
+      _cavTrait = null;
+    }
+
+    _eagleStarCtrl.text = cf['eagle_star']?.toString() ?? '';
+    _eagleLevelCtrl.text = cf['eagle_level']?.toString() ?? '';
+
+    // حجم الفيالق والحشد (مصدر وحيد)
+    final legionSizes = cf['legion_rally_sizes'] is Map
+        ? Map<String, dynamic>.from(cf['legion_rally_sizes'] as Map)
+        : const <String, dynamic>{};
+    for (final key in _legionFieldKeys) {
+      final raw = legionSizes[key];
+      final val = raw is num
+          ? raw.toDouble()
+          : double.tryParse(raw?.toString() ?? '');
+      _legionRawValues[key] = val;
+      _legionCtrls[key]!.text = val != null
+          ? DecimalInputParser.formatWithSeparators(val, maxDecimals: 2)
+          : '';
+    }
+    _legionEditedSinceFocus.clear();
+
+    // عدد المسيرات
+    final marchCounts = cf['march_counts_v2'] is Map
+        ? Map<String, dynamic>.from(cf['march_counts_v2'] as Map)
+        : const <String, dynamic>{};
+    final legacyMarch = cf['march_counts'] is Map
+        ? Map<String, dynamic>.from(cf['march_counts'] as Map)
+        : const <String, dynamic>{};
+
+    for (final t in _marchTypes) {
+      dynamic raw = marchCounts[t.id];
+      if (raw == null && t.id == 'pct_25') raw = legacyMarch['pct_25'];
+      if (raw == null && t.id == 'pct_50') raw = legacyMarch['pct_50'];
+      final val = raw is num ? raw.toInt() : int.tryParse(raw?.toString() ?? '');
+      _marchCtrls[t.id]?.text = val != null ? '$val' : '';
+    }
+
+    _shieldAlertMinutes =
+        int.tryParse(cf['shield_alert_minutes']?.toString() ?? '') ?? 0;
+    _antiSpyAlertMinutes =
+        int.tryParse(cf['antispy_alert_minutes']?.toString() ?? '') ?? 0;
+
+    _basicDirty = false;
+    _contentDirty = false;
+  }
+
+  void _applyLegionMultiplierOnBlur(String key) {
+    _legionEditedSinceFocus.remove(key);
+    final ctrl = _legionCtrls[key]!;
+    final rawText = ctrl.text.trim();
+    if (rawText.isEmpty) {
+      _legionRawValues[key] = null;
+      return;
+    }
+    final parsed = DecimalInputParser.parse(rawText);
+    if (parsed == null) return;
+    final finalValue = parsed * _legionMultiplier;
+    _legionRawValues[key] = finalValue;
+    ctrl.text = DecimalInputParser.formatWithSeparators(
+      finalValue,
+      maxDecimals: 2,
+    );
+    setState(() => _contentDirty = true);
+  }
+
+  String _formatCleanDecimal(double v) {
+    if ((v - v.roundToDouble()).abs() < 1e-6) {
+      return v.round().toString();
+    }
+    return v.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+
+  Future<void> _loadVisibilitySettings() async {
+    try {
+      final cfg = await TabDisplaySettingsService.instance.loadConfig(
+        tabKey: 'castle',
+        defaultOrder: _castleDisplaySections.map((s) => s.key).toList(),
+      );
+      if (mounted) setState(() => _tabConfig = cfg);
+    } catch (_) {}
+  }
+
+  Future<void> _openTopCastleSettings() async {
+    final next = await showUnifiedTabDisplaySettingsDialog(
+      context: context,
+      tabKey: 'castle',
+      tabTitle: 'القلعة',
+      sections: _castleDisplaySections,
+      currentConfig: _tabConfig,
+    );
+    if (next != null && mounted) {
+      setState(() => _tabConfig = next);
+    }
   }
 
   Future<void> _loadBoundsAndMembers() async {
@@ -281,77 +428,20 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
     } catch (_) {}
   }
 
-  @override
-  void didUpdateWidget(covariant PlayerCastleSection oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.profile.id != widget.profile.id ||
-        oldWidget.profile.updatedAt != widget.profile.updatedAt) {
-      _populateControllers();
-    }
-  }
+  Future<void> _saveBasicSection() async {
+    if (!_basicDirty || widget.isSaving) return;
 
-  @override
-  void dispose() {
-    _countdownTimer?.cancel();
-    _castleNameCtrl.dispose();
-    _uidCtrl.dispose();
-    _kingdomNumCtrl.dispose();
-    _allianceCtrl.dispose();
-    _powerCtrl.dispose();
-    _castleLevelCtrl.dispose();
-    _prestigeCtrl.dispose();
-    _gloryCtrl.dispose();
-    _princeCtrl.dispose();
-    _oldMonsterCtrl.dispose();
-    _newMonsterCtrl.dispose();
-    _oldTitanCtrl.dispose();
-    _newTitanCtrl.dispose();
-    _infAttrCtrl.dispose();
-    _archAttrCtrl.dispose();
-    _cavAttrCtrl.dispose();
-    _tempNameCtrl.dispose();
-    _allianceLeaderCtrl.dispose();
-    _rallyCapCtrl.dispose();
-    _reinfCapCtrl.dispose();
-    _superTypeCtrl.dispose();
-    _eagleLevelCtrl.dispose();
-    _buildingGloryCtrl.dispose();
-    _shrineInfoCtrl.dispose();
-    _shieldDaysCtrl.dispose();
-    _shieldHoursCtrl.dispose();
-    _shieldMinsCtrl.dispose();
-    _shieldSecsCtrl.dispose();
-    _antiSpyDaysCtrl.dispose();
-    _antiSpyHoursCtrl.dispose();
-    _antiSpyMinsCtrl.dispose();
-    _antiSpySecsCtrl.dispose();
-    _castleNameFocus.dispose();
-    _uidFocus.dispose();
-    super.dispose();
-  }
-
-  DateTime? _computeExpiryFromInputs({
-    required TextEditingController daysCtrl,
-    required TextEditingController hoursCtrl,
-    required TextEditingController minsCtrl,
-    required TextEditingController secsCtrl,
-    required DateTime? existing,
-  }) {
-    final d = int.tryParse(daysCtrl.text.trim()) ?? 0;
-    final h = int.tryParse(hoursCtrl.text.trim()) ?? 0;
-    final m = int.tryParse(minsCtrl.text.trim()) ?? 0;
-    final s = int.tryParse(secsCtrl.text.trim()) ?? 0;
-    if (d == 0 && h == 0 && m == 0 && s == 0) {
-      return existing;
-    }
-    return DateTime.now().toUtc().add(
-      Duration(days: d, hours: h, minutes: m, seconds: s),
-    );
-  }
-
-  Future<void> _handleSave() async {
     final activeKingdom = ActiveKingdomService.instance;
     final parsedKingdom = int.tryParse(_kingdomNumCtrl.text.trim());
+    if (_isKingdomOwner &&
+        _kingdomNumCtrl.text.trim().isNotEmpty &&
+        (parsedKingdom == null || parsedKingdom < 100 || parsedKingdom > 999)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('رقم المملكة يجب أن يكون من ثلاثة أرقام.')),
+      );
+      return;
+    }
+
     final resolvedKingdom = _isKingdomOwner && parsedKingdom != null
         ? parsedKingdom
         : (activeKingdom.activeKingdomNumber ?? widget.profile.kingdomNumber);
@@ -365,8 +455,7 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                claim.errorMessage ??
-                    'UID مكرر — تم تعليقه وإشعار مالك النظام.',
+                claim.errorMessage ?? 'UID مكرر — تم تعليقه وإشعار مالك النظام.',
               ),
             ),
           );
@@ -375,120 +464,39 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
       }
     }
 
-    final castleLvl = _isPrestigeSelected
-        ? _bounds.maxCastleLevel
-        : (int.tryParse(_castleLevelCtrl.text.trim()) ?? 1)
-            .clamp(1, _bounds.maxCastleLevel);
-    final prestigeLvl = _isPrestigeSelected
-        ? (int.tryParse(_prestigeCtrl.text.trim()) ?? 1)
-            .clamp(1, _bounds.maxPrestigeLevel)
-        : null;
-    final glory = (int.tryParse(_gloryCtrl.text.trim()) ?? 1)
-        .clamp(1, _bounds.maxGloryLevel);
-    final prince = (int.tryParse(_princeCtrl.text.trim()) ?? 1)
-        .clamp(1, _bounds.maxPrinceLevel);
-    final power =
-        double.tryParse(_powerCtrl.text.trim().replaceAll(',', '.')) ??
-        widget.profile.combatPower;
-    final oldM = (int.tryParse(_oldMonsterCtrl.text.trim()) ?? 1).clamp(1, 350);
-    final newM = (int.tryParse(_newMonsterCtrl.text.trim()) ?? 1).clamp(1, 450);
-    final oldTitan = (int.tryParse(_oldTitanCtrl.text.trim()) ?? 1).clamp(
-      1,
-      _bounds.maxOldTitanLevel,
-    );
-    final newTitan = (int.tryParse(_newTitanCtrl.text.trim()) ?? 1).clamp(
-      1,
-      _bounds.maxNewTitanLevel,
-    );
-    final infA = (double.tryParse(_infAttrCtrl.text.trim()) ?? 0).clamp(
-      0.0,
-      5.0,
-    );
-    final archA = (double.tryParse(_archAttrCtrl.text.trim()) ?? 0).clamp(
-      0.0,
-      5.0,
-    );
-    final cavA = (double.tryParse(_cavAttrCtrl.text.trim()) ?? 0).clamp(
-      0.0,
-      5.0,
-    );
-
-    final shieldExpiry = _computeExpiryFromInputs(
-      daysCtrl: _shieldDaysCtrl,
-      hoursCtrl: _shieldHoursCtrl,
-      minsCtrl: _shieldMinsCtrl,
-      secsCtrl: _shieldSecsCtrl,
-      existing: widget.profile.peaceShieldExpiresAt,
-    );
-    final antiSpyExpiry = _computeExpiryFromInputs(
-      daysCtrl: _antiSpyDaysCtrl,
-      hoursCtrl: _antiSpyHoursCtrl,
-      minsCtrl: _antiSpyMinsCtrl,
-      secsCtrl: _antiSpySecsCtrl,
-      existing: widget.profile.antiSpyExpiresAt,
-    );
-
-    final internalId = widget.profile.internalPlayerId.isNotEmpty
-        ? widget.profile.internalPlayerId
-        : widget.profile.id;
-
     final nextCustom = Map<String, dynamic>.from(widget.profile.customFields);
-    void setOrRemove(String key, String val) {
-      final t = val.trim();
-      if (t.isEmpty) {
-        nextCustom.remove(key);
-      } else {
-        nextCustom[key] = t;
+    double nextPower = widget.profile.combatPower;
+    if (_powerCtrl.text.trim().isEmpty) {
+      nextPower = 0.0;
+      nextCustom.remove('power_entered');
+    } else {
+      final rawPower = DecimalInputParser.parse(_powerCtrl.text);
+      if (rawPower == null || rawPower < 0) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('أدخل قيمة صالحة لقوة القتال.')),
+          );
+        }
+        return;
       }
-    }
-
-    setOrRemove('temporary_name', _tempNameCtrl.text);
-    setOrRemove('alliance_leader', _allianceLeaderCtrl.text);
-    setOrRemove('rally_capacity', _rallyCapCtrl.text);
-    setOrRemove('reinforcement_capacity', _reinfCapCtrl.text);
-    setOrRemove('super_type', _superTypeCtrl.text);
-    setOrRemove('eagle_level', _eagleLevelCtrl.text);
-    setOrRemove('building_glory', _buildingGloryCtrl.text);
-    setOrRemove('shrine_info', _shrineInfoCtrl.text);
-    nextCustom['shield_alert_minutes'] = _shieldAlertMinutes;
-    nextCustom['antispy_alert_minutes'] = _antiSpyAlertMinutes;
-    if (shieldExpiry != null &&
-        shieldExpiry != widget.profile.peaceShieldExpiresAt) {
-      nextCustom['shield_started_at_utc'] = DateTime.now()
-          .toUtc()
-          .toIso8601String();
-    }
-    if (antiSpyExpiry != null &&
-        antiSpyExpiry != widget.profile.antiSpyExpiresAt) {
-      nextCustom['antispy_started_at_utc'] = DateTime.now()
-          .toUtc()
-          .toIso8601String();
+      final factor = _powerUnitIsBillion ? 1000000000.0 : 1000000.0;
+      nextPower = rawPower * factor;
+      nextCustom['power_entered'] = true;
     }
 
     final updated = widget.profile.copyWith(
-      internalPlayerId: internalId,
+      internalPlayerId: widget.profile.internalPlayerId.isNotEmpty
+          ? widget.profile.internalPlayerId
+          : widget.profile.id,
       castleName: _castleNameCtrl.text.trim(),
+      playerName: _castleNameCtrl.text.trim(),
       playerUid: uidText,
       kingdomNumber: resolvedKingdom,
       allianceTag: _isKingdomOwner
           ? _allianceCtrl.text.trim()
           : widget.profile.allianceTag,
       castleLine: _castleLine,
-      castleLevel: castleLvl,
-      prestigeLevel: prestigeLvl,
-      clearPrestigeLevel: !_isPrestigeSelected,
-      gloryLevel: glory,
-      princeLevel: prince,
-      combatPower: power,
-      oldMonsterLevel: oldM,
-      newMonsterLevel: newM,
-      oldTitanLevel: oldTitan,
-      newTitanLevel: newTitan,
-      infantryAttributeAttack: infA,
-      archersAttributeAttack: archA,
-      cavalryAttributeAttack: cavA,
-      peaceShieldExpiresAt: shieldExpiry,
-      antiSpyExpiresAt: antiSpyExpiry,
+      combatPower: nextPower,
       customFields: nextCustom,
       isInitialized: true,
       updatedAt: DateTime.now(),
@@ -497,49 +505,1125 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
     if (mounted) {
       setState(() {
         _uidWarning = null;
-        _isEditMode = false;
-        _hasUnsavedChanges = false;
+        _basicDirty = false;
       });
     }
   }
 
-  Future<void> _handleCancelEdit() async {
-    if (_hasUnsavedChanges) {
-      final discard = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('تعديلات غير محفوظة'),
-          content: const Text(
-            'لديك تعديلات غير محفوظة في بيانات القلعة. هل تريد تجاهلها والعودة إلى وضع العرض؟',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('البقاء للتعديل'),
+  void _saveCastleContent() {
+    if (!_contentDirty || widget.isSaving) return;
+
+    // تطبيق المضاعف على أي حقل تم تعديله ولم يفقد التركيز بعد
+    for (final key in List<String>.from(_legionEditedSinceFocus)) {
+      _applyLegionMultiplierOnBlur(key);
+    }
+
+    final nextCustom = Map<String, dynamic>.from(widget.profile.customFields);
+
+    // حفظ عدد الخاصيات مع التفريق بين الصفر والقيمة المفقودة
+    nextCustom['traits_nullable'] = <String, dynamic>{
+      'inf': _infTrait,
+      'arch': _archTrait,
+      'cav': _cavTrait,
+    };
+    if (_infTrait != null || _archTrait != null || _cavTrait != null) {
+      nextCustom['traits_entered'] = true;
+    }
+
+    // حفظ مستوى النسر
+    final eagleStar = int.tryParse(_eagleStarCtrl.text.trim());
+    final eagleLevel = int.tryParse(_eagleLevelCtrl.text.trim());
+    if (eagleStar != null) {
+      nextCustom['eagle_star'] = eagleStar.clamp(1, _bounds.maxStarLevel);
+    } else {
+      nextCustom.remove('eagle_star');
+    }
+    if (eagleLevel != null) {
+      nextCustom['eagle_level'] = eagleLevel.clamp(1, _bounds.maxGlandLevel);
+    } else {
+      nextCustom.remove('eagle_level');
+    }
+
+    // حفظ حجم الفيالق والحشد (مصدر وحيد - قيمة رقمية خام بدون فواصل)
+    final legionMap = <String, dynamic>{};
+    for (final key in _legionFieldKeys) {
+      final rawText = _legionCtrls[key]!.text.trim();
+      if (rawText.isEmpty) continue;
+      final val = _legionRawValues[key] ?? DecimalInputParser.parse(rawText);
+      if (val != null && val >= 0) {
+        legionMap[key] = val;
+      }
+    }
+    nextCustom['legion_rally_sizes'] = legionMap;
+
+    // حفظ عدد المسيرات (أعداد صحيحة غير سالبة بدون حذف المخفي)
+    final marchMap = <String, dynamic>{};
+    for (final t in _marchTypes) {
+      final txt = _marchCtrls[t.id]?.text.trim() ?? '';
+      if (txt.isEmpty) continue;
+      final parsed = int.tryParse(txt);
+      if (parsed != null && parsed >= 0) {
+        marchMap[t.id] = parsed;
+      }
+    }
+    nextCustom['march_counts_v2'] = marchMap;
+
+    final updated = widget.profile.copyWith(
+      prestigeLevel: _prestigeLevel,
+      clearPrestigeLevel: _prestigeLevel == null,
+      gloryLevel: _gloryLevel ?? 0,
+      princeLevel: _princeLevel ?? 0,
+      oldTitanLevel: _oldTitanLevel ?? 0,
+      newTitanLevel: _newTitanLevel ?? 0,
+      infantryAttributeAttack: (_infTrait ?? 0).toDouble(),
+      archersAttributeAttack: (_archTrait ?? 0).toDouble(),
+      cavalryAttributeAttack: (_cavTrait ?? 0).toDouble(),
+      customFields: nextCustom,
+      isInitialized: true,
+      updatedAt: DateTime.now(),
+    );
+    widget.onSave(updated);
+    if (mounted) setState(() => _contentDirty = false);
+  }
+
+  void _commitProtectionTimer({
+    required bool isShield,
+    required DateTime expiresAtUtc,
+  }) {
+    final nowUtc = DateTime.now().toUtc();
+    final nextCustom = Map<String, dynamic>.from(widget.profile.customFields)
+      ..[isShield ? 'shield_started_at_utc' : 'antispy_started_at_utc'] =
+          nowUtc.toIso8601String();
+    final updated = widget.profile.copyWith(
+      peaceShieldExpiresAt: isShield
+          ? expiresAtUtc
+          : widget.profile.peaceShieldExpiresAt,
+      antiSpyExpiresAt: isShield
+          ? widget.profile.antiSpyExpiresAt
+          : expiresAtUtc,
+      customFields: nextCustom,
+      isInitialized: true,
+      updatedAt: DateTime.now(),
+    );
+    widget.onSave(updated);
+  }
+
+  void _saveAlertOnly({required bool isShield, required int minutes}) {
+    final nextCustom = Map<String, dynamic>.from(widget.profile.customFields)
+      ..[isShield ? 'shield_alert_minutes' : 'antispy_alert_minutes'] = minutes;
+    setState(() {
+      if (isShield) {
+        _shieldAlertMinutes = minutes;
+      } else {
+        _antiSpyAlertMinutes = minutes;
+      }
+    });
+    final updated = widget.profile.copyWith(
+      customFields: nextCustom,
+      isInitialized: true,
+      updatedAt: DateTime.now(),
+    );
+    widget.onSave(updated);
+  }
+
+  /// الإطار الموحد للأقسام بخلفية زرقاء ملكية ونص وأيقونة بيضاء
+  Widget _buildRoyalSection({
+    Key? sectionKey,
+    required String title,
+    required IconData icon,
+    required bool isExpanded,
+    required VoidCallback onToggleExpand,
+    Widget? headerTrailing,
+    required List<Widget> children,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Card(
+      key: sectionKey,
+      margin: const EdgeInsets.only(bottom: 10),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            color: AppColors.lightPrimary,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            child: Row(
+              children: [
+                Icon(icon, size: 17, color: Colors.white),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+                ?headerTrailing,
+                IconButton(
+                  tooltip: isExpanded ? 'إخفاء' : 'عرض',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  icon: Icon(
+                    isExpanded ? Icons.expand_less : Icons.expand_more,
+                    size: 20,
+                    color: Colors.white,
+                  ),
+                  onPressed: onToggleExpand,
+                ),
+              ],
             ),
-            FilledButton(
-              key: const Key('discard_castle_changes_btn'),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('تجاهل والعودة'),
+          ),
+          if (isExpanded)
+            Container(
+              color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBasicSection(int displayKingdom) {
+    final canSaveBasic = _basicDirty && !widget.isSaving;
+    return _buildRoyalSection(
+      sectionKey: const Key('castle_basic_section'),
+      title: 'البيانات الأساسية',
+      icon: Icons.castle_outlined,
+      isExpanded: _basicOpen,
+      onToggleExpand: () => setState(() => _basicOpen = !_basicOpen),
+      children: [
+        // الصف الأول: اسم القلعة | UID
+        Row(
+          children: [
+            Expanded(
+              child: TextFormField(
+                key: const Key('castle_name_field'),
+                controller: _castleNameCtrl,
+                onChanged: (_) => setState(() => _basicDirty = true),
+                decoration: const InputDecoration(
+                  labelText: 'اسم القلعة',
+                  isDense: true,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: TextFormField(
+                  key: const Key('castle_uid_field'),
+                  controller: _uidCtrl,
+                  readOnly: widget.profile.playerUid.isNotEmpty,
+                  onChanged: (_) => setState(() => _basicDirty = true),
+                  style: AppTheme.numericStyle(context, fontSize: 13.5),
+                  decoration: InputDecoration(
+                    labelText: 'UID',
+                    isDense: true,
+                    suffixIcon: widget.profile.playerUid.isNotEmpty
+                        ? const Icon(Icons.lock_outline, size: 16)
+                        : null,
+                    errorText: _uidWarning,
+                  ),
+                ),
+              ),
             ),
           ],
         ),
-      );
-      if (discard != true) return;
-    }
-    _populateControllers();
-    if (mounted) {
-      setState(() {
-        _isEditMode = false;
-        _hasUnsavedChanges = false;
-      });
+        const SizedBox(height: 8),
+        // الصف الثاني: رقم المملكة | رمز التحالف
+        Row(
+          children: [
+            Expanded(
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: TextFormField(
+                  key: const Key('castle_kingdom_number_field'),
+                  controller: _kingdomNumCtrl
+                    ..text = _kingdomNumCtrl.text.isEmpty && displayKingdom > 0
+                        ? '$displayKingdom'
+                        : _kingdomNumCtrl.text,
+                  readOnly: !_isKingdomOwner,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (_) => setState(() => _basicDirty = true),
+                  style: AppTheme.numericStyle(context, fontSize: 13.5),
+                  decoration: InputDecoration(
+                    labelText: 'رقم المملكة',
+                    isDense: true,
+                    suffixIcon: !_isKingdomOwner
+                        ? const Icon(Icons.lock_outline, size: 15)
+                        : null,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextFormField(
+                key: const Key('castle_alliance_field'),
+                controller: _allianceCtrl,
+                readOnly: !_isKingdomOwner,
+                onChanged: (_) => setState(() => _basicDirty = true),
+                decoration: InputDecoration(
+                  labelText: 'رمز التحالف',
+                  isDense: true,
+                  suffixIcon: !_isKingdomOwner
+                      ? const Icon(Icons.lock_outline, size: 15)
+                      : null,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        // قوة القتال (مرتبطة بالصفحة الرئيسية مباشرة)
+        Row(
+          children: [
+            Expanded(
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: TextFormField(
+                  key: const Key('castle_power_field'),
+                  controller: _powerCtrl,
+                  textAlign: TextAlign.right,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [SingleDecimalTextInputFormatter()],
+                  onChanged: (_) => setState(() => _basicDirty = true),
+                  style: AppTheme.numericStyle(context, fontSize: 13.5),
+                  decoration: const InputDecoration(
+                    labelText: 'قوة القتال',
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            ToggleButtons(
+              isSelected: [!_powerUnitIsBillion, _powerUnitIsBillion],
+              onPressed: (idx) {
+                final nextIsBillion = idx == 1;
+                if (nextIsBillion == _powerUnitIsBillion) return;
+                final cur = DecimalInputParser.parse(_powerCtrl.text);
+                setState(() {
+                  _powerUnitIsBillion = nextIsBillion;
+                  if (cur != null) {
+                    final converted =
+                        nextIsBillion ? cur / 1000.0 : cur * 1000.0;
+                    _powerCtrl.text = _formatCleanDecimal(converted);
+                  }
+                  _basicDirty = true;
+                });
+              },
+              borderRadius: BorderRadius.circular(8),
+              constraints: const BoxConstraints(minHeight: 38, minWidth: 50),
+              children: const [
+                Text('مليون', style: TextStyle(fontSize: 11.5)),
+                Text('مليار', style: TextStyle(fontSize: 11.5)),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        FilledButton(
+          key: const Key('save_castle_btn'),
+          onPressed: canSaveBasic ? _saveBasicSection : null,
+          style: FilledButton.styleFrom(
+            backgroundColor: canSaveBasic
+                ? AppColors.lightPrimary
+                : Colors.grey.shade400,
+            disabledBackgroundColor: Colors.grey.shade300,
+            disabledForegroundColor: Colors.grey.shade700,
+          ),
+          child: widget.isSaving
+              ? const SizedBox(
+                  height: 18,
+                  width: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('حفظ التعديلات'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildInfoSection() {
+    final traitsComplete =
+        _infTrait != null && _archTrait != null && _cavTrait != null;
+    final traitsTotal = traitsComplete
+        ? _infTrait! + _archTrait! + _cavTrait!
+        : null;
+
+    // قائمة المارد الجديد: 1..350 مع الحفاظ على أي قيمة قديمة أكبر إن وجدت
+    final newTitanMax = (_newTitanLevel != null && _newTitanLevel! > 350)
+        ? _newTitanLevel!
+        : 350;
+
+    return _buildRoyalSection(
+      sectionKey: const Key('castle_info_section'),
+      title: 'معلومات القلعة',
+      icon: Icons.military_tech_outlined,
+      isExpanded: _infoOpen,
+      onToggleExpand: () => setState(() => _infoOpen = !_infoOpen),
+      children: [
+        if (_tabConfig.isFieldVisible('prestige')) ...[
+          DropdownButtonFormField<int?>(
+            key: const Key('castle_prestige_dropdown'),
+            initialValue: _prestigeLevel,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'مستوى القلعة',
+              isDense: true,
+            ),
+            items: [
+              const DropdownMenuItem<int?>(value: null, child: Text('—')),
+              for (var i = 1; i <= 10; i++)
+                DropdownMenuItem<int?>(
+                  value: i,
+                  child: Text(i == 10 ? 'هيبة 10 ماكس' : 'هيبة $i'),
+                ),
+            ],
+            onChanged: (v) => setState(() {
+              _prestigeLevel = v;
+              _contentDirty = true;
+            }),
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (_tabConfig.isFieldVisible('glory') ||
+            _tabConfig.isFieldVisible('prince')) ...[
+          Row(
+            children: [
+              if (_tabConfig.isFieldVisible('glory'))
+                Expanded(
+                  child: DropdownButtonFormField<int?>(
+                    key: const Key('castle_glory_dropdown'),
+                    initialValue: _gloryLevel,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'مجد القلعة',
+                      isDense: true,
+                    ),
+                    items: [
+                      const DropdownMenuItem<int?>(
+                        value: null,
+                        child: Text('—'),
+                      ),
+                      for (var i = 1; i <= 70; i++)
+                        DropdownMenuItem<int?>(
+                          value: i,
+                          child: Text(
+                            i == 70 ? '70 ماكس' : '$i',
+                            style: AppTheme.numericStyle(context, fontSize: 13),
+                          ),
+                        ),
+                    ],
+                    onChanged: (v) => setState(() {
+                      _gloryLevel = v;
+                      _contentDirty = true;
+                    }),
+                  ),
+                ),
+              if (_tabConfig.isFieldVisible('glory') &&
+                  _tabConfig.isFieldVisible('prince'))
+                const SizedBox(width: 8),
+              if (_tabConfig.isFieldVisible('prince'))
+                Expanded(
+                  child: DropdownButtonFormField<int?>(
+                    key: const Key('castle_prince_dropdown'),
+                    initialValue: _princeLevel,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'مستوى الأمير',
+                      isDense: true,
+                    ),
+                    items: [
+                      const DropdownMenuItem<int?>(
+                        value: null,
+                        child: Text('—'),
+                      ),
+                      for (var i = 1; i <= 110; i++)
+                        DropdownMenuItem<int?>(
+                          value: i,
+                          child: Text(
+                            '$i',
+                            style: AppTheme.numericStyle(context, fontSize: 13),
+                          ),
+                        ),
+                    ],
+                    onChanged: (v) => setState(() {
+                      _princeLevel = v;
+                      _contentDirty = true;
+                    }),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (_tabConfig.isFieldVisible('old_titan') ||
+            _tabConfig.isFieldVisible('new_titan')) ...[
+          Row(
+            children: [
+              if (_tabConfig.isFieldVisible('old_titan'))
+                Expanded(
+                  child: DropdownButtonFormField<int?>(
+                    key: const Key('castle_old_titan_dropdown'),
+                    initialValue: _oldTitanLevel,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'المارد القديم',
+                      isDense: true,
+                    ),
+                    items: [
+                      const DropdownMenuItem<int?>(
+                        value: null,
+                        child: Text('—'),
+                      ),
+                      for (var i = 1; i <= 350; i++)
+                        DropdownMenuItem<int?>(
+                          value: i,
+                          child: Text(
+                            '$i',
+                            style: AppTheme.numericStyle(context, fontSize: 13),
+                          ),
+                        ),
+                    ],
+                    onChanged: (v) => setState(() {
+                      _oldTitanLevel = v;
+                      _contentDirty = true;
+                    }),
+                  ),
+                ),
+              if (_tabConfig.isFieldVisible('old_titan') &&
+                  _tabConfig.isFieldVisible('new_titan'))
+                const SizedBox(width: 8),
+              if (_tabConfig.isFieldVisible('new_titan'))
+                Expanded(
+                  child: DropdownButtonFormField<int?>(
+                    key: const Key('castle_new_titan_dropdown'),
+                    initialValue: _newTitanLevel,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'المارد الجديد',
+                      isDense: true,
+                    ),
+                    items: [
+                      const DropdownMenuItem<int?>(
+                        value: null,
+                        child: Text('—'),
+                      ),
+                      for (var i = 1; i <= newTitanMax; i++)
+                        DropdownMenuItem<int?>(
+                          value: i,
+                          child: Text(
+                            '$i',
+                            style: AppTheme.numericStyle(context, fontSize: 13),
+                          ),
+                        ),
+                    ],
+                    onChanged: (v) => setState(() {
+                      _newTitanLevel = v;
+                      _contentDirty = true;
+                    }),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (_tabConfig.isFieldVisible('traits')) ...[
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'عدد الخاصيات',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+              ),
+              Text(
+                traitsTotal != null
+                    ? 'الإجمالي: $traitsTotal / 15'
+                    : 'الإجمالي: غير مكتمل',
+                key: const Key('castle_traits_total_text'),
+                style: AppTheme.numericStyle(context, fontSize: 12.5),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: _buildTraitDropdown(
+                  key: const Key('castle_inf_attr_dropdown'),
+                  label: 'مشاة',
+                  value: _infTrait,
+                  onChanged: (v) => setState(() {
+                    _infTrait = v;
+                    _contentDirty = true;
+                  }),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _buildTraitDropdown(
+                  key: const Key('castle_arch_attr_dropdown'),
+                  label: 'رماة',
+                  value: _archTrait,
+                  onChanged: (v) => setState(() {
+                    _archTrait = v;
+                    _contentDirty = true;
+                  }),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _buildTraitDropdown(
+                  key: const Key('castle_cav_attr_dropdown'),
+                  label: 'فرسان',
+                  value: _cavTrait,
+                  onChanged: (v) => setState(() {
+                    _cavTrait = v;
+                    _contentDirty = true;
+                  }),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (_tabConfig.isFieldVisible('eagle')) ...[
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  key: const Key('castle_eagle_star_field'),
+                  controller: _eagleStarCtrl,
+                  textDirection: TextDirection.ltr,
+                  textAlign: TextAlign.right,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (_) => setState(() => _contentDirty = true),
+                  style: AppTheme.numericStyle(context, fontSize: 13.5),
+                  decoration: const InputDecoration(
+                    labelText: 'نجومية النسر',
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextFormField(
+                  key: const Key('castle_eagle_level_field'),
+                  controller: _eagleLevelCtrl,
+                  textDirection: TextDirection.ltr,
+                  textAlign: TextAlign.right,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (_) => setState(() => _contentDirty = true),
+                  style: AppTheme.numericStyle(context, fontSize: 13.5),
+                  decoration: const InputDecoration(
+                    labelText: 'مستوى النسر',
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildTraitDropdown({
+    required Key key,
+    required String label,
+    required int? value,
+    required ValueChanged<int?> onChanged,
+  }) {
+    return DropdownButtonFormField<int?>(
+      key: key,
+      initialValue: value,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: label, isDense: true),
+      items: [
+        const DropdownMenuItem<int?>(value: null, child: Text('—')),
+        for (var i = 0; i <= 5; i++)
+          DropdownMenuItem<int?>(
+            value: i,
+            child: Text(
+              '$i',
+              style: AppTheme.numericStyle(context, fontSize: 13),
+            ),
+          ),
+      ],
+      onChanged: onChanged,
+    );
+  }
+
+  Widget _buildLegionSection() {
+    return _buildRoyalSection(
+      sectionKey: const Key('castle_legion_card'),
+      title: 'حجم الفيالق',
+      icon: Icons.groups_2_outlined,
+      isExpanded: _legionOpen,
+      onToggleExpand: () => setState(() => _legionOpen = !_legionOpen),
+      headerTrailing: Container(
+        margin: const EdgeInsetsDirectional.only(end: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<int>(
+            key: const Key('legion_multiplier_dropdown'),
+            value: _legionMultiplier,
+            dropdownColor: AppColors.lightPrimary,
+            iconEnabledColor: Colors.white,
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+            items: const [
+              DropdownMenuItem(value: 1, child: Text('المضاعف: ×1')),
+              DropdownMenuItem(value: 1000, child: Text('المضاعف: ×1,000')),
+              DropdownMenuItem(
+                value: 100000,
+                child: Text('المضاعف: ×100,000'),
+              ),
+            ],
+            onChanged: (v) {
+              if (v == null) return;
+              // تغيير المضاعف لا يغير القيم المحفوظة تلقائياً
+              setState(() => _legionMultiplier = v);
+            },
+          ),
+        ),
+      ),
+      children: [
+        for (final key in _legionFieldKeys)
+          if (_tabConfig.isFieldVisible(key))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 7),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 5,
+                    child: Text(
+                      _legionFieldLabels[key]!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 4,
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: TextFormField(
+                        key: Key('field_$key'),
+                        controller: _legionCtrls[key],
+                        focusNode: _legionFocusNodes[key],
+                        textAlign: TextAlign.right,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        inputFormatters: [SingleDecimalTextInputFormatter()],
+                        onChanged: (_) {
+                          _legionEditedSinceFocus.add(key);
+                          if (!_contentDirty) {
+                            setState(() => _contentDirty = true);
+                          }
+                        },
+                        onFieldSubmitted: (_) =>
+                            _applyLegionMultiplierOnBlur(key),
+                        style: AppTheme.numericStyle(context, fontSize: 13),
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 8,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+      ],
+    );
+  }
+
+  Widget _buildMarchCountSection() {
+    final coreTypes = _marchTypes.where((t) => t.isCore).toList();
+    final extraTypes = _marchTypes.where((t) => !t.isCore).toList();
+
+    return _buildRoyalSection(
+      sectionKey: const Key('castle_march_count_card'),
+      title: 'عدد المسيرات',
+      icon: Icons.directions_run_outlined,
+      isExpanded: _marchCountOpen,
+      onToggleExpand: () => setState(() => _marchCountOpen = !_marchCountOpen),
+      children: [
+        Row(
+          children: [
+            for (var i = 0; i < coreTypes.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              if (_tabConfig.isFieldVisible('march_${coreTypes[i].id}'))
+                Expanded(
+                  child: _buildMarchCountField(coreTypes[i]),
+                ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: FilterChip(
+            key: const Key('march_other_toggle_chip'),
+            label: const Text('أخرى'),
+            selected: _showExtraMarches,
+            onSelected: (v) => setState(() => _showExtraMarches = v),
+          ),
+        ),
+        if (_showExtraMarches) ...[
+          const SizedBox(height: 8),
+          for (final t in extraTypes)
+            if (_tabConfig.isFieldVisible('march_${t.id}'))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 7),
+                child: _buildMarchCountField(t),
+              ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildMarchCountField(MarchTypeDefinition t) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            t.label,
+            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+          ),
+        ),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 96,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: TextFormField(
+              key: Key('march_count_${t.id}'),
+              controller: _marchCtrls[t.id],
+              textAlign: TextAlign.right,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              onChanged: (_) => setState(() => _contentDirty = true),
+              style: AppTheme.numericStyle(context, fontSize: 13.5),
+              decoration: const InputDecoration(
+                isDense: true,
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 8,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMembersSection() {
+    const roleLabels = <String, String>{
+      'kingdom_owner': 'قائد المملكة',
+      'coordinator': 'منسق',
+      'assistant': 'مساعد منسق',
+      'assistant_coordinator': 'مساعد منسق',
+      'player': 'لاعب',
+    };
+
+    return _buildRoyalSection(
+      sectionKey: const Key('castle_kingdom_members_card'),
+      title: 'قائد المملكة وأعضاء المملكة',
+      icon: Icons.groups_outlined,
+      isExpanded: _membersOpen,
+      onToggleExpand: () => setState(() => _membersOpen = !_membersOpen),
+      children: [
+        if (_kingdomMembers.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              'لا توجد أعضاء متاحون للعرض حالياً.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: AppColors.lightTextSecondary),
+            ),
+          )
+        else
+          Table(
+            border: TableBorder.all(color: AppColors.lightBorder, width: 0.8),
+            columnWidths: const {
+              0: FlexColumnWidth(2),
+              1: FlexColumnWidth(1.3),
+            },
+            children: [
+              const TableRow(
+                decoration: BoxDecoration(color: AppColors.lightSurfaceSubtle),
+                children: [
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    child: Text(
+                      'اسم العضو',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    child: Text(
+                      'الدور',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              for (final m in _kingdomMembers)
+                TableRow(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      child: Text(
+                        m['name']?.toString() ?? 'عضو',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      child: Text(
+                        roleLabels[(m['role']?.toString() ?? 'player')
+                                .toLowerCase()] ??
+                            'لاعب',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _buildSectionByKey(String key, int displayKingdom) {
+    switch (key) {
+      case 'basic':
+        return _buildBasicSection(displayKingdom);
+      case 'info':
+        return _buildInfoSection();
+      case 'legion':
+        return _buildLegionSection();
+      case 'march_count':
+        return _buildMarchCountSection();
+      case 'shield':
+        return _buildRoyalSection(
+          sectionKey: const Key('castle_shield_card'),
+          title: 'درع الحماية',
+          icon: Icons.security_outlined,
+          isExpanded: _shieldOpen,
+          onToggleExpand: () => setState(() => _shieldOpen = !_shieldOpen),
+          children: [
+            _ProtectionTimerWidget(
+              keyPrefix: 'shield',
+              expiresAtUtc: widget.profile.peaceShieldExpiresAt,
+              alertMinutes: _shieldAlertMinutes,
+              presets: const [
+                (label: '8 ساعات', duration: Duration(hours: 8)),
+                (label: '24 ساعة', duration: Duration(hours: 24)),
+                (label: '3 أيام', duration: Duration(days: 3)),
+              ],
+              onConfirmExpiry: (exp) =>
+                  _commitProtectionTimer(isShield: true, expiresAtUtc: exp),
+              onConfirmAlert: (mins) =>
+                  _saveAlertOnly(isShield: true, minutes: mins),
+            ),
+          ],
+        );
+      case 'antispy':
+        return _buildRoyalSection(
+          sectionKey: const Key('castle_antispy_card'),
+          title: 'مضاد التجسس',
+          icon: Icons.visibility_off_outlined,
+          isExpanded: _antiSpyOpen,
+          onToggleExpand: () => setState(() => _antiSpyOpen = !_antiSpyOpen),
+          children: [
+            _ProtectionTimerWidget(
+              keyPrefix: 'antispy',
+              expiresAtUtc: widget.profile.antiSpyExpiresAt,
+              alertMinutes: _antiSpyAlertMinutes,
+              presets: const [
+                (label: '8 ساعات', duration: Duration(hours: 8)),
+                (label: '12 ساعة', duration: Duration(hours: 12)),
+                (label: '24 ساعة', duration: Duration(hours: 24)),
+                (label: '3 أيام', duration: Duration(days: 3)),
+                (label: '7 أيام', duration: Duration(days: 7)),
+                (label: '28 يومًا', duration: Duration(days: 28)),
+                (label: 'شهر', duration: Duration(days: 30)),
+              ],
+              onConfirmExpiry: (exp) =>
+                  _commitProtectionTimer(isShield: false, expiresAtUtc: exp),
+              onConfirmAlert: (mins) =>
+                  _saveAlertOnly(isShield: false, minutes: mins),
+            ),
+          ],
+        );
+      case 'members':
+        return _buildMembersSection();
+      default:
+        return const SizedBox.shrink();
     }
   }
 
-  String _formatLiveUtcCountdown(DateTime? expiresAtUtc) {
-    if (expiresAtUtc == null) return 'غير مفعل';
-    final diff = expiresAtUtc.toUtc().difference(DateTime.now().toUtc());
-    if (diff.isNegative || diff.inSeconds <= 0) return 'منتهي';
+  @override
+  Widget build(BuildContext context) {
+    final displayKingdom =
+        ActiveKingdomService.instance.activeKingdomNumber ??
+        widget.profile.kingdomNumber;
+    final canSaveContent = _contentDirty && !widget.isSaving;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: OutlinedButton.icon(
+                key: const Key('castle_top_settings_btn'),
+                onPressed: _openTopCastleSettings,
+                icon: const Icon(Icons.tune, size: 16),
+                label: const Text(
+                  'إعدادات العرض',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ),
+            ),
+          ),
+          for (final secKey in _tabConfig.sectionOrder)
+            if (_tabConfig.isSectionVisible(secKey))
+              _buildSectionByKey(secKey, displayKingdom),
+          const SizedBox(height: 6),
+          FilledButton(
+            key: const Key('save_castle_content_btn'),
+            onPressed: canSaveContent ? _saveCastleContent : null,
+            style: FilledButton.styleFrom(
+              backgroundColor: canSaveContent
+                  ? AppColors.lightPrimary
+                  : Colors.grey.shade400,
+              disabledBackgroundColor: Colors.grey.shade300,
+              disabledForegroundColor: Colors.grey.shade700,
+            ),
+            child: widget.isSaving
+                ? const SizedBox(
+                    height: 18,
+                    width: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('حفظ التعديلات'),
+          ),
+          if (widget.footer != null) ...[
+            const SizedBox(height: 8),
+            widget.footer!,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// مكون عداد مشترك ومستقل لدرع الحماية ومضاد التجسس
+class _ProtectionTimerWidget extends StatefulWidget {
+  final String keyPrefix;
+  final DateTime? expiresAtUtc;
+  final int alertMinutes;
+  final List<({String label, Duration duration})> presets;
+  final ValueChanged<DateTime> onConfirmExpiry;
+  final ValueChanged<int> onConfirmAlert;
+
+  const _ProtectionTimerWidget({
+    required this.keyPrefix,
+    required this.expiresAtUtc,
+    required this.alertMinutes,
+    required this.presets,
+    required this.onConfirmExpiry,
+    required this.onConfirmAlert,
+  });
+
+  @override
+  State<_ProtectionTimerWidget> createState() => _ProtectionTimerWidgetState();
+}
+
+class _ProtectionTimerWidgetState extends State<_ProtectionTimerWidget> {
+  // 'now' = تفعيل الآن | 'remaining' = متبقي
+  String _mode = 'now';
+  Duration? _selectedPreset;
+  late final TextEditingController _daysCtrl;
+  late final TextEditingController _hoursCtrl;
+  late final TextEditingController _minsCtrl;
+  late final TextEditingController _secsCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _daysCtrl = TextEditingController();
+    _hoursCtrl = TextEditingController();
+    _minsCtrl = TextEditingController();
+    _secsCtrl = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _daysCtrl.dispose();
+    _hoursCtrl.dispose();
+    _minsCtrl.dispose();
+    _secsCtrl.dispose();
+    super.dispose();
+  }
+
+  String _formatRemaining() {
+    final exp = widget.expiresAtUtc;
+    if (exp == null) return 'غير مفعل';
+    final diff = exp.toUtc().difference(DateTime.now().toUtc());
+    if (diff.isNegative || diff.inSeconds <= 0) return 'غير مفعل';
     final d = diff.inDays;
     final h = diff.inHours % 24;
     final m = diff.inMinutes % 60;
@@ -550,1371 +1634,299 @@ class _PlayerCastleSectionState extends State<PlayerCastleSection> {
     return d > 0 ? '$dي $hh:$mm:$ss' : '$hh:$mm:$ss';
   }
 
-  void _activateTimerNow({required bool isShield, Duration? preset}) {
+  void _handleConfirm() {
     final nowUtc = DateTime.now().toUtc();
-    DateTime? targetExpiry;
-    if (preset != null) {
-      targetExpiry = nowUtc.add(preset);
+    if (_mode == 'now') {
+      if (_selectedPreset == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('اختر المدة أولاً ثم اضغط تأكيد.')),
+        );
+        return;
+      }
+      widget.onConfirmExpiry(nowUtc.add(_selectedPreset!));
     } else {
-      targetExpiry = _computeExpiryFromInputs(
-        daysCtrl: isShield ? _shieldDaysCtrl : _antiSpyDaysCtrl,
-        hoursCtrl: isShield ? _shieldHoursCtrl : _antiSpyHoursCtrl,
-        minsCtrl: isShield ? _shieldMinsCtrl : _antiSpyMinsCtrl,
-        secsCtrl: isShield ? _shieldSecsCtrl : _antiSpySecsCtrl,
-        existing: null,
+      final d = int.tryParse(_daysCtrl.text.trim()) ?? 0;
+      final h = int.tryParse(_hoursCtrl.text.trim()) ?? 0;
+      final m = int.tryParse(_minsCtrl.text.trim()) ?? 0;
+      final s = int.tryParse(_secsCtrl.text.trim()) ?? 0;
+      if (d == 0 && h == 0 && m == 0 && s == 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('أدخل المدة المتبقية أولاً.')),
+        );
+        return;
+      }
+      widget.onConfirmExpiry(
+        nowUtc.add(Duration(days: d, hours: h, minutes: m, seconds: s)),
       );
+      _daysCtrl.clear();
+      _hoursCtrl.clear();
+      _minsCtrl.clear();
+      _secsCtrl.clear();
     }
-    if (targetExpiry == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('حدد المدة أو اختر مدة جاهزة أولاً.')),
-      );
-      return;
-    }
-    final nextCustom = Map<String, dynamic>.from(widget.profile.customFields)
-      ..[isShield ? 'shield_started_at_utc' : 'antispy_started_at_utc'] =
-          nowUtc.toIso8601String()
-      ..['shield_alert_minutes'] = _shieldAlertMinutes
-      ..['antispy_alert_minutes'] = _antiSpyAlertMinutes;
-    final updated = widget.profile.copyWith(
-      peaceShieldExpiresAt: isShield
-          ? targetExpiry
-          : widget.profile.peaceShieldExpiresAt,
-      antiSpyExpiresAt: isShield
-          ? widget.profile.antiSpyExpiresAt
-          : targetExpiry,
-      customFields: nextCustom,
-      isInitialized: true,
-      updatedAt: DateTime.now(),
-    );
-    widget.onSave(updated);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'تم بدء ${isShield ? 'درع الحماية' : 'مضاد التجسس'} بتوقيت UTC ويستمر العد عند إغلاق الصفحة.',
-        ),
-      ),
-    );
   }
 
-  Widget _buildMaxBadge(bool isMax) {
-    if (!isMax) return const SizedBox.shrink();
-    return Container(
-      margin: const EdgeInsetsDirectional.only(start: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: AppColors.lightPrimary,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: const Text(
-        'ماكس',
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: 10,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
+  Future<void> _openAlertDialog() async {
+    int selected = widget.alertMinutes;
+    final customCtrl = TextEditingController(
+      text: ![0, 15, 30, 60, 120, 240].contains(selected) ? '$selected' : '',
     );
-  }
+    bool isCustom = ![0, 15, 30, 60, 120, 240].contains(selected);
 
-  Widget _buildSectionCard({
-    Key? cardKey,
-    required String title,
-    required IconData icon,
-    required List<Widget> children,
-    Widget? trailing,
-    bool initiallyExpanded = true,
-  }) {
-    return Card(
-      key: cardKey,
-      margin: const EdgeInsets.only(bottom: 14),
-      child: ExpansionTile(
-        initiallyExpanded: initiallyExpanded,
-        leading: Icon(icon, size: 18, color: AppColors.lightPrimary),
-        title: Text(
-          title,
-          style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
+    final result = await showDialog<int>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: const Text(
+            'التنبيه',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
           ),
-        ),
-        trailing: trailing,
-        childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-        children: [
-          const Divider(height: 12),
-          ...children,
-        ],
-      ),
-    );
-  }
-
-  Widget _buildKingdomMembersCard() {
-    final grouped = <String, List<Map<String, dynamic>>>{
-      'kingdom_owner': [],
-      'coordinator': [],
-      'assistant': [],
-      'player': [],
-    };
-    for (final m in _kingdomMembers) {
-      final r = (m['role']?.toString() ?? 'player').toLowerCase();
-      grouped.putIfAbsent(r, () => []).add(m);
-    }
-
-    final koList = grouped['kingdom_owner'] ?? const [];
-    final koDisplay = koList.isNotEmpty
-        ? (koList.first['name']?.toString() ?? widget.profile.coordinatorName)
-        : widget.profile.coordinatorName;
-
-    const roleTitles = <String, String>{
-      'kingdom_owner': 'قائد المملكة',
-      'coordinator': 'المنسقون',
-      'assistant': 'مساعدو المنسقين',
-      'player': 'اللاعبون',
-    };
-
-    return _buildSectionCard(
-      cardKey: const Key('castle_kingdom_members_card'),
-      title: 'قائد المملكة وأعضاء المملكة',
-      icon: Icons.groups_outlined,
-      children: [
-        ListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: const Text('قائد المملكة'),
-          trailing: Text(
-            koDisplay.isEmpty ? 'غير محدد' : koDisplay,
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'أعضاء المملكة مصنّفون حسب الدور:',
-          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 6),
-        if (_kingdomMembers.isEmpty)
-          const Text(
-            'لا توجد قائمة أعضاء محملة حالياً في الوضع المحلي.',
-            style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-          )
-        else
-          ...roleTitles.entries.map((entry) {
-            final members = grouped[entry.key] ?? const [];
-            if (members.isEmpty) return const SizedBox.shrink();
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${entry.value} (${members.length})',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: members
-                        .map(
-                          (m) => Chip(
-                            visualDensity: VisualDensity.compact,
-                            label: Text(
-                              m['name']?.toString() ?? 'عضو',
-                              style: const TextStyle(fontSize: 11),
-                            ),
-                          ),
-                        )
-                        .toList(),
-                  ),
-                ],
-              ),
-            );
-          }),
-      ],
-    );
-  }
-
-  Widget _buildShieldRankingCard() {
-    final p = widget.profile;
-    final shieldCountdown = _formatLiveUtcCountdown(p.peaceShieldExpiresAt);
-    final antiSpyCountdown = _formatLiveUtcCountdown(p.antiSpyExpiresAt);
-    final shieldExpired =
-        p.peaceShieldExpiresAt != null &&
-        !p.peaceShieldExpiresAt!.toUtc().isAfter(DateTime.now().toUtc());
-    final antiSpyExpired =
-        p.antiSpyExpiresAt != null &&
-        !p.antiSpyExpiresAt!.toUtc().isAfter(DateTime.now().toUtc());
-    final entries = <({
-      String label,
-      String status,
-      DateTime? expiresAt,
-      bool isExpired,
-      int alertMins,
-    })>[
-      (
-        label: 'درع الحماية',
-        status: shieldCountdown,
-        expiresAt: p.peaceShieldExpiresAt,
-        isExpired: shieldExpired,
-        alertMins: _shieldAlertMinutes,
-      ),
-      (
-        label: 'مضاد التجسس',
-        status: antiSpyCountdown,
-        expiresAt: p.antiSpyExpiresAt,
-        isExpired: antiSpyExpired,
-        alertMins: _antiSpyAlertMinutes,
-      ),
-    ];
-    entries.sort((a, b) {
-      if (a.expiresAt == null && b.expiresAt == null) return 0;
-      if (a.expiresAt == null) return 1;
-      if (b.expiresAt == null) return -1;
-      return a.expiresAt!.compareTo(b.expiresAt!);
-    });
-
-    final notifStatusText = kIsWeb
-        ? 'مصدر البيانات: السجل المحلي المحفوظ للقلعة • إشعارات المتصفح غير ممنوحة أو تعتمد على إعدادات المتصفح؛ التنبيه محفوظ بتوقيت UTC.'
-        : 'مصدر البيانات: السجل المحلي المحفوظ للقلعة • إشعارات النظام تعتمد على صلاحية الجهاز؛ التنبيه محفوظ بتوقيت UTC.';
-
-    return _buildSectionCard(
-      cardKey: const Key('castle_shield_ranking_card'),
-      title: 'درع الحماية ومضاد التجسس (عداد UTC حي)',
-      icon: Icons.security_outlined,
-      children: [
-        ...entries.map(
-          (e) => Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              color: e.isExpired
-                  ? AppColors.statusDanger.withValues(alpha: 0.08)
-                  : AppColors.lightSurfaceSubtle,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        e.label,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        e.alertMins > 0
-                            ? 'تنبيه قبل الانتهاء بـ ${e.alertMins} دقيقة'
-                            : 'التنبيه قبل الانتهاء: متوقف',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: AppColors.lightTextSecondary,
-                        ),
-                      ),
-                    ],
+                for (final opt in const [
+                  (val: 0, label: 'بدون تنبيه'),
+                  (val: 15, label: '15 دقيقة'),
+                  (val: 30, label: '30 دقيقة'),
+                  (val: 60, label: 'ساعة'),
+                  (val: 120, label: 'ساعتان'),
+                  (val: 240, label: '4 ساعات'),
+                ])
+                  RadioListTile<int>(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    value: opt.val,
+                    groupValue: isCustom ? -1 : selected,
+                    title: Text(opt.label, style: const TextStyle(fontSize: 13)),
+                    onChanged: (v) {
+                      if (v == null) return;
+                      setDlg(() {
+                        isCustom = false;
+                        selected = v;
+                      });
+                    },
                   ),
+                RadioListTile<int>(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  value: -1,
+                  groupValue: isCustom ? -1 : selected,
+                  title: const Text('مدة مخصصة', style: TextStyle(fontSize: 13)),
+                  onChanged: (_) => setDlg(() => isCustom = true),
                 ),
-                Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Text(
-                    e.status,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                      color: e.isExpired
-                          ? AppColors.statusDanger
-                          : AppColors.lightNumericText,
+                if (isCustom)
+                  Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: TextField(
+                      controller: customCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: const InputDecoration(
+                        labelText: 'عدد الدقائق',
+                        isDense: true,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final val = isCustom
+                    ? (int.tryParse(customCtrl.text.trim()) ?? 0)
+                    : selected;
+                Navigator.pop(ctx, val);
+              },
+              child: const Text('تأكيد'),
+            ),
+          ],
         ),
-        const SizedBox(height: 4),
-        Text(
-          notifStatusText,
-          key: const Key('shield_notification_status_text'),
-          style: const TextStyle(fontSize: 11, color: AppColors.lightTextSecondary),
-        ),
-      ],
+      ),
     );
+    if (result == null || !mounted) return;
+    final exp = widget.expiresAtUtc;
+    if (result > 0 && exp != null) {
+      final remMins = exp.toUtc().difference(DateTime.now().toUtc()).inMinutes;
+      if (result > remMins && remMins > 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تنبيه: مدة التنبيه أطول من الوقت المتبقي للعداد.'),
+          ),
+        );
+      }
+    }
+    widget.onConfirmAlert(result);
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final activeKingdom = ActiveKingdomService.instance;
-    final membershipKingdom = activeKingdom.activeKingdomNumber;
-    final displayKingdom = membershipKingdom ?? widget.profile.kingdomNumber;
+    final remainingText = _formatRemaining();
+    final isInactive = remainingText == 'غير مفعل';
 
-    if (!_isEditMode) {
-      final p = widget.profile;
-      final lineLabel = _lineOptions
-          .firstWhere(
-            (o) => o.key == _castleLine,
-            orElse: () => _lineOptions.first,
-          )
-          .value;
-      final isCastleMax =
-          p.prestigeLevel == null && p.castleLevel >= _bounds.maxCastleLevel;
-      final isPrestigeMax =
-          p.prestigeLevel != null &&
-          p.prestigeLevel! >= _bounds.maxPrestigeLevel;
-      final isGloryMax = p.gloryLevel >= _bounds.maxGloryLevel;
-      final isPrinceMax = p.princeLevel >= _bounds.maxPrinceLevel;
-
-      return SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildSectionCard(
-              cardKey: const Key('castle_view_mode_card'),
-              title: 'الهوية والمملكة',
-              icon: Icons.castle_outlined,
-              trailing: OutlinedButton.icon(
-                key: const Key('castle_edit_btn'),
-                onPressed: () => setState(() => _isEditMode = true),
-                icon: const Icon(Icons.edit_outlined, size: 18),
-                label: const Text('تعديل'),
-              ),
-              children: [
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('اسم القلعة'),
-                  trailing: Text(
-                    p.castleName.isEmpty ? 'غير محدد' : p.castleName,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('UID'),
-                  trailing: Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: Text(
-                      p.playerUid.isEmpty ? 'غير محدد' : p.playerUid,
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
-                ListTile(
-                  key: const Key('castle_kingdom_readonly_box'),
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('رقم المملكة'),
-                  trailing: Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: Text(
-                      '#$displayKingdom',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('اسم التحالف'),
-                  trailing: Text(
-                    p.allianceTag.isEmpty ? 'غير محدد' : p.allianceTag,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('القوة'),
-                  trailing: Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: Text(
-                      p.combatPower > 0 ? p.combatPower.toStringAsFixed(2) : '—',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('خط القلعة'),
-                  trailing: Text(
-                    lineLabel,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-                if (p.customFields['temporary_name'] != null)
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('الاسم المؤقت'),
-                    trailing: Text(
-                      '${p.customFields['temporary_name']}',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                if (p.customFields['alliance_leader'] != null)
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('قائد الحلف'),
-                    trailing: Text(
-                      '${p.customFields['alliance_leader']}',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-              ],
-            ),
-            _buildSectionCard(
-              cardKey: const Key('castle_levels_view_card'),
-              title: 'مستويات القلعة والأمير',
-              icon: Icons.military_tech_outlined,
-              children: [
-                if (p.prestigeLevel != null)
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('هيبة القلعة (1–10)'),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '${p.prestigeLevel}',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        _buildMaxBadge(isPrestigeMax),
-                      ],
-                    ),
-                  )
-                else
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('مستوى القلعة (1–30)'),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '${p.castleLevel}',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        _buildMaxBadge(isCastleMax),
-                      ],
-                    ),
-                  ),
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('مجد القلعة (1–70)'),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '${p.gloryLevel}',
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      _buildMaxBadge(isGloryMax),
-                    ],
-                  ),
-                ),
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('مستوى الأمير (1–110)'),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '${p.princeLevel}',
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      _buildMaxBadge(isPrinceMax),
-                    ],
-                  ),
-                ),
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('المارد القديم (1–350)'),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '${p.oldTitanLevel}',
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      _buildMaxBadge(p.oldTitanLevel >= _bounds.maxOldTitanLevel),
-                    ],
-                  ),
-                ),
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('المارد الجديد (1–450)'),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '${p.newTitanLevel}',
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      _buildMaxBadge(p.newTitanLevel >= _bounds.maxNewTitanLevel),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            _buildShieldRankingCard(),
-            _buildKingdomMembersCard(),
-            _buildSectionCard(
-              cardKey: const Key('castle_attributes_view_card'),
-              title: 'السمات والوحوش والقدرات',
-              icon: Icons.auto_awesome_outlined,
-              children: [
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('الوحش القديم (1–350) / الجديد (1–450)'),
-                  trailing: Text(
-                    '${p.oldMonsterLevel} / ${p.newMonsterLevel}',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('السمات (مشاة / رماة / فرسان 0–5)'),
-                  trailing: Text(
-                    '${p.infantryAttributeAttack.toInt()} / ${p.archersAttributeAttack.toInt()} / ${p.cavalryAttributeAttack.toInt()}',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-                if (p.customFields['rally_capacity'] != null ||
-                    p.customFields['reinforcement_capacity'] != null)
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('حجم الحشد / التعزيزات'),
-                    trailing: Text(
-                      '${p.customFields['rally_capacity'] ?? '—'} / ${p.customFields['reinforcement_capacity'] ?? '—'}',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                if (p.customFields['super_type'] != null)
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('نوع السوبر'),
-                    trailing: Text(
-                      '${p.customFields['super_type']}',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                if (p.customFields['eagle_level'] != null ||
-                    p.customFields['building_glory'] != null)
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('النسر / مجد المباني'),
-                    trailing: Text(
-                      '${p.customFields['eagle_level'] ?? '—'} / ${p.customFields['building_glory'] ?? '—'}',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                if (p.customFields['shrine_info'] != null)
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('بيانات المقام'),
-                    trailing: Text(
-                      '${p.customFields['shrine_info']}',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-              ],
-            ),
-            if (widget.footer != null) ...[
-              const SizedBox(height: 12),
-              widget.footer!,
-            ],
-          ],
-        ),
-      );
-    }
-
-    final fields = [
-      KeyboardFieldEntry(
-        focusNode: _castleNameFocus,
-        controller: _castleNameCtrl,
-      ),
-      KeyboardFieldEntry(focusNode: _uidFocus, controller: _uidCtrl),
-    ];
-
-    return PopScope(
-      canPop: !_hasUnsavedChanges,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _hasUnsavedChanges) {
-          _handleCancelEdit();
-        }
-      },
-      child: KeyboardAwareFormScope(
-        fields: fields,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // عرض العداد التلقائي الحي بدون أي نص تقني أو UTC
+        Container(
+          key: Key('${widget.keyPrefix}_countdown_display'),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: AppColors.lightSurfaceSubtle,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
             children: [
-              Card(
-                key: const Key('castle_edit_mode_bar'),
-                margin: const EdgeInsets.only(bottom: 12),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      TextButton.icon(
-                        key: const Key('castle_back_to_view_btn'),
-                        onPressed: _handleCancelEdit,
-                        icon: const Icon(Icons.arrow_back, size: 18),
-                        label: const Text('رجوع للعرض'),
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          TextButton(
-                            key: const Key('castle_cancel_edit_btn'),
-                            onPressed: _handleCancelEdit,
-                            child: const Text('إلغاء'),
-                          ),
-                          const SizedBox(width: 4),
-                          FilledButton.icon(
-                            key: const Key('castle_top_save_btn'),
-                            onPressed: widget.isSaving ? null : _handleSave,
-                            icon: const Icon(Icons.check, size: 16),
-                            label: const Text('حفظ'),
-                          ),
-                        ],
-                      ),
-                    ],
+              const Expanded(
+                child: Text(
+                  'الوقت المتبقي',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                ),
+              ),
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Text(
+                  remainingText,
+                  style: AppTheme.numericStyle(
+                    context,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ).copyWith(
+                    color: isInactive
+                        ? AppColors.lightTextSecondary
+                        : AppColors.lightNumericText,
                   ),
                 ),
               ),
-              _buildSectionCard(
-                cardKey: const Key('castle_identity_edit_card'),
-                title: 'الهوية والمملكة',
-                icon: Icons.castle_outlined,
-                children: [
-                  TextFormField(
-                    key: const Key('castle_name_field'),
-                    controller: _castleNameCtrl,
-                    focusNode: _castleNameFocus,
-                    decoration: const InputDecoration(
-                      labelText: 'اسم القلعة',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          key: const Key('castle_temp_name_field'),
-                          controller: _tempNameCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'الاسم المؤقت',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextFormField(
-                          key: const Key('castle_alliance_leader_field'),
-                          controller: _allianceLeaderCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'قائد الحلف',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: TextFormField(
-                    key: const Key('castle_uid_field'),
-                    controller: _uidCtrl,
-                    focusNode: _uidFocus,
-                    readOnly: widget.profile.playerUid.isNotEmpty,
-                    decoration: InputDecoration(
-                      labelText: 'UID',
-                      border: const OutlineInputBorder(),
-                      suffixIcon: widget.profile.playerUid.isNotEmpty
-                          ? const Icon(Icons.lock_outline, size: 18)
-                          : null,
-                      errorText: _uidWarning,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: TextFormField(
-                          key: const Key('castle_kingdom_number_field'),
-                          controller: _kingdomNumCtrl,
-                          readOnly: !_isKingdomOwner,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            labelText: 'رقم المملكة',
-                            border: const OutlineInputBorder(),
-                            suffixIcon: !_isKingdomOwner
-                                ? const Icon(Icons.lock_outline, size: 16)
-                                : null,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('castle_alliance_field'),
-                        controller: _allianceCtrl,
-                        readOnly: !_isKingdomOwner,
-                        decoration: InputDecoration(
-                          labelText: 'اسم التحالف',
-                          border: const OutlineInputBorder(),
-                          suffixIcon: !_isKingdomOwner
-                              ? const Icon(Icons.lock_outline, size: 16)
-                              : null,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: TextFormField(
-                    key: const Key('castle_power_field'),
-                    controller: _powerCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'القوة (يدعم الأرقام العشرية)',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'خط القلعة',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: _lineOptions.map((opt) {
-                    final selected = _castleLine == opt.key;
-                    return ChoiceChip(
-                      key: Key('castle_line_${opt.key}'),
-                      label: Text(
-                        opt.value,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: selected
-                              ? context.appColors.textPrimary
-                              : (isDark
-                                    ? AppColors.darkTextPrimary
-                                    : AppColors.lightTextPrimary),
-                        ),
-                      ),
-                      selected: selected,
-                      selectedColor: context.appColors.primarySoft,
-                      checkmarkColor: context.appColors.textPrimary,
-                      side: BorderSide(
-                        color: selected
-                            ? context.appColors.primary
-                            : (isDark
-                                  ? AppColors.darkBorder
-                                  : AppColors.lightBorder),
-                      ),
-                      onSelected: (_) => setState(() => _castleLine = opt.key),
-                    );
-                  }).toList(),
-                ),
-              ],
-            ),
-            _buildSectionCard(
-              cardKey: const Key('castle_levels_edit_card'),
-              title: 'مستويات القلعة والأمير',
-              icon: Icons.military_tech_outlined,
-              children: [
-                SwitchListTile(
-                  key: const Key('castle_prestige_toggle'),
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('تفعيل الهيبة (1–10)'),
-                  subtitle: const Text(
-                    'عند اختيار الهيبة يتم إخفاء حقل مستوى القلعة (1–30)',
-                    style: TextStyle(fontSize: 11),
-                  ),
-                  value: _isPrestigeSelected,
-                  onChanged: (val) => setState(() {
-                    _isPrestigeSelected = val;
-                  }),
-                ),
-                const SizedBox(height: 8),
-                if (!_isPrestigeSelected)
-                  TextFormField(
-                    key: const Key('castle_level_field'),
-                    controller: _castleLevelCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'مستوى القلعة (1–30)',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  )
-                else
-                  TextFormField(
-                    key: const Key('castle_prestige_field'),
-                    controller: _prestigeCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'مستوى الهيبة (1–10)',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('castle_glory_level_field'),
-                        controller: _gloryCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'مجد القلعة (1–70)',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('castle_prince_level_field'),
-                        controller: _princeCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'مستوى الأمير (1–110)',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('castle_old_titan_field'),
-                        controller: _oldTitanCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'المارد القديم (1–350)',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('castle_new_titan_field'),
-                        controller: _newTitanCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'المارد الجديد (1–450)',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            _buildSectionCard(
-              cardKey: const Key('castle_shield_antispy_edit_card'),
-              title: 'درع الحماية ومضاد التجسس',
-              icon: Icons.security_outlined,
-              children: [
-                const Text(
-                  'مدة درع الحماية (أيام / ساعات / دقائق / ثوانٍ)',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final p in const [
-                      (label: '8 ساعات', dur: Duration(hours: 8)),
-                      (label: '24 ساعة', dur: Duration(hours: 24)),
-                      (label: '3 أيام', dur: Duration(days: 3)),
-                      (label: '7 أيام', dur: Duration(days: 7)),
-                    ])
-                      ActionChip(
-                        key: Key('shield_preset_${p.label}'),
-                        label: Text(p.label, style: const TextStyle(fontSize: 11)),
-                        onPressed: () =>
-                            _activateTimerNow(isShield: true, preset: p.dur),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('shield_days_field'),
-                        controller: _shieldDaysCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'أيام',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('shield_hours_field'),
-                        controller: _shieldHoursCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'ساعات',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('shield_mins_field'),
-                        controller: _shieldMinsCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'دقائق',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('shield_secs_field'),
-                        controller: _shieldSecsCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'ثوانٍ',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<int>(
-                        key: const Key('shield_alert_dropdown'),
-                        isExpanded: true,
-                        initialValue: _shieldAlertMinutes,
-                        decoration: const InputDecoration(
-                          labelText: 'تنبيه قبل انتهاء الدرع',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        items: const [
-                          DropdownMenuItem(value: 0, child: Text('بدون تنبيه')),
-                          DropdownMenuItem(value: 15, child: Text('قبل 15 دقيقة')),
-                          DropdownMenuItem(value: 30, child: Text('قبل 30 دقيقة')),
-                          DropdownMenuItem(value: 60, child: Text('قبل ساعة')),
-                        ],
-                        onChanged: (v) {
-                          if (v != null) {
-                            setState(() {
-                              _shieldAlertMinutes = v;
-                              _hasUnsavedChanges = true;
-                            });
-                          }
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton.tonal(
-                      key: const Key('shield_start_now_btn'),
-                      onPressed: () => _activateTimerNow(isShield: true),
-                      child: const Text('بدء الدرع'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  'مدة مضاد التجسس (أيام / ساعات / دقائق / ثوانٍ)',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final p in const [
-                      (label: '8 ساعات', dur: Duration(hours: 8)),
-                      (label: '24 ساعة', dur: Duration(hours: 24)),
-                      (label: '3 أيام', dur: Duration(days: 3)),
-                    ])
-                      ActionChip(
-                        key: Key('antispy_preset_${p.label}'),
-                        label: Text(p.label, style: const TextStyle(fontSize: 11)),
-                        onPressed: () =>
-                            _activateTimerNow(isShield: false, preset: p.dur),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('antispy_days_field'),
-                        controller: _antiSpyDaysCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'أيام',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('antispy_hours_field'),
-                        controller: _antiSpyHoursCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'ساعات',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('antispy_mins_field'),
-                        controller: _antiSpyMinsCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'دقائق',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('antispy_secs_field'),
-                        controller: _antiSpySecsCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'ثوانٍ',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<int>(
-                        key: const Key('antispy_alert_dropdown'),
-                        isExpanded: true,
-                        initialValue: _antiSpyAlertMinutes,
-                        decoration: const InputDecoration(
-                          labelText: 'تنبيه قبل انتهاء مضاد التجسس',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        items: const [
-                          DropdownMenuItem(value: 0, child: Text('بدون تنبيه')),
-                          DropdownMenuItem(value: 15, child: Text('قبل 15 دقيقة')),
-                          DropdownMenuItem(value: 30, child: Text('قبل 30 دقيقة')),
-                          DropdownMenuItem(value: 60, child: Text('قبل ساعة')),
-                        ],
-                        onChanged: (v) {
-                          if (v != null) {
-                            setState(() {
-                              _antiSpyAlertMinutes = v;
-                              _hasUnsavedChanges = true;
-                            });
-                          }
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton.tonal(
-                      key: const Key('antispy_start_now_btn'),
-                      onPressed: () => _activateTimerNow(isShield: false),
-                      child: const Text('بدء المضاد'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            _buildKingdomMembersCard(),
-            _buildSectionCard(
-              cardKey: const Key('castle_attributes_edit_card'),
-              title: 'السمات والوحوش',
-              icon: Icons.auto_awesome_outlined,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('castle_old_monster_field'),
-                        controller: _oldMonsterCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'الوحش القديم (1–350)',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('castle_new_monster_field'),
-                        controller: _newMonsterCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'الوحش الجديد (1–450)',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('castle_inf_attr_field'),
-                        controller: _infAttrCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'سمات مشاة (0–5)',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('castle_arch_attr_field'),
-                        controller: _archAttrCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'سمات رماة (0–5)',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('castle_cav_attr_field'),
-                        controller: _cavAttrCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'سمات فرسان (0–5)',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('castle_rally_cap_field'),
-                        controller: _rallyCapCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'حجم الحشد',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('castle_reinf_cap_field'),
-                        controller: _reinfCapCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'حجم التعزيزات',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('castle_super_type_field'),
-                        controller: _superTypeCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'نوع السوبر',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('castle_eagle_level_field'),
-                        controller: _eagleLevelCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'مستوى النسر',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('castle_building_glory_field'),
-                        controller: _buildingGloryCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'مجد المباني',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('castle_shrine_info_field'),
-                        controller: _shrineInfoCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'بيانات المقام',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    key: const Key('cancel_castle_bottom_btn'),
-                    onPressed: _handleCancelEdit,
-                    icon: const Icon(Icons.close, size: 18),
-                    label: const Text('إلغاء'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 2,
-                  child: FilledButton.icon(
-                    key: const Key('save_castle_btn'),
-                    onPressed: widget.isSaving ? null : _handleSave,
-                    icon: widget.isSaving
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.check),
-                    label: const Text('حفظ بيانات القلعة'),
-                  ),
-                ),
-              ],
-            ),
-            if (widget.footer != null) ...[
-              const SizedBox(height: 12),
-              widget.footer!,
             ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        // زر التنبيه أسفل العداد مباشرة
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: OutlinedButton.icon(
+            key: Key('${widget.keyPrefix}_alert_btn'),
+            onPressed: _openAlertDialog,
+            icon: const Icon(Icons.notifications_outlined, size: 16),
+            label: Text(
+              widget.alertMinutes > 0
+                  ? 'التنبيه (${widget.alertMinutes} د)'
+                  : 'التنبيه',
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        // اختيار طريقة الإدخال: تفعيل الآن | متبقي
+        Row(
+          children: [
+            Expanded(
+              child: ChoiceChip(
+                key: Key('${widget.keyPrefix}_mode_now'),
+                label: const Center(child: Text('تفعيل الآن')),
+                selected: _mode == 'now',
+                onSelected: (_) => setState(() => _mode = 'now'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: ChoiceChip(
+                key: Key('${widget.keyPrefix}_mode_remaining'),
+                label: const Center(child: Text('متبقي')),
+                selected: _mode == 'remaining',
+                onSelected: (_) => setState(() => _mode = 'remaining'),
+              ),
+            ),
           ],
         ),
+        const SizedBox(height: 8),
+        if (_mode == 'now')
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: widget.presets.map((p) {
+              final selected = _selectedPreset == p.duration;
+              return ChoiceChip(
+                key: Key('${widget.keyPrefix}_preset_${p.label}'),
+                label: Text(p.label, style: const TextStyle(fontSize: 12)),
+                selected: selected,
+                onSelected: (_) => setState(() => _selectedPreset = p.duration),
+              );
+            }).toList(),
+          )
+        else
+          // 4 خانات مرتبة بصريًا من اليسار إلى اليمين: أيام | ساعات | دقائق | ثوانٍ
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Row(
+              children: [
+                Expanded(
+                  child: _buildTimeBox(
+                    key: Key('${widget.keyPrefix}_days_field'),
+                    controller: _daysCtrl,
+                    label: 'أيام',
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _buildTimeBox(
+                    key: Key('${widget.keyPrefix}_hours_field'),
+                    controller: _hoursCtrl,
+                    label: 'ساعات',
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _buildTimeBox(
+                    key: Key('${widget.keyPrefix}_mins_field'),
+                    controller: _minsCtrl,
+                    label: 'دقائق',
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _buildTimeBox(
+                    key: Key('${widget.keyPrefix}_secs_field'),
+                    controller: _secsCtrl,
+                    label: 'ثوانٍ',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 10),
+        FilledButton(
+          key: Key('${widget.keyPrefix}_confirm_btn'),
+          onPressed: _handleConfirm,
+          child: const Text('تأكيد'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTimeBox({
+    required Key key,
+    required TextEditingController controller,
+    required String label,
+  }) {
+    return TextFormField(
+      key: key,
+      controller: controller,
+      textAlign: TextAlign.center,
+      keyboardType: TextInputType.number,
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+      style: AppTheme.numericStyle(context, fontSize: 13),
+      decoration: InputDecoration(
+        labelText: label,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
       ),
-    ),
     );
   }
 }
